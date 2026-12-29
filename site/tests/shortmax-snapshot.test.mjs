@@ -26,3 +26,16 @@ test('archived episode numbers never grant access or carry playback URLs',()=>{
  }
  assert.equal(shortmaxSnapshotDetail('https://evil.test/id/drama/a-1'),null);
 });
+test('worker fallback returns full catalog and unknown episode access when upstream fails',async()=>{
+ const {default:worker}=await import('../worker.mjs');const old=globalThis.fetch;
+ globalThis.fetch=async()=>new Response(null,{status:503});
+ try {
+  for(const [lang,count] of [['id',931],['en',7375]]){
+   const res=await worker.fetch(new Request('https://cinvo.test/api/v1/providers/shortmax/catalog?lang='+lang),{},{});
+   const data=await res.json();assert.equal(res.status,200);assert.equal(data.items.length,count);assert.equal(data.catalogSource,'snapshot');
+   const path=new URL(data.items[0].sourceUrl).pathname;
+   const detail=await worker.fetch(new Request('https://cinvo.test/api/v1/providers/shortmax/detail?'+new URLSearchParams({path})),{},{});const value=await detail.json();
+   assert.equal(detail.status,200);assert.equal(value.catalogSource,'snapshot');assert.ok(value.episodes.length>0);assert.ok(value.episodes.every(x=>x.locked===null));assert.equal(detail.headers.get('Cache-Control'),'no-store');
+  }
+ } finally {globalThis.fetch=old}
+});
