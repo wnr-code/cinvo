@@ -18,6 +18,19 @@ try:
    subprocess.run(['adb','shell','input','tap',str(x),str(y)],check=True);print('Selected normal Chrome first-run option: Use without an account');break
 except Exception as exc: print('Onboarding inspection:',type(exc).__name__)
 PY
+sleep 8
+adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
+adb pull /sdcard/window.xml emulator-observation/notifications.xml >/dev/null 2>&1 || true
+python3 - <<'PYNOTIF'
+import re,xml.etree.ElementTree as E,subprocess
+try:
+ root=E.parse('emulator-observation/notifications.xml').getroot(); alltext=' '.join(e.attrib.get('text','') for e in root.iter())
+ if 'Chrome notifications make things easier' in alltext:
+  for e in root.iter():
+   if e.attrib.get('text','').strip()=='No thanks':
+    b=list(map(int,re.findall(r'\d+',e.attrib['bounds'])));subprocess.run(['adb','shell','input','tap',str((b[0]+b[2])//2),str((b[1]+b[3])//2)],check=True);print('Declined optional Chrome notifications');break
+except Exception as exc: print('Notification inspection:',type(exc).__name__)
+PYNOTIF
 sleep 35
 adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
 adb pull /sdcard/window.xml emulator-observation/window-1.xml >/dev/null 2>&1 || true
