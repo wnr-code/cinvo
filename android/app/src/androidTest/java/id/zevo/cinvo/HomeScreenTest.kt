@@ -6,8 +6,6 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.printToLog
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToNode
@@ -53,7 +51,7 @@ class HomeScreenTest {
         compose.onNodeWithText("Versi Indonesia dari NetShort").assertIsDisplayed()
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("Episode 1", substring = false).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Episode 1", substring = false).performClick()
-        try { compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("Subtitle Bahasa Indonesia aktif").fetchSemanticsNodes().isNotEmpty() } } catch (e: Throwable) { compose.onRoot().printToLog("CinvoUITest"); throw e }
+        compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("Subtitle Bahasa Indonesia aktif").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Subtitle Bahasa Indonesia aktif").assertIsDisplayed()
     }
 

@@ -391,11 +391,9 @@ class MainActivity : ComponentActivity() {
             override fun onPlayerError(playbackError:PlaybackException) { error=true }
             override fun onIsPlayingChanged(isPlaying:Boolean) { playing=isPlaying }
             override fun onTracksChanged(tracks: Tracks) {
-                android.util.Log.i("CinvoSubtitle", "Text tracks: " + tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }.joinToString { group -> (0 until group.length).joinToString { i -> "${group.getTrackFormat(i).language}:${group.isTrackSelected(i)}" } })
-                subtitleSelected = tracks.groups.any { group -> group.type == C.TRACK_TYPE_TEXT && (0 until group.length).any { i -> group.isTrackSelected(i) && group.getTrackFormat(i).language?.lowercase()?.startsWith("id") == true } }
+                subtitleSelected = tracks.groups.any { group -> group.type == C.TRACK_TYPE_TEXT && (0 until group.length).any { i -> group.isTrackSelected(i) && (group.getTrackFormat(i).label == "Bahasa Indonesia" || group.getTrackFormat(i).language?.lowercase()?.startsWith("id") == true) } }
             }
         })
-        android.util.Log.i("CinvoSubtitle", "Available subtitle tracks: ${title.subtitles.size}; Indonesian: ${title.subtitles.any { it.language.startsWith("id") }}")
         val subtitleItems = title.subtitles.map { sub ->
             MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url)).setMimeType(MimeTypes.TEXT_VTT).setLanguage(sub.language).setLabel(if (sub.language.startsWith("id")) "Bahasa Indonesia" else sub.language).setSelectionFlags(if (sub.language.startsWith("id")) C.SELECTION_FLAG_DEFAULT else 0).build()
         }
