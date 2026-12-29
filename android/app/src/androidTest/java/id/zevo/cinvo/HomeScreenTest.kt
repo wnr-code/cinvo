@@ -12,6 +12,9 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToNode
+import android.view.View
+import android.view.ViewGroup
+import androidx.media3.ui.PlayerView
 import org.junit.Rule
 import org.junit.Test
 
@@ -86,6 +89,30 @@ class HomeScreenTest {
         compose.onNodeWithText("FLICKREELS  ·  Episode 10").assertIsDisplayed()
         compose.onNodeWithText("☷ Episode").performClick()
         compose.onNodeWithText("Daftar episode").assertIsDisplayed()
+    }
+
+    @Test fun uglyGirlEpisodeOneActuallyAdvancesInReel() {
+        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("NetShort · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("NetShort · ", substring=true).performClick()
+        compose.onNodeWithText("FlickReels", substring=false).performClick()
+        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("FlickReels · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Cari judul...").performTextInput("Kebangkitan Gadis Jelek")
+        compose.waitUntil(timeoutMillis = 20000) { compose.onAllNodesWithText("Kebangkitan Gadis Jelek", substring=true).fetchSemanticsNodes().size >= 2 }
+        compose.onNodeWithText("FLICKREELS · SHORT DRAMA").performClick()
+        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("Episode 1", substring=false).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Episode 1", substring=false).performClick()
+        compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("Memutar", substring=false).fetchSemanticsNodes().isNotEmpty() }
+        fun findPlayer(view: View): PlayerView? {
+            if (view is PlayerView) return view
+            if (view is ViewGroup) for (i in 0 until view.childCount) { val found=findPlayer(view.getChildAt(i));if(found!=null)return found }
+            return null
+        }
+        compose.waitUntil(timeoutMillis = 30000) {
+            var position = 0L
+            compose.runOnIdle { position = findPlayer(compose.activity.window.decorView)?.player?.currentPosition ?: 0L }
+            position > 2000L
+        }
+        compose.onNodeWithText("FLICKREELS  ·  Episode 1").assertIsDisplayed()
     }
 
 }
