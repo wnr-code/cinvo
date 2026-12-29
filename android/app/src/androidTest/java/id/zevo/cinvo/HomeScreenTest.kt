@@ -5,6 +5,10 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNode
+import androidx.compose.ui.test.performScrollToNode
 import org.junit.Rule
 import org.junit.Test
 
@@ -24,8 +28,9 @@ class HomeScreenTest {
     }
     @Test fun liveCatalogOpensAnInAppDetailNotExternalBrowser() {
         compose.waitUntil(timeoutMillis = 30000) {
-            compose.onAllNodesWithText("NETSHORT · SHORT DRAMA").fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText("NETSHORT · ", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("NETSHORT · SHORT DRAMA"))
         compose.onAllNodesWithText("NETSHORT · SHORT DRAMA")[0].performClick()
         compose.onNodeWithText("Pemutaran di CINVO belum tersedia untuk judul ini.").assertIsDisplayed()
     }

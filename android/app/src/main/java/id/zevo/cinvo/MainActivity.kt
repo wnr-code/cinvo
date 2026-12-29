@@ -197,7 +197,7 @@ class MainActivity : ComponentActivity() {
                 Spacer(Modifier.height(22.dp))
                 Row(Modifier.fillMaxWidth().padding(horizontal=20.dp),verticalAlignment=Alignment.Bottom) {
                     Column {Text(tr(language,"PILIHAN UNTUKMU","CURATED FOR YOU"),color=Pink,fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp);Spacer(Modifier.height(5.dp));Text(tr(language,"Jelajahi cerita","Discover stories"),fontSize=22.sp,fontWeight=FontWeight.Black)}
-                    Spacer(Modifier.weight(1f));Text("NETSHORT",color=Cyan,fontSize=10.sp,fontWeight=FontWeight.Bold)
+                    Spacer(Modifier.weight(1f));Text(if(state is CatalogState.Ready) "NETSHORT · ${titles.size}" else "NETSHORT",color=Cyan,fontSize=10.sp,fontWeight=FontWeight.Bold)
                 }
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(value=query,onValueChange={query=it},modifier=Modifier.fillMaxWidth().padding(horizontal=18.dp),singleLine=true,placeholder={Text(tr(language,"Cari judul...","Search titles..."),color=Muted,fontSize=13.sp)},leadingIcon={Text("⌕",color=Cyan,fontSize=22.sp)},shape=RoundedCornerShape(14.dp),colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=Panel,focusedContainerColor=Panel,unfocusedBorderColor=Color.Transparent,focusedBorderColor=Purple))
@@ -213,7 +213,7 @@ class MainActivity : ComponentActivity() {
                         Spacer(Modifier.weight(1f))
                     }
                 }
-                item { Spacer(Modifier.height(12.dp));Text("NETSHORT · SHORT DRAMA",Modifier.padding(horizontal=20.dp,vertical=8.dp),color=Cyan,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=.6.sp) }
+                item { Spacer(Modifier.height(12.dp));Text(tr(language,"DRAMA PENDEK · NETSHORT","SHORT DRAMAS · NETSHORT"),Modifier.padding(horizontal=20.dp,vertical=8.dp),color=Cyan,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=.6.sp) }
             }
             when (state) {
                 CatalogState.Loading -> item { Row(Modifier.padding(22.dp),verticalAlignment=Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp);Spacer(Modifier.width(12.dp));Text(tr(language,"Memuat katalog...","Loading catalog..."),color=Muted) } }
