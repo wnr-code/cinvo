@@ -22,3 +22,8 @@ test('accepts Indonesian ShortMax source paths and keeps episode identity',()=>{
  h.meta(elem({property:'og:title',content:'Bos Mafia Adalah Ayah Anakku'}));h.meta(elem({property:'og:url',content:'https://www.shorttv.live/id/drama/bos-mafia-adalah-ayah-anakku-46647'}));h.episode(elem({href:'/id/episode/bos-mafia-adalah-ayah-anakku-46647-8'}));
  const r=h.finish();assert.equal(r.originalId,'46647');assert.equal(r.episodes[0].number,8);assert.equal(r.episodes[0].locked,null);
 });
+test('uses only matching source series to extend episode metadata from public page',()=>{
+ const h=createShortmaxDetailHandler('123','/id/drama/cerita-123');h.meta(elem({property:'og:title',content:'Cerita'}));h.meta(elem({property:'og:url',content:'https://www.shorttv.live/id/drama/cerita-123'}));h.episode(elem({href:'/id/episode/cerita-123-1'}));
+ const table=[{shortPlayId:1,episodeList:2},123,[3,5],{episodeNum:4},1,{episodeNum:6},2,{shortPlayId:8,episodeList:9},999,[10],{episodeNum:11},99];h.nuxt({text:JSON.stringify(table)});
+ assert.deepEqual(h.finish().episodes,[{originalId:null,number:1,locked:null},{originalId:null,number:2,locked:null}]);
+});

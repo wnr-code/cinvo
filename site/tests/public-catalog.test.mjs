@@ -6,3 +6,13 @@ test('unconfigured providers are never contacted',async()=>{let called=false;con
 test('external redirects are refused',async()=>{const r=await getPublicCatalog('shortmax',async()=>new Response(null,{status:302,headers:{location:'https://evil.test/'}}),class {});assert.equal(r.error,'provider_redirect_external')});
 test('flickreels playlist paths use the provider series ID',()=>{let h=createPublicCatalogHandler('flickreels');anchor(h,'/playlist/story/987/episode-1','Title');assert.equal(h.items.get('987').title,'Title')});
 test('shortmax episode thumbnail enriches same series without inventing a title',()=>{let h=createPublicCatalogHandler('shortmax');anchor(h,'/drama/story-8','Original');let end;h.element({getAttribute:()=>'/episode/story-8-1',onEndTag:f=>end=f});h.image({getAttribute:n=>n==='src'?'https://akamai-static.shorttv.live/images/cover.jpg':'Original'});end();assert.equal(h.items.get('8').title,'Original');assert.equal(h.items.get('8').coverUrl,'https://akamai-static.shorttv.live/images/cover.jpg')});
+test('uses Indonesian ShortMax paths while preserving provider series identity',()=>{
+ const h=createPublicCatalogHandler('shortmax');anchor(h,'/id/drama/dubbingrahasia-di-balik-jantung-62116','[Dubbing]Rahasia di Balik Jantung');
+ const item=h.items.get('62116');assert.equal(item.provider,'shortmax');assert.equal(item.title,'[Dubbing]Rahasia di Balik Jantung');assert.equal(item.sourceUrl,'https://www.shorttv.live/id/drama/dubbingrahasia-di-balik-jantung-62116');
+});
+test('localized episode thumbnail maps to the same localized drama',()=>{
+ const h=createPublicCatalogHandler('shortmax');let end;h.element({getAttribute:()=>'/id/episode/cerita-62116-1',onEndTag:f=>end=f});h.image({getAttribute:n=>n==='src'?'https://akamai-static.shorttv.live/images/a.jpg':'Cerita'});end();assert.equal(h.items.get('62116').sourceUrl,'https://www.shorttv.live/id/drama/cerita-62116');
+});
+test('ShortMax catalog requests Indonesian homepage',async()=>{
+ let target='';await getPublicCatalog('shortmax',async url=>{target=url;return new Response(null,{status:503})});assert.equal(target,'https://www.shorttv.live/id/');
+});

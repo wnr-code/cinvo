@@ -11,11 +11,14 @@ function safePath(value, type) {
  }catch{return null}
 }
 export function createShortmaxDetailHandler(id, expectedPath) {
- const result={provider:'shortmax',originalId:id,title:'',synopsis:'',episodes:[]};let canonicalMatches=false;const nums=new Set();
+ const result={provider:'shortmax',originalId:id,title:'',synopsis:'',episodes:[]};let canonicalMatches=false,nuxt='';const nums=new Set();
  return {
   meta(el){const property=el.getAttribute('property')||'',value=el.getAttribute('content')||'';if(property==='og:title')result.title=decodeEntities(value).trim().slice(0,240);if(property==='og:description')result.synopsis=decodeEntities(value).trim().slice(0,4000);if(property==='og:url'){try{const u=new URL(value);canonicalMatches=u.origin===ORIGIN && safePath(u.pathname,'drama')?.decoded===safePath(expectedPath,'drama')?.decoded && !u.search && !u.hash}catch{}}},
   episode(el){const href=el.getAttribute('href')||'',match=safePath(href,'episode');if(!match || match.id!==id)return;const number=Number(match.number);if(Number.isSafeInteger(number)&&number>0&&number<=10000)nums.add(number)},
-  finish(){result.episodes=[...nums].sort((a,b)=>a-b).map(number=>({originalId:null,number,locked:null}));return canonicalMatches&&result.title&&result.episodes.length?result:{error:'provider_empty_or_changed'}}
+  nuxt(chunk){if(nuxt.length<=MAX)nuxt+=chunk.text},
+  finish(){
+   if(nuxt.length<=MAX){try{const table=JSON.parse(nuxt);if(Array.isArray(table)&&table.length<=100000){const ref=i=>Number.isSafeInteger(i)&&i>=0&&i<table.length?table[i]:undefined;for(const entry of table){if(!entry||typeof entry!=='object'||Array.isArray(entry)||String(ref(entry.shortPlayId))!==id||!Object.hasOwn(entry,'episodeList'))continue;const list=ref(entry.episodeList);if(!Array.isArray(list))continue;for(const i of list.slice(0,1000)){const ep=ref(i),n=ep&&ref(ep.episodeNum);if(Number.isSafeInteger(n)&&n>0&&n<=10000)nums.add(n)}break}}}catch{}}
+   result.episodes=[...nums].sort((a,b)=>a-b).map(number=>({originalId:null,number,locked:null}));return canonicalMatches&&result.title&&result.episodes.length?result:{error:'provider_empty_or_changed'}}
  }
 }
 export async function getShortmaxDetail(path, fetcher=fetch, Rewriter=globalThis.HTMLRewriter) {
@@ -26,6 +29,6 @@ export async function getShortmaxDetail(path, fetcher=fetch, Rewriter=globalThis
   for(let i=0;i<=3;i++){r=await fetcher(next,{headers:{Accept:'text/html'},redirect:'manual',signal:controller.signal});if(![301,302,303,307,308].includes(r.status))break;if(i===3||!r.headers.get('location'))return {error:'provider_redirect_invalid'};const target=new URL(r.headers.get('location'),next);if(target.origin!==ORIGIN||target.username||target.password)return {error:'provider_redirect_external'};next=target.href}
   if(!r.ok||!r.body||!Rewriter)return {error:'provider_unavailable'};if(Number(r.headers.get('content-length')||0)>MAX)return {error:'provider_response_too_large'};
   const reader=r.body.getReader(),chunks=[];let size=0;for(;;){const{done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>MAX){await reader.cancel();return {error:'provider_response_too_large'}}chunks.push(value)}const bytes=new Uint8Array(size);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.byteLength}
-  const handler=createShortmaxDetailHandler(match.id,path);const output=new Rewriter().on('meta[property]',{element:e=>handler.meta(e)}).on('a.episode[href]',{element:e=>handler.episode(e)}).transform(new Response(bytes,{headers:{'content-type':'text/html; charset=utf-8'}}));await output.arrayBuffer();return handler.finish();
+  const handler=createShortmaxDetailHandler(match.id,path);const output=new Rewriter().on('meta[property]',{element:e=>handler.meta(e)}).on('a.episode[href]',{element:e=>handler.episode(e)}).on('script#__NUXT_DATA__',{text:t=>handler.nuxt(t)}).transform(new Response(bytes,{headers:{'content-type':'text/html; charset=utf-8'}}));await output.arrayBuffer();return handler.finish();
  }catch{return {error:'provider_unavailable'}}finally{clearTimeout(timer)}
 }

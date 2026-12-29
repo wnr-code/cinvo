@@ -2,7 +2,7 @@
 // media, access credentials, protected APIs, or accepts arbitrary upstream URLs.
 import { decodeEntities } from './netshort-catalog.mjs';
 const CONFIG = Object.freeze({
-  shortmax:{origin:'https://www.shorttv.live',prefix:'/drama/',imageHosts:['akamai-static.shorttv.live','shortweb-banner.shorttv.live']},
+  shortmax:{origin:'https://www.shorttv.live',prefix:'/drama/',homePath:'/id/',imageHosts:['akamai-static.shorttv.live','shortweb-banner.shorttv.live']},
   flickreels:{origin:'https://www.flickreels.net',prefix:'/movie/',imageHosts:['zshipubcf.farsunpteltd.com']},
 });
 export function createPublicCatalogHandler(provider) {
@@ -13,12 +13,12 @@ export function createPublicCatalogHandler(provider) {
     items,
     element(el) {
       const href=el.getAttribute('href') || '';
-      if (href.startsWith('//') || href.length>512 || (!href.startsWith(config.prefix) && !(provider==='flickreels' && href.startsWith('/playlist/')) && !(provider==='shortmax' && href.startsWith('/episode/')))) return;
+      if (href.startsWith('//') || href.length>512 || (!href.startsWith(config.prefix) && !(provider==='flickreels' && href.startsWith('/playlist/')) && !(provider==='shortmax' && /^\/(?:id\/)?(?:drama|episode)\//.test(href)))) return;
       let url; try {url=new URL(href,config.origin)} catch {return}
       if (url.origin!==config.origin || url.search || url.hash) return;
-      const isEpisode=provider==='shortmax' && url.pathname.startsWith('/episode/');
+      const isEpisode=provider==='shortmax' && /^\/(?:id\/)?episode\//.test(url.pathname);
       const match=provider==='flickreels' && url.pathname.startsWith('/playlist/') ? /^\/playlist\/[^/]+\/([0-9]+)\/episode-[0-9]+\/?$/.exec(url.pathname) : isEpisode ? /-([0-9]+)-[0-9]+\/?$/.exec(url.pathname) : /-([0-9]+)\/?$/.exec(url.pathname); if(!match)return;
-      const path = isEpisode ? url.pathname.replace(/^\/episode\//,'/drama/').replace(/-[0-9]+\/?$/,'') : url.pathname;
+      const path = isEpisode ? url.pathname.replace(/^(\/id)?\/episode\//,(_all,locale)=>(locale||'')+'/drama/').replace(/-[0-9]+\/?$/,'') : url.pathname;
       const entry={id:match[1],path,text:'',alt:'',cover:null,isEpisode};current=entry;
       el.onEndTag(()=>{
         const title=decodeEntities(entry.isEpisode ? entry.alt : (entry.text || entry.alt)).replace(/\s+/g,' ').trim();
@@ -40,7 +40,7 @@ export async function getPublicCatalog(provider,fetcher=fetch,Rewriter=globalThi
   const cfg=CONFIG[provider];if(!cfg)return {error:'unsupported_provider'};
   const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),10000);
   try {
-    let next=cfg.origin+'/';let upstream;
+    let next=cfg.origin+(cfg.homePath||'/');let upstream;
     for(let i=0;i<=3;i++){
       upstream=await fetcher(next,{headers:{Accept:'text/html'},redirect:'manual',signal:controller.signal});
       if(![301,302,303,307,308].includes(upstream.status))break;
