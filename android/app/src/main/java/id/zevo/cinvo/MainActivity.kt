@@ -711,19 +711,22 @@ class MainActivity : ComponentActivity() {
     var loading by remember(detail.source.key,episode.id) { mutableStateOf(episode.locked == false) }
     var error by remember(detail.source.key,episode.id) { mutableStateOf(false) }
     var isPlaying by remember(detail.source.key,episode.id) { mutableStateOf(false) }
+    var frameRendered by remember(detail.source.key,episode.id) { mutableStateOf(false) }
+    var noFrameWarning by remember(detail.source.key,episode.id) { mutableStateOf(false) }
     var subtitleMenu by remember(detail.source.key,episode.id) { mutableStateOf(false) }
     var subtitleSelected by remember(detail.source.key,episode.id) { mutableStateOf(false) }
     var activeLabel by remember(detail.source.key,episode.id) { mutableStateOf("") }
     var tracks by remember(detail.source.key,episode.id) { mutableStateOf<Tracks?>(null) }
     var retry by remember(detail.source.key,episode.id) { mutableIntStateOf(0) }
     LaunchedEffect(detail.source.key,episode.id,retry) {
-        media=null;error=false
+        media=null;error=false;frameRendered=false;noFrameWarning=false
         if(episode.locked==false) { loading=true;media=loadPlayback(detail.source,episode);loading=false;if(media==null){error=true;Diagnostics.videoFailure(context,detail.source.provider)} } else loading=false
     }
     val player = remember(media) {
         media?.let { source -> ExoPlayer.Builder(context).build().apply {
             addListener(object:Player.Listener {
                 override fun onPlayerError(playbackError:PlaybackException) { error=true;Diagnostics.videoFailure(context,detail.source.provider) }
+                override fun onRenderedFirstFrame() { frameRendered=true;noFrameWarning=false }
                 override fun onVideoSizeChanged(videoSize:VideoSize) { if(videoSize.width>0 && videoSize.height>0) onVideoAspect(videoSize.width.toFloat()*videoSize.pixelWidthHeightRatio/videoSize.height) }
                 override fun onIsPlayingChanged(value:Boolean) { isPlaying=value }
                 override fun onTracksChanged(value:Tracks) {
@@ -740,6 +743,16 @@ class MainActivity : ComponentActivity() {
             setMediaItem(builder.build());prepare();playWhenReady=true
         } }
     }
+    LaunchedEffect(player, detail.source.provider) {
+        if(player != null && detail.source.provider == "shortmax") {
+            val watchdog=FrameWatchdog()
+            while(true) {
+                delay(1000)
+                val warn=watchdog.tick(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),player.playWhenReady && !error,frameRendered)
+                if(warn && !noFrameWarning) { noFrameWarning=true;Diagnostics.videoFailure(context,detail.source.provider) }
+            }
+        }
+    }
     DisposableEffect(player,lifecycle) {
         val observer=LifecycleEventObserver { _,event -> if(event==Lifecycle.Event.ON_STOP)player?.pause() }
         lifecycle.addObserver(observer)
@@ -751,6 +764,13 @@ class MainActivity : ComponentActivity() {
         if(episode.locked==true || episode.locked==null || error) Column(Modifier.padding(horizontal=36.dp),horizontalAlignment=Alignment.CenterHorizontally) {
             Text(when { episode.locked==true -> tr(language,"Terkunci oleh sumber","Locked by source");episode.locked==null -> tr(language,"Status akses belum diketahui","Access status unknown");else -> tr(language,"Video belum dapat diputar","Video cannot be played yet") },color=Color.White,fontWeight=FontWeight.Bold)
             if(error) { Spacer(Modifier.height(8.dp));Text(tr(language,"Sumber belum dapat dimuat di CINVO.","The source cannot be loaded in CINVO."),color=Muted,fontSize=12.sp);TextButton(onClick={retry++}) { Text(tr(language,"Coba lagi","Try again"),color=Cyan) } }
+        }
+        if(noFrameWarning && !error && !frameRendered) {
+            Column(Modifier.padding(horizontal=36.dp).clip(RoundedCornerShape(14.dp)).background(Color.Black.copy(alpha=.82f)).padding(16.dp).testTag("video-frame-warning"),horizontalAlignment=Alignment.CenterHorizontally) {
+                Text(tr(language,"Gambar video belum muncul","Video image has not appeared"),color=Color.White,fontWeight=FontWeight.Bold)
+                Spacer(Modifier.height(6.dp));Text(tr(language,"Pemutaran masih bermasalah. Anda bisa mencoba lagi atau memilih episode lain.","Playback is still having trouble. Try again or choose another episode."),color=Muted,fontSize=12.sp)
+                TextButton(onClick={retry++}) { Text(tr(language,"Coba lagi","Try again"),color=Cyan) }
+            }
         }
         if(player!=null && !error) {
             Box(Modifier.align(Alignment.TopEnd).padding(top=58.dp,end=12.dp)) {
