@@ -119,7 +119,7 @@ class MainActivity : ComponentActivity() {
             }
             when (state) {
                 CatalogState.Loading -> item { Row(Modifier.padding(22.dp),verticalAlignment=Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp);Spacer(Modifier.width(12.dp));Text("Memuat katalog NetShort...",color=Muted) } }
-                CatalogState.Unavailable -> item { Column(Modifier.padding(20.dp)) { Text("Katalog NetShort belum dapat dimuat.",color=Color.White);Spacer(Modifier.height(6.dp));Text("Coba lagi nanti. Kami tidak menggantinya dengan judul contoh.",color=Muted,fontSize=12.sp);TextButton(onClick={reload++}){Text("Coba lagi",color=Cyan)} } }
+                CatalogState.Unavailable -> item { Column(Modifier.padding(20.dp)) { Text("Katalog NetShort belum dapat dimuat.",color=Color.White);Spacer(Modifier.height(6.dp));Text("Coba lagi nanti. Kami tidak menggantinya dengan judul contoh.",color=Muted,fontSize=12.sp);TextButton(onClick={reload++}){Text("Coba lagi",color=Cyan)}; OutlinedButton(onClick={openSource("https://netshort.com/")}) { Text("Buka NetShort di browser") } } }
                 is CatalogState.Ready -> {
                     if (titles.isEmpty()) item { Text("Tidak ada judul yang cocok.",color=Muted,modifier=Modifier.padding(20.dp)) }
                     items(titles,key={it.key}) { title -> SourceCard(title) { openSource(title.sourceUrl) } }
