@@ -2,6 +2,7 @@ package id.zevo.cinvo
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.performScrollToNode
 import android.view.View
 import android.view.ViewGroup
 import androidx.media3.ui.PlayerView
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -62,6 +64,11 @@ class HomeScreenTest {
         compose.onNodeWithText("Subtitle Bahasa Indonesia aktif").assertIsDisplayed()
         compose.onNodeWithContentDescription("Watermark CINVO").assertIsDisplayed()
         compose.onNodeWithContentDescription("Donasi untuk CINVO").assertIsDisplayed()
+        val rootBounds = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        for (label in listOf("Watermark CINVO", "Donasi untuk CINVO")) {
+            val bounds = compose.onNodeWithContentDescription(label).fetchSemanticsNode().boundsInRoot
+            assertTrue("$label harus utuh di dalam layar", bounds.left >= rootBounds.left && bounds.top >= rootBounds.top && bounds.right <= rootBounds.right && bounds.bottom <= rootBounds.bottom)
+        }
         compose.onNodeWithText("CC", substring = false).performClick()
         compose.onNodeWithText("Matikan subtitle").assertIsDisplayed()
         compose.onNodeWithText("Matikan subtitle").performClick()
