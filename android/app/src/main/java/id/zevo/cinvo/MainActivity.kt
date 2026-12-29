@@ -428,14 +428,6 @@ class MainActivity : ComponentActivity() {
             if (page == pager.settledPage) ReelEpisode(session.detail, session.detail.episodes[page],language) { ratio -> if(page==pager.settledPage) videoAspect=ratio }
             else Box(Modifier.fillMaxSize().background(Color.Black))
         }
-        // An explicit swipe zone coexists with the native player's own touch controls.
-        var drag by remember { mutableFloatStateOf(0f) }
-        Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight(.48f).width(48.dp).testTag("reel-swipe-zone").pointerInput(pager.settledPage, drawer) {
-            detectVerticalDragGestures(onDragStart={drag=0f},onVerticalDrag={change,amount -> change.consume();drag+=amount},onDragEnd={
-                if (!drawer && drag < -60f && pager.settledPage < session.detail.episodes.lastIndex) scope.launch { pager.animateScrollToPage(pager.settledPage+1) }
-                if (!drawer && drag > 60f && pager.settledPage > 0) scope.launch { pager.animateScrollToPage(pager.settledPage-1) }
-            })
-        })
         // Anchor both graphics to the actual FIT video rectangle, not the letterboxed player.
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val ratio=videoAspect.coerceIn(.2f,5f)
@@ -450,6 +442,14 @@ class MainActivity : ComponentActivity() {
                 Image(painterResource(R.drawable.cinvo_donation),contentDescription=null,contentScale=ContentScale.Fit,modifier=Modifier.fillMaxSize())
             }
         }
+        // An explicit swipe zone coexists with the native player's own touch controls.
+        var drag by remember { mutableFloatStateOf(0f) }
+        Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight(.40f).width(48.dp).testTag("reel-swipe-zone").pointerInput(pager.settledPage, drawer) {
+            detectVerticalDragGestures(onDragStart={drag=0f},onVerticalDrag={change,amount -> change.consume();drag+=amount},onDragEnd={
+                if (!drawer && drag < -60f && pager.settledPage < session.detail.episodes.lastIndex) scope.launch { pager.animateScrollToPage(pager.settledPage+1) }
+                if (!drawer && drag > 60f && pager.settledPage > 0) scope.launch { pager.animateScrollToPage(pager.settledPage-1) }
+            })
+        })
         Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xCC000000),Color.Transparent))).padding(horizontal=12.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
             TextButton(onClick=onBack){Text(tr(language,"‹ Kembali","‹ Back"),color=Color.White)}
             Spacer(Modifier.weight(1f))
