@@ -45,6 +45,6 @@ export async function getNetshortCatalog(fetcher = fetch, Rewriter = globalThis.
     await rewritten.arrayBuffer();
     const items = Array.from(handler.items.values());
     return items.length ? {provider:'netshort',items} : {error:'provider_empty_or_changed'};
-  } catch (error) { return {error:'provider_unavailable', phase, kind: error?.name === 'AbortError' ? 'timeout' : 'upstream_failure'}; }
+  } catch (error) { const message = String(error?.message || '').toLowerCase(); const kind = error?.name === 'AbortError' ? 'timeout' : message.includes('redirect') ? 'redirect_error' : message.includes('fetch') ? 'fetch_error' : 'upstream_failure'; return {error:'provider_unavailable', phase, kind}; }
   finally { clearTimeout(timeout); }
 }
