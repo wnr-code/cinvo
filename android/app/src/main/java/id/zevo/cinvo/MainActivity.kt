@@ -36,6 +36,7 @@ import androidx.media3.common.C
 import kotlinx.coroutines.CancellationException
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import androidx.core.view.WindowCompat
@@ -62,7 +63,7 @@ private data class SourceTitle(val provider: String, val sourceId: String, val t
 }
 private data class SourceSubtitle(val url: String, val language: String)
 private data class Episode(val id: String, val number: Int, val locked: Boolean?)
-private data class SeriesDetail(val title: String, val synopsis: String, val episodes: List<Episode>)
+private data class SeriesDetail(val source: SourceTitle, val title: String, val synopsis: String, val episodes: List<Episode>, val localized: Boolean)
 private sealed interface DetailState {
     data object Loading : DetailState
     data object Unavailable : DetailState
@@ -85,9 +86,26 @@ private suspend fun readApi(provider: String, endpoint: String, sourcePath: Stri
         JSONObject(text)
     } catch (e: CancellationException) { throw e } catch (_: Exception) { null } finally { connection?.disconnect() }
 }
-private suspend fun loadDetail(title: SourceTitle): DetailState {
-    val json = readApi(title.provider, "detail", Uri.parse(title.sourceUrl).path ?: return DetailState.Unavailable) ?: return DetailState.Unavailable
-    if (json.optString("provider") != title.provider || json.optString("originalId") != title.sourceId) return DetailState.Unavailable
+private suspend fun loadDetail(title: SourceTitle, preferIndonesian: Boolean): DetailState {
+    val original = readApi(title.provider, "detail", Uri.parse(title.sourceUrl).path ?: return DetailState.Unavailable) ?: return DetailState.Unavailable
+    if (original.optString("provider") != title.provider || original.optString("originalId") != title.sourceId) return DetailState.Unavailable
+    var json = original
+    var source = title
+    var localized = false
+    if (preferIndonesian && title.provider == "netshort") {
+        // Only follow the explicit Indonesian-version relation supplied by our NetShort adapter.
+        val path = original.optString("indonesianPath")
+        val match = Regex("^/id/episode/[a-z0-9-]{1,200}-([0-9]{1,30})$").matchEntire(path)
+        if (match != null && path != Uri.parse(title.sourceUrl).path) {
+            val alternate = readApi("netshort", "detail", path)
+            val alternateId = match.groupValues[1]
+            if (alternate != null && alternate.optString("provider") == "netshort" && alternate.optString("originalId") == alternateId && alternate.optJSONArray("episodes")?.length()?.let { it > 0 } == true) {
+                json = alternate
+                source = title.copy(sourceId = alternateId, title = alternate.optString("title", title.title), sourceUrl = "https://netshort.com$path")
+                localized = true
+            }
+        } else if (path == Uri.parse(title.sourceUrl).path && path.startsWith("/id/episode/")) localized = true
+    }
     val arr = json.optJSONArray("episodes") ?: return DetailState.Unavailable
     val seen = mutableSetOf<Int>()
     val episodes = (0 until minOf(arr.length(), 1000)).mapNotNull { i ->
@@ -98,7 +116,7 @@ private suspend fun loadDetail(title: SourceTitle): DetailState {
         Episode(id, n, locked)
     }
     if (episodes.isEmpty()) return DetailState.Unavailable
-    return DetailState.Ready(SeriesDetail(json.optString("title", title.title), json.optString("synopsis", ""), episodes))
+    return DetailState.Ready(SeriesDetail(source, json.optString("title", title.title), json.optString("synopsis", ""), episodes, localized))
 }
 private suspend fun loadPlayback(title: SourceTitle, episode: Episode): SourceTitle? {
     if (title.provider != "netshort" || episode.locked != false) return null
@@ -310,11 +328,12 @@ class MainActivity : ComponentActivity() {
     var selectedEpisode by remember(title.key) { mutableStateOf<Episode?>(null) }
     var loading by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(title.key, retry) { state = DetailState.Loading; state = loadDetail(title) }
+    LaunchedEffect(title.key, retry, language) { state = DetailState.Loading; state = loadDetail(title, language == AppLanguage.ID) }
     LaunchedEffect(selectedEpisode) {
         val ep = selectedEpisode ?: return@LaunchedEffect
         loading = true; failed = false
-        val result = loadPlayback(title, ep)
+        val actualSource = (state as? DetailState.Ready)?.value?.source
+        val result = if (actualSource != null) loadPlayback(actualSource, ep) else null
         loading = false
         if (result != null) { selectedEpisode = null; onPlay(result) } else { selectedEpisode = null; failed = true }
     }
@@ -332,7 +351,7 @@ class MainActivity : ComponentActivity() {
                     Column(Modifier.weight(1f)) {
                         Text("CINVO  ·  SHORT DRAMA",color=Pink,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=.8.sp)
                         Spacer(Modifier.height(10.dp)); Text((state as? DetailState.Ready)?.value?.title ?: title.title,fontSize=22.sp,lineHeight=27.sp,fontWeight=FontWeight.Black)
-                        Spacer(Modifier.height(12.dp)); Text(tr(language,"Episode dan akses mengikuti sumber.","Episodes and access follow the source."),fontSize=12.sp,lineHeight=17.sp,color=Muted)
+                        Spacer(Modifier.height(12.dp)); Text(if ((state as? DetailState.Ready)?.value?.localized == true) tr(language,"Versi Indonesia dari NetShort","Indonesian version from NetShort") else tr(language,"Episode dan akses mengikuti sumber.","Episodes and access follow the source."),fontSize=12.sp,lineHeight=17.sp,color=Muted)
                     }
                 }
                 val synopsis=(state as? DetailState.Ready)?.value?.synopsis.orEmpty()
@@ -366,13 +385,20 @@ class MainActivity : ComponentActivity() {
     var error by remember(title.key) { mutableStateOf(false) }
     var playing by remember(title.key) { mutableStateOf(false) }
     var advanced by remember(title.key) { mutableStateOf(false) }
+    var subtitleSelected by remember(title.key) { mutableStateOf(false) }
     val player=remember(title.key) { ExoPlayer.Builder(context).build().apply {
         addListener(object:Player.Listener {
             override fun onPlayerError(playbackError:PlaybackException) { error=true }
             override fun onIsPlayingChanged(isPlaying:Boolean) { playing=isPlaying }
+            override fun onTracksChanged(tracks: Tracks) {
+                subtitleSelected = tracks.groups.any { group -> group.type == C.TRACK_TYPE_TEXT && (0 until group.length).any { i -> group.isTrackSelected(i) && group.getTrackFormat(i).language?.lowercase()?.startsWith("id") == true } }
+            }
         })
         val subtitleItems = title.subtitles.map { sub ->
             MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url)).setMimeType(MimeTypes.TEXT_VTT).setLanguage(sub.language).setLabel(if (sub.language.startsWith("id")) "Bahasa Indonesia" else sub.language).setSelectionFlags(if (sub.language.startsWith("id")) C.SELECTION_FLAG_DEFAULT else 0).build()
+        }
+        if (language == AppLanguage.ID && title.subtitles.any { it.language.lowercase().startsWith("id") }) {
+            trackSelectionParameters = trackSelectionParameters.buildUpon().setPreferredTextLanguage("id").build()
         }
         setMediaItem(MediaItem.Builder().setUri(title.playbackUrl!!).setSubtitleConfigurations(subtitleItems).build());prepare();playWhenReady=true
     } }
@@ -384,9 +410,10 @@ class MainActivity : ComponentActivity() {
     }
     Column(Modifier.fillMaxSize().statusBarsPadding().background(Background)) {
         TextButton(onClick=onBack) {Text(tr(language,"‹  Kembali","‹  Back"),color=Color.White)}
-        Text(title.title,modifier=Modifier.padding(horizontal=18.dp,vertical=8.dp),fontSize=18.sp,fontWeight=FontWeight.Bold)
+        Text(title.title,modifier=Modifier.padding(horizontal=18.dp,vertical=8.dp),fontSize=18.sp,fontWeight=FontWeight.Bold,color=Color.White)
         AndroidView(factory={PlayerView(it).apply { this.player=player }},modifier=Modifier.fillMaxWidth().weight(1f))
         if(playing && advanced) Text(tr(language,"Memutar","Playing"),color=Cyan,fontSize=11.sp,modifier=Modifier.padding(horizontal=18.dp))
+        if (language == AppLanguage.ID) Text(if (subtitleSelected) "Subtitle Bahasa Indonesia aktif" else if (title.subtitles.any { it.language.lowercase().startsWith("id") }) "Subtitle Indonesia tersedia; periksa pengaturan CC" else "Subtitle Indonesia tidak tersedia dari sumber", color=Muted,fontSize=11.sp,modifier=Modifier.padding(horizontal=18.dp,vertical=5.dp))
         if(error) Text(tr(language,"Video tidak dapat diputar. Coba lagi nanti.","This video cannot be played. Try again later."),color=Pink,modifier=Modifier.padding(18.dp))
     }
 }

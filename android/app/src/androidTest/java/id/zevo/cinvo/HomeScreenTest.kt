@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToNode
@@ -41,4 +42,17 @@ class HomeScreenTest {
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("SHORTMAX · SHORT DRAMA"))
         compose.onAllNodesWithText("SHORTMAX · SHORT DRAMA")[0].assertIsDisplayed()
     }
+    @Test fun indonesianSourceVersionAndSubtitleAreSelected() {
+        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("NetShort · ", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Cari judul...").performTextInput("From Goblin to God")
+        compose.waitUntil(timeoutMillis = 20000) { compose.onAllNodesWithText("From Goblin to God", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("From Goblin to God", substring = true).performClick()
+        compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("Dari Goblin Menjadi Dewa Abadi", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Versi Indonesia dari NetShort").assertIsDisplayed()
+        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("Episode 1", substring = false).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Episode 1", substring = false).performClick()
+        compose.waitUntil(timeoutMillis = 60000) { compose.onAllNodesWithText("Subtitle Bahasa Indonesia aktif").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Subtitle Bahasa Indonesia aktif").assertIsDisplayed()
+    }
+
 }
