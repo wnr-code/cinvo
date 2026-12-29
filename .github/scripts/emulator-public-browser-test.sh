@@ -5,6 +5,19 @@ adb shell settings put system screen_off_timeout 600000
 adb shell wm size 1080x1920
 adb shell input keyevent 82
 adb shell am start -a android.intent.action.VIEW -d 'https://dramadunyam.com/series/the-billionaires-lost-matriarch/episode-1' > emulator-observation/launch.txt
+sleep 12
+adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
+adb pull /sdcard/window.xml emulator-observation/onboarding.xml >/dev/null 2>&1 || true
+python3 - <<'PY'
+import re,xml.etree.ElementTree as E,subprocess
+try:
+ root=E.parse('emulator-observation/onboarding.xml').getroot()
+ for e in root.iter():
+  if e.attrib.get('text','').strip()=='Use without an account':
+   bounds=list(map(int,re.findall(r'\d+',e.attrib['bounds'])));x=(bounds[0]+bounds[2])//2;y=(bounds[1]+bounds[3])//2
+   subprocess.run(['adb','shell','input','tap',str(x),str(y)],check=True);print('Selected normal Chrome first-run option: Use without an account');break
+except Exception as exc: print('Onboarding inspection:',type(exc).__name__)
+PY
 sleep 35
 adb shell uiautomator dump /sdcard/window.xml >/dev/null 2>&1 || true
 adb pull /sdcard/window.xml emulator-observation/window-1.xml >/dev/null 2>&1 || true
