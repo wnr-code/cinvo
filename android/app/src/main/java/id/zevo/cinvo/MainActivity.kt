@@ -63,7 +63,7 @@ private sealed interface CatalogState {
     data object Unavailable : CatalogState
 }
 private suspend fun loadProviderCatalog(provider: String): CatalogState = withContext(Dispatchers.IO) {
-    val route = when(provider) { "netshort" -> "netshort"; "internet_archive" -> "internet-archive"; else -> return@withContext CatalogState.Unavailable }
+    val route = when(provider) { "netshort", "shortmax", "flickreels" -> provider; else -> return@withContext CatalogState.Unavailable }
     var connection: HttpURLConnection? = null
     try {
         connection = (URL("https://cinvo.zevo.biz.id/api/v1/providers/$route/catalog?release=1").openConnection() as HttpURLConnection).apply {
@@ -86,17 +86,19 @@ private suspend fun loadProviderCatalog(provider: String): CatalogState = withCo
             val uri = Uri.parse(link)
             val validSource = when (provider) {
                 "netshort" -> id.matches(Regex("[0-9]+")) && uri.host == "netshort.com" && uri.path.orEmpty().startsWith("/episode/")
-                "internet_archive" -> id.matches(Regex("[A-Za-z0-9_-]+")) && uri.host == "archive.org" && uri.path.orEmpty().startsWith("/details/")
+                "shortmax" -> id.matches(Regex("[0-9]+")) && uri.host == "www.shorttv.live" && uri.path.orEmpty().startsWith("/drama/")
+                "flickreels" -> id.matches(Regex("[0-9]+")) && uri.host == "www.flickreels.net" && (uri.path.orEmpty().startsWith("/movie/") || uri.path.orEmpty().startsWith("/playlist/"))
                 else -> false
             }
             if (source != provider || !validSource || title.isBlank() || uri.scheme != "https") null
             else {
                 // Only consume an explicit HTTPS playback URL marked available by our backend.
                 // A provider page URL is never treated as a stream.
-                val playback = item.optString("playbackUrl").takeIf { item.optBoolean("playbackAvailable", false) && isSafePlaybackUrl(it) && provider == "internet_archive" && Uri.parse(it).host == "archive.org" }
+                // Current adapters expose metadata only; no source playback URL has been verified.
+                val playback: String? = null
                 val cover = item.optString("coverUrl").takeIf { candidate ->
                     val image = Uri.parse(candidate)
-                    image.scheme == "https" && image.host in listOf("awscover.netshort.com", "archive.org") && image.userInfo == null
+                    image.scheme == "https" && image.host in listOf("awscover.netshort.com", "akamai-static.shorttv.live", "shortweb-banner.shorttv.live", "zshipubcf.farsunpteltd.com") && image.userInfo == null
                 }
                 SourceTitle(provider, id, title, link, playback, cover)
             }
@@ -113,6 +115,13 @@ private fun isSafePlaybackUrl(value: String): Boolean {
         uri.userInfo == null && uri.fragment == null
 }
 
+private data class Platform(val id:String, val display:String, val ready:Boolean)
+private val platforms = listOf(
+    Platform("pinedrama","PineDrama",false), Platform("dramabox","DramaBox",false),
+    Platform("reelshort","ReelShort",false), Platform("shortmax","ShortMax",true),
+    Platform("netshort","NetShort",true), Platform("melolo","Melolo",false),
+    Platform("freereels","FreeReels",false), Platform("flickreels","FlickReels",true)
+)
 private enum class AppLanguage { ID, EN }
 private fun tr(language: AppLanguage, id: String, en: String) = if (language == AppLanguage.ID) id else en
 
@@ -158,23 +167,32 @@ class MainActivity : ComponentActivity() {
 
 @Composable private fun CinvoApp(language:AppLanguage, onLanguage:(AppLanguage)->Unit) {
     var state by remember { mutableStateOf<CatalogState>(CatalogState.Loading) }
-    var films by remember { mutableStateOf<CatalogState>(CatalogState.Loading) }
+    var provider by remember { mutableStateOf(platforms.first { it.id == "netshort" }) }
+    var pickerOpen by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
-    LaunchedEffect(reload) { state = CatalogState.Loading; state = loadProviderCatalog("netshort") }
-    LaunchedEffect(reload) { films = CatalogState.Loading; films = loadProviderCatalog("internet_archive") }
+    LaunchedEffect(provider, reload) { state = CatalogState.Loading; state = loadProviderCatalog(provider.id) }
     var selected by remember { mutableStateOf<SourceTitle?>(null) }
     var playing by remember { mutableStateOf<SourceTitle?>(null) }
     BackHandler(enabled = playing != null) { playing = null }
     if (playing != null) { NativePlayer(playing!!,language) { playing = null }; return }
+    if (pickerOpen) {
+        AlertDialog(onDismissRequest={pickerOpen=false}, title={Text(tr(language,"Pilih platform","Choose platform"))},
+            text={ Column { platforms.forEach { platform ->
+                TextButton(onClick={provider=platform;query="";pickerOpen=false},enabled=platform.ready,modifier=Modifier.fillMaxWidth()) {
+                    Text(platform.display,modifier=Modifier.weight(1f),color=if(platform.ready)Color.White else Muted)
+                    if(!platform.ready) Text(tr(language,"Belum tersedia","Not available"),fontSize=10.sp,color=Muted)
+                    else if(platform.id==provider.id) Text("✓",color=Cyan)
+                }
+            } } }, confirmButton={TextButton(onClick={pickerOpen=false}){Text(tr(language,"Tutup","Close"))}})
+    }
     selected?.let { item ->
         AlertDialog(onDismissRequest={selected=null}, title={Text(item.title)},
-            text={Text(if(item.playbackUrl == null) tr(language,"Pemutaran di CINVO belum tersedia untuk judul ini.","Playback in CINVO is not available for this title yet.") else if(item.provider=="internet_archive") tr(language,"Film bisu China (1934). Sumber: Internet Archive.","Chinese silent film (1934). Source: Internet Archive.") else tr(language,"Putar episode di CINVO.","Play this episode in CINVO."))},
+            text={Text(if(item.playbackUrl == null) tr(language,"Pemutaran di CINVO belum tersedia untuk judul ini.","Playback in CINVO is not available for this title yet.") else tr(language,"Putar episode di CINVO.","Play this episode in CINVO."))},
             confirmButton={ if(item.playbackUrl != null) TextButton(onClick={selected=null;playing=item}){Text(tr(language,"Putar","Play"))} },
             dismissButton={TextButton(onClick={selected=null}){Text(tr(language,"Tutup","Close"))}})
     }
     val titles = (state as? CatalogState.Ready)?.titles.orEmpty().filter { matchesQuery(query, it.title, it.provider) }
-    val filmTitles = (films as? CatalogState.Ready)?.titles.orEmpty().filter { matchesQuery(query, it.title, "film", "China") }
     Surface(Modifier.fillMaxSize(),color=Background) {
         LazyColumn(modifier=Modifier.fillMaxSize().statusBarsPadding(),contentPadding=PaddingValues(bottom=36.dp)) {
             item {
@@ -197,23 +215,12 @@ class MainActivity : ComponentActivity() {
                 Spacer(Modifier.height(22.dp))
                 Row(Modifier.fillMaxWidth().padding(horizontal=20.dp),verticalAlignment=Alignment.Bottom) {
                     Column {Text(tr(language,"PILIHAN UNTUKMU","CURATED FOR YOU"),color=Pink,fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp);Spacer(Modifier.height(5.dp));Text(tr(language,"Jelajahi cerita","Discover stories"),fontSize=22.sp,fontWeight=FontWeight.Black)}
-                    Spacer(Modifier.weight(1f));Text(if(state is CatalogState.Ready) "NETSHORT · ${titles.size}" else "NETSHORT",color=Cyan,fontSize=10.sp,fontWeight=FontWeight.Bold)
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick={pickerOpen=true},contentPadding=PaddingValues(horizontal=4.dp)) { Text(provider.display+(if(state is CatalogState.Ready) " · ${titles.size} ▾" else " ▾"),color=Cyan,fontSize=11.sp,fontWeight=FontWeight.Bold) }
                 }
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(value=query,onValueChange={query=it},modifier=Modifier.fillMaxWidth().padding(horizontal=18.dp),singleLine=true,placeholder={Text(tr(language,"Cari judul...","Search titles..."),color=Muted,fontSize=13.sp)},leadingIcon={Text("⌕",color=Cyan,fontSize=22.sp)},shape=RoundedCornerShape(14.dp),colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=Panel,focusedContainerColor=Panel,unfocusedBorderColor=Color.Transparent,focusedBorderColor=Purple))
                 Spacer(Modifier.height(16.dp))
-            }
-            if (filmTitles.isNotEmpty()) {
-                item { Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Text(tr(language,"FILM CHINA · BISA DIPUTAR","CHINESE FILM · PLAYABLE"),color=Cyan,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=.6.sp)
-                } }
-                items(filmTitles,key={it.key}) { title ->
-                    Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.weight(1f)) { SourceCard(title,language) { selected=title } }
-                        Spacer(Modifier.weight(1f))
-                    }
-                }
-                item { Spacer(Modifier.height(12.dp));Text(tr(language,"DRAMA PENDEK · NETSHORT","SHORT DRAMAS · NETSHORT"),Modifier.padding(horizontal=20.dp,vertical=8.dp),color=Cyan,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=.6.sp) }
             }
             when (state) {
                 CatalogState.Loading -> item { Row(Modifier.padding(22.dp),verticalAlignment=Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp);Spacer(Modifier.width(12.dp));Text(tr(language,"Memuat katalog...","Loading catalog..."),color=Muted) } }
@@ -228,7 +235,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            item { Spacer(Modifier.height(16.dp));Text(tr(language,"Sumber dipisahkan: NetShort dan Internet Archive. The Goddess (1934), Wu Yonggang; item Internet Archive ditandai CC0 oleh pengunggah. Film bisu; bahasa antarmuka tidak mengubah bahasa video. Premium belum tersedia.","Sources are kept separate: NetShort and Internet Archive. The Goddess (1934), Wu Yonggang; Internet Archive item marked CC0 by its uploader. Silent film; interface language does not change video language. Premium is not available yet."),color=Muted,fontSize=11.sp,lineHeight=17.sp,modifier=Modifier.padding(horizontal=20.dp)) }
+            item { Spacer(Modifier.height(16.dp));Text(tr(language,"Katalog diperbarui dari sumber terpilih. Pemutaran drama belum terhubung. Bahasa antarmuka tidak mengubah bahasa video.","The catalog refreshes from the selected source. Drama playback is not connected yet. Interface language does not change video language."),color=Muted,fontSize=11.sp,lineHeight=17.sp,modifier=Modifier.padding(horizontal=20.dp)) }
         }
     }
 }
@@ -238,7 +245,7 @@ class MainActivity : ComponentActivity() {
         Box(Modifier.fillMaxWidth().height(210.dp).background(Brush.linearGradient(listOf(Color(0xFF322352),Color(0xFF692E5D))))) {
             if(title.coverUrl != null) AsyncImage(model=title.coverUrl,contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0xB80D0B13)))))
-            Text(if(title.provider=="internet_archive") "INTERNET ARCHIVE · FILM" else "NETSHORT · SHORT DRAMA",modifier=Modifier.align(Alignment.BottomStart).padding(10.dp),fontSize=8.sp,color=Color.White,letterSpacing=.4.sp,fontWeight=FontWeight.Bold)
+            Text((platforms.firstOrNull { it.id==title.provider }?.display ?: title.provider).uppercase()+" · SHORT DRAMA",modifier=Modifier.align(Alignment.BottomStart).padding(10.dp),fontSize=8.sp,color=Color.White,letterSpacing=.4.sp,fontWeight=FontWeight.Bold)
         }
         Column(Modifier.padding(11.dp)) { Text(title.title,fontSize=13.sp,lineHeight=17.sp,fontWeight=FontWeight.Bold,maxLines=2,minLines=2,overflow=TextOverflow.Ellipsis);Spacer(Modifier.height(6.dp));Text(if(title.playbackUrl!=null)tr(language,"Siap diputar","Ready to play") else tr(language,"Belum tersedia","Not available yet"),fontSize=10.sp,color=Muted) }
     }

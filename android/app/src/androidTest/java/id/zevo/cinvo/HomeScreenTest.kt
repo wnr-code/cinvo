@@ -27,18 +27,18 @@ class HomeScreenTest {
     }
     @Test fun liveCatalogOpensAnInAppDetailNotExternalBrowser() {
         compose.waitUntil(timeoutMillis = 30000) {
-            compose.onAllNodesWithText("NETSHORT · ", substring = true).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText("NetShort · ", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("NETSHORT · SHORT DRAMA"))
         compose.onAllNodesWithText("NETSHORT · SHORT DRAMA")[0].performClick()
         compose.onNodeWithText("Pemutaran di CINVO belum tersedia untuk judul ini.").assertIsDisplayed()
     }
-    @Test fun realChineseFilmPlaysInNativeApp() {
-        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("The Goddess (1934)").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("The Goddess (1934)").performClick()
-        compose.onNodeWithText("Putar", substring=false).performClick()
-        compose.waitUntil(timeoutMillis = 60000) { compose.onAllNodesWithText("Memutar", substring=false).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Memutar", substring=false).assertIsDisplayed()
+    @Test fun switchingProvidersShowsSeparateCatalog() {
+        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("NetShort · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("NetShort · ", substring=true).performClick()
+        compose.onNodeWithText("ShortMax", substring=false).performClick()
+        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("ShortMax · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("SHORTMAX · SHORT DRAMA"))
+        compose.onAllNodesWithText("SHORTMAX · SHORT DRAMA")[0].assertIsDisplayed()
     }
-
 }

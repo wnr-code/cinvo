@@ -3,12 +3,19 @@ import { handlePaymentWebhook } from "./payment-webhook.mjs";
 import { getNetshortCatalog } from "./netshort-catalog.mjs";
 import { reportServerFailure } from "./report-relay.mjs";
 import { archiveCatalog } from "./archive-catalog.mjs";
+import { getPublicCatalog } from "./public-catalog.mjs";
 export default { async fetch(request, env, ctx) {
   const url = new URL(request.url);
   if (url.pathname === "/api/zevo-pay/webhook") return handlePaymentWebhook(request, env);
   if (url.pathname === "/api/v1/providers/internet-archive/catalog") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
     return Response.json(archiveCatalog,{headers:{"Cache-Control":"public, max-age=300"}});
+  }
+  if (["/api/v1/providers/shortmax/catalog", "/api/v1/providers/flickreels/catalog"].includes(url.pathname)) {
+    if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
+    const provider = url.pathname.split("/")[4];
+    const result = await getPublicCatalog(provider);
+    return Response.json(result,{status:result.error ? 503 : 200,headers:{"Cache-Control":result.error ? "no-store" : "public, max-age=120"}});
   }
   if (url.pathname === "/api/v1/providers/netshort/catalog") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});

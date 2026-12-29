@@ -1,0 +1,7 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {createPublicCatalogHandler,getPublicCatalog} from '../public-catalog.mjs';
+function anchor(h,href,text){let end;h.element({getAttribute:()=>href,onEndTag:f=>{end=f}});h.text({text});if(end)end()}
+test('sources keep their own identity even for matching numeric ids',()=>{const a=createPublicCatalogHandler('shortmax'),b=createPublicCatalogHandler('flickreels');anchor(a,'/drama/alpha-42','Shared');anchor(b,'/movie/alpha-42','Shared');assert.equal(a.items.get('42').provider,'shortmax');assert.equal(b.items.get('42').provider,'flickreels')});
+test('unsafe and invalid links are excluded',()=>{const h=createPublicCatalogHandler('shortmax');anchor(h,'https://evil.test/drama/a-42','Fake');anchor(h,'/drama/a-42?x=1','Fake');assert.equal(h.items.size,0)});
+test('unconfigured providers are never contacted',async()=>{let called=false;const r=await getPublicCatalog('other',async()=>{called=true});assert.equal(r.error,'unsupported_provider');assert.equal(called,false)});
+test('external redirects are refused',async()=>{const r=await getPublicCatalog('shortmax',async()=>new Response(null,{status:302,headers:{location:'https://evil.test/'}}),class {});assert.equal(r.error,'provider_redirect_external')});
+test('flickreels playlist paths use the provider series ID',()=>{let h=createPublicCatalogHandler('flickreels');anchor(h,'/playlist/story/987/episode-1','Title');assert.equal(h.items.get('987').title,'Title')});
