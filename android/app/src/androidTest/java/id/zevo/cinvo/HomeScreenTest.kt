@@ -8,11 +8,13 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performScrollToNode
 import android.view.View
 import android.view.ViewGroup
@@ -23,6 +25,11 @@ import org.junit.Test
 
 class HomeScreenTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    private fun openNetshort() {
+        compose.waitUntil(timeoutMillis = 15000) { compose.onAllNodesWithTag("cinema-home").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Jelajah", substring=false).performClick()
+        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("NetShort · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
+    }
     @Test fun homeShowsBrandAndCatalog() {
         compose.waitUntil(timeoutMillis = 10000) { compose.onAllNodesWithText("CIN").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("CIN", substring = false).assertIsDisplayed()
@@ -30,23 +37,32 @@ class HomeScreenTest {
         compose.onNodeWithText("STORIES BEYOND LIMITS.").assertIsDisplayed()
     }
     @Test fun languageToggleChangesInterface() {
-        compose.waitUntil(timeoutMillis = 10000) { compose.onAllNodesWithText("ID  /  EN").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(timeoutMillis = 15000) { compose.onAllNodesWithText("ID  /  EN").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("ID  /  EN").performClick()
-        compose.onNodeWithText("Discover stories").assertIsDisplayed()
+        compose.onNodeWithText("Stories for every mood").assertIsDisplayed()
+        compose.onNodeWithText("Explore", substring=false).performClick()
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("From Goblin to God", substring=true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("EN  /  ID").performClick()
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("Dari Goblin Menjadi Dewa Abadi", substring=true).fetchSemanticsNodes().isNotEmpty() }
     }
-    @Test fun liveCatalogOpensAnInAppDetailNotExternalBrowser() {
+    @Test fun homeHasProviderShelvesAndBrandedShortNavigation() {
+        compose.waitUntil(timeoutMillis = 15000) { compose.onAllNodesWithTag("cinema-home").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("home-hero").assertIsDisplayed()
+        compose.onNodeWithTag("nav-short").assertIsDisplayed()
         compose.waitUntil(timeoutMillis = 30000) {
-            compose.onAllNodesWithText("NetShort · ", substring = true).fetchSemanticsNodes().isNotEmpty()
+            try { compose.onNodeWithTag("cinema-home").performScrollToNode(hasTestTag("shelf-netshort-1")); true }
+            catch (_: AssertionError) { false }
         }
+        compose.onNodeWithTag("shelf-netshort-1").assertIsDisplayed()
+    }
+    @Test fun liveCatalogOpensAnInAppDetailNotExternalBrowser() {
+        openNetshort()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("NETSHORT · SHORT DRAMA"))
         compose.onAllNodesWithText("NETSHORT · SHORT DRAMA")[0].performClick()
         compose.onNodeWithText("Daftar episode").assertIsDisplayed()
     }
     @Test fun switchingProvidersShowsSeparateCatalog() {
-        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("NetShort · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
+        openNetshort()
         compose.onNodeWithText("NetShort · ", substring=true).performClick()
         compose.onNodeWithText("ShortMax", substring=false).performClick()
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("ShortMax · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
@@ -54,7 +70,7 @@ class HomeScreenTest {
         compose.onAllNodesWithText("SHORTMAX · SHORT DRAMA")[0].assertIsDisplayed()
     }
     @Test fun shortmaxShowsEpisodeNumbersWithoutSourceEpisodeIds() {
-        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("NetShort · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
+        openNetshort()
         compose.onNodeWithText("NetShort · ", substring=true).performClick()
         compose.onNodeWithText("ShortMax", substring=false).performClick()
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("ShortMax · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
@@ -64,7 +80,7 @@ class HomeScreenTest {
         compose.onNodeWithText("Episode 1", substring=false).assertIsDisplayed()
     }
     @Test fun indonesianSourceVersionAndSubtitleAreSelected() {
-        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("NetShort · ", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        openNetshort()
         compose.onNodeWithText("Cari judul...").performTextInput("Dari Goblin Menjadi Dewa Abadi")
         compose.waitUntil(timeoutMillis = 20000) { compose.onAllNodesWithText("Dari Goblin Menjadi Dewa Abadi", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.waitUntil(timeoutMillis = 20000) { compose.onAllNodesWithText("NETSHORT · SHORT DRAMA").fetchSemanticsNodes().isNotEmpty() }
@@ -102,7 +118,7 @@ class HomeScreenTest {
     }
 
     @Test fun flickreelsEpisodeTenPlaysInsideReel() {
-        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("NetShort · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
+        openNetshort()
         compose.onNodeWithText("NetShort · ", substring=true).performClick()
         compose.onNodeWithText("FlickReels", substring=false).performClick()
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("FlickReels · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
@@ -119,7 +135,7 @@ class HomeScreenTest {
     }
 
     @Test fun uglyGirlEpisodeOneActuallyAdvancesInReel() {
-        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("NetShort · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
+        openNetshort()
         compose.onNodeWithText("NetShort · ", substring=true).performClick()
         compose.onNodeWithText("FlickReels", substring=false).performClick()
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("FlickReels · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
