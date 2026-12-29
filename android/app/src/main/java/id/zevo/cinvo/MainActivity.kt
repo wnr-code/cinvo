@@ -303,7 +303,7 @@ class MainActivity : ComponentActivity() {
     if (pickerOpen) {
         AlertDialog(onDismissRequest={pickerOpen=false}, title={Text(tr(language,"Pilih platform","Choose platform"))},
             text={ Column { platforms.forEach { platform ->
-                TextButton(onClick={provider=platform;query="";pickerOpen=false},enabled=platform.ready,modifier=Modifier.fillMaxWidth()) {
+                TextButton(onClick={state=CatalogState.Loading;provider=platform;query="";pickerOpen=false},enabled=platform.ready,modifier=Modifier.fillMaxWidth()) {
                     Text(platform.display,modifier=Modifier.weight(1f),color=if(platform.ready)Color.White else Muted)
                     if(!platform.ready) Text(tr(language,"Belum tersedia","Not available"),fontSize=10.sp,color=Muted)
                     else if(platform.id==provider.id) Text("✓",color=Cyan)
@@ -319,7 +319,7 @@ class MainActivity : ComponentActivity() {
                     Spacer(Modifier.width(10.dp))
                     Column { Row { Text("CIN",fontSize=20.sp,fontWeight=FontWeight.Black);Text("VO",fontSize=20.sp,fontWeight=FontWeight.Black,color=Pink) };Text("STORIES BEYOND LIMITS.",fontSize=8.sp,color=Muted,letterSpacing=.5.sp) }
                     Spacer(Modifier.weight(1f))
-                    TextButton(onClick={onLanguage(if(language==AppLanguage.ID)AppLanguage.EN else AppLanguage.ID)},contentPadding=PaddingValues(horizontal=8.dp)) {Text(if(language==AppLanguage.ID)"ID  /  EN" else "EN  /  ID",fontSize=11.sp,color=Cyan,fontWeight=FontWeight.Bold)}
+                    TextButton(onClick={state=CatalogState.Loading;onLanguage(if(language==AppLanguage.ID)AppLanguage.EN else AppLanguage.ID)},contentPadding=PaddingValues(horizontal=8.dp)) {Text(if(language==AppLanguage.ID)"ID  /  EN" else "EN  /  ID",fontSize=11.sp,color=Cyan,fontWeight=FontWeight.Bold)}
                 }
                 Spacer(Modifier.height(8.dp))
                 Box(Modifier.fillMaxWidth().padding(horizontal=18.dp).height(198.dp).clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFF202957),Color(0xFF55235C),Color(0xFF25172E))))) {
@@ -337,7 +337,7 @@ class MainActivity : ComponentActivity() {
                 Row(Modifier.fillMaxWidth().padding(horizontal=18.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     platforms.filter { it.ready }.forEach { source ->
                         val active = provider.id == source.id
-                        Row(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if(active) Pink.copy(alpha=.25f) else Panel).clickable { provider=source;query="" }.semantics { contentDescription="Platform ${source.display}" }.padding(horizontal=8.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {
+                        Row(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if(active) Pink.copy(alpha=.25f) else Panel).clickable { if(provider != source){state=CatalogState.Loading;provider=source;query=""} }.semantics { contentDescription="Platform ${source.display}" }.padding(horizontal=8.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {
                             Text(if(active) "●  " else "○  ",color=if(active) Pink else Muted,fontSize=9.sp)
                             Text(source.display,modifier=Modifier.clearAndSetSemantics { },color=if(active) Color.White else Muted,fontSize=10.sp,fontWeight=FontWeight.Bold,maxLines=1)
                         }

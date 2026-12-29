@@ -65,7 +65,8 @@ class HomeScreenTest {
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("NetShort · ", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Cari judul...").performTextInput("Dari Goblin Menjadi Dewa Abadi")
         compose.waitUntil(timeoutMillis = 20000) { compose.onAllNodesWithText("Dari Goblin Menjadi Dewa Abadi", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Dari Goblin Menjadi Dewa Abadi", substring = true).performClick()
+        compose.waitUntil(timeoutMillis = 20000) { compose.onAllNodesWithText("NETSHORT · SHORT DRAMA").fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithText("NETSHORT · SHORT DRAMA")[0].performClick()
         compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("Dari Goblin Menjadi Dewa Abadi", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Versi Indonesia dari NetShort").assertIsDisplayed()
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("Episode 1", substring = false).fetchSemanticsNodes().isNotEmpty() }
