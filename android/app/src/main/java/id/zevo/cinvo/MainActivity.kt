@@ -2,6 +2,11 @@ package id.zevo.cinvo
 
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.Base64
+import android.webkit.JavascriptInterface
+import android.widget.Toast
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebResourceRequest
@@ -10,6 +15,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -69,6 +76,17 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+
+// The page is restricted to the CINVO origin; save only a bounded PNG selected by the user.
+private class QrDownloadBridge(private val save: (ByteArray) -> Unit) {
+    @JavascriptInterface fun savePng(encoded: String) {
+        if(encoded.length > 12_000_000 || encoded.length < 100) return
+        val bytes = try { Base64.decode(encoded, Base64.DEFAULT) } catch (_: IllegalArgumentException) { return }
+        val signature = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
+        if(bytes.size > 8_000_000 || bytes.size < 24 || !bytes.copyOfRange(0,8).contentEquals(signature)) return
+        Handler(Looper.getMainLooper()).post { save(bytes) }
+    }
+}
 
 private val Background = Color(0xFF0D0B13)
 private val Panel = Color(0xFF1B1724)
@@ -413,6 +431,15 @@ class MainActivity : ComponentActivity() {
     val pager = rememberPagerState(initialPage=session.initialPage, pageCount={session.detail.episodes.size})
     val scope = rememberCoroutineScope()
     var donationOpen by remember { mutableStateOf(false) }
+    var pendingQrPoster by remember { mutableStateOf<ByteArray?>(null) }
+    val saveQrPoster = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
+        val bytes=pendingQrPoster
+        pendingQrPoster=null
+        if(uri != null && bytes != null) {
+            val saved=runCatching { activity?.contentResolver?.openOutputStream(uri)?.use { it.write(bytes) } != null }.getOrDefault(false)
+            activity?.let { Toast.makeText(it, if(saved) "QRIS tersimpan" else "QRIS tidak dapat disimpan", Toast.LENGTH_LONG).show() }
+        }
+    }
     var videoAspect by remember(pager.settledPage) { mutableFloatStateOf(9f/16f) }
     val animation = rememberInfiniteTransition(label="donation-pulse")
     val donateScale by animation.animateFloat(initialValue=.97f,targetValue=1.03f,animationSpec=infiniteRepeatable(tween(1200),RepeatMode.Reverse),label="donation-scale")
@@ -475,6 +502,10 @@ class MainActivity : ComponentActivity() {
                         settings.domStorageEnabled=true
                         settings.allowFileAccess=false
                         settings.allowContentAccess=false
+                        addJavascriptInterface(QrDownloadBridge { bytes ->
+                            pendingQrPoster=bytes
+                            saveQrPoster.launch("CINVO-Donasi-QRIS.png")
+                        }, "CinvoDownload")
                         webViewClient=object:WebViewClient(){
                             override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean {
                                 val uri=request.url
@@ -482,7 +513,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         loadUrl("https://cinvo.zevo.biz.id/donasi?embedded=1")
-                    }},onRelease={it.destroy()})
+                    }},onRelease={it.removeJavascriptInterface("CinvoDownload");it.destroy()})
                 }
             }
         }

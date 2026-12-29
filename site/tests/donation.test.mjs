@@ -18,3 +18,13 @@ test('QR unavailable or malformed stays pending without redirect or fake image',
   assert.equal(r.status,202);const j=await r.json();assert.equal(j.status,'CREATING');assert.equal(j.qrString,undefined);assert.equal(j.checkoutUrl,undefined);
  }
 });
+test('donation page exposes one QRIS-only download control and no payment selector',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const html=await readFile(new URL('../donation.html',import.meta.url),'utf8');
+ assert.match(html,/<input id="method" type="hidden" value="midtrans-qris">/);
+ assert.doesNotMatch(html,/<select id="method"/);
+ assert.match(html,/id="download-qr"[^>]*hidden/);
+ assert.match(html,/currentQr=qr;download.hidden=false/);
+ assert.match(html,/function hideCheckout\(\)\{[^}]*download.hidden=true/);
+ assert.match(html,/window\.CinvoDownload\.savePng/);
+});
