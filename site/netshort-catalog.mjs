@@ -35,6 +35,7 @@ export async function getNetshortCatalog(fetcher = fetch, Rewriter = globalThis.
     if (len > MAX_HTML_BYTES) return {error:'provider_response_too_large'};
     // Bound the incoming stream before handing it to HTMLRewriter.
     if (!upstream.body || !Rewriter) return {error:'provider_unavailable'};
+    phase = 'read';
     const reader = upstream.body.getReader(); const chunks = []; let size = 0;
     for (;;) { const {done,value} = await reader.read(); if (done) break; size += value.byteLength; if (size > MAX_HTML_BYTES) { await reader.cancel(); return {error:'provider_response_too_large'}; } chunks.push(value); }
     const bytes = new Uint8Array(size); let offset=0; for (const part of chunks) {bytes.set(part,offset);offset+=part.byteLength;}
