@@ -10,11 +10,13 @@ import { getShortmaxDetail } from "./shortmax-detail.mjs";
 import { handleShortmaxProxy } from "./shortmax-proxy.mjs";
 import { getFlickreelsDetail, getFlickreelsPlayback } from "./flickreels-detail.mjs";
 import { reportServerFailure } from "./report-relay.mjs";
+import { clientReport } from "./client-report.mjs";
 import { archiveCatalog } from "./archive-catalog.mjs";
 import { getPublicCatalog } from "./public-catalog.mjs";
 import { mergeFlickreelsCatalog, flickreelsSnapshotFor } from "./flickreels-catalog.mjs";
 export default { async fetch(request, env, ctx) {
   const url = new URL(request.url);
+  if (url.pathname === "/api/v1/client-report") return clientReport(request, env, ctx);
   if (url.pathname === "/api/zevo-pay/webhook") return handlePaymentWebhook(request, env);
   if (url.pathname === "/api/donasi/metode") return donationMethods(request, env);
   if (url.pathname === "/api/donasi/buat") return createDonation(request, env);

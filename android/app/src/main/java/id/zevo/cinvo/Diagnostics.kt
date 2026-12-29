@@ -1,0 +1,51 @@
+package id.zevo.cinvo
+
+import android.content.Context
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
+
+// Only fixed category names are sent. No URL, title, device ID, exception or stack trace leaves the app.
+internal object Diagnostics {
+    private val executor = Executors.newSingleThreadExecutor()
+    private val allowed = setOf("android_crash", "android_video_failure", "android_image_failure")
+    @Volatile private var installed = false
+
+    @Synchronized fun install(context: Context) {
+        if (installed) return
+        installed = true
+        val app = context.applicationContext
+        val prefs = app.getSharedPreferences("cinvo_diagnostics", Context.MODE_PRIVATE)
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            try { prefs.edit().putBoolean("pending_crash", true).commit() } catch (_: Exception) { }
+            previous?.uncaughtException(thread, throwable)
+        }
+        if (prefs.getBoolean("pending_crash", false)) send(app, "android_crash")
+    }
+
+    fun send(context: Context, event: String) {
+        if (event !in allowed) return
+        val app = context.applicationContext
+        executor.execute {
+            val prefs = app.getSharedPreferences("cinvo_diagnostics", Context.MODE_PRIVATE)
+            val now = System.currentTimeMillis()
+            if (now - prefs.getLong("last_$event", 0L) < 60 * 60 * 1000L) return@execute
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL("https://cinvo.zevo.biz.id/api/v1/client-report").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"; connectTimeout = 5000; readTimeout = 5000; instanceFollowRedirects = false; doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                connection.outputStream.use { it.write("{\"event\":\"$event\"}".toByteArray(Charsets.UTF_8)) }
+                val status = connection.responseCode
+                if (status == 202 || status == 429) {
+                    val edit = prefs.edit().putLong("last_$event", now)
+                    if (event == "android_crash") edit.remove("pending_crash")
+                    edit.apply()
+                }
+            } catch (_: Exception) { /* Nonfatal; retry a pending crash next launch. */ }
+            finally { connection?.disconnect() }
+        }
+    }
+}

@@ -1,6 +1,9 @@
 // Only server-defined diagnostics may be relayed. Never forward client messages,
 // video URLs, credentials, account IDs, payment info, or stack traces.
 const REPORTS = Object.freeze({
+  android_crash: {title:'Android: aplikasi berhenti',description:'Aplikasi CINVO melaporkan penghentian tak terduga pada sesi sebelumnya.'},
+  android_video_failure: {title:'Android: video gagal diputar',description:'Pemutar CINVO melaporkan kegagalan memuat atau memutar video.'},
+  android_image_failure: {title:'Android: gambar gagal dimuat',description:'Aplikasi CINVO melaporkan kegagalan memuat gambar katalog.'},
   netshort_catalog_failure: {title:'NetShort: katalog tidak dapat dimuat',description:'Backend CINVO gagal mengambil atau memproses katalog publik NetShort.'},
 });
 const INTERVAL_MS = 60 * 60 * 1000;
@@ -14,7 +17,7 @@ export async function reportServerFailure(kind, env, now = Date.now(), fetcher =
     const response = await fetcher('https://bug.zevo.biz.id/api/v1/report', {
       method:'POST', redirect:'error',
       headers:{'content-type':'application/json','x-app-id':'cinvo','x-app-key':env.LAPORAN_APP_KEY,'idempotency-key':`cinvo-${kind}-${bucket}`},
-      body:JSON.stringify({type:'error',title:report.title,description:report.description,app_version:'backend',platform:'cloudflare-worker',metadata:{category:kind}}),
+      body:JSON.stringify({type:kind==='android_crash'?'crash':'error',title:report.title,description:report.description,app_version:kind.startsWith('android_')?'unknown':'backend',platform:kind.startsWith('android_')?'android':'cloudflare-worker',metadata:{category:kind}}),
       signal:AbortSignal.timeout(8000),
     });
     return {sent:response.ok};
