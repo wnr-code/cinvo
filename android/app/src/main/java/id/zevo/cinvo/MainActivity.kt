@@ -2,6 +2,11 @@ package id.zevo.cinvo
 
 import android.net.Uri
 import android.os.Bundle
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.webkit.WebResourceRequest
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
@@ -9,6 +14,8 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -297,11 +304,24 @@ class MainActivity : ComponentActivity() {
                 }
                 Spacer(Modifier.height(8.dp))
                 Box(Modifier.fillMaxWidth().padding(horizontal=18.dp).height(198.dp).clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFF202957),Color(0xFF55235C),Color(0xFF25172E))))) {
-                    Box(Modifier.align(Alignment.TopEnd).offset(x=34.dp,y=(-50).dp).size(180.dp).background(Brush.radialGradient(listOf(Pink.copy(alpha=.35f),Color.Transparent))))
+                    val featured = (state as? CatalogState.Ready)?.titles?.firstOrNull { it.coverUrl != null }
+                    if(featured?.coverUrl != null) AsyncImage(model=featured.coverUrl,contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
+                    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xF318102A),Color(0xD8241735),Color(0x33241735)))))
+                    Box(Modifier.align(Alignment.TopEnd).offset(x=34.dp,y=(-50).dp).size(180.dp).background(Brush.radialGradient(listOf(Pink.copy(alpha=.25f),Color.Transparent))))
                     Column(Modifier.align(Alignment.CenterStart).padding(20.dp)) {
                         Text("✦  CINVO ORIGINAL EXPERIENCE",color=Cyan,fontSize=9.sp,letterSpacing=1.sp,fontWeight=FontWeight.Bold)
                         Spacer(Modifier.height(10.dp));Text(tr(language,"Satu layar.\nBanyak cerita.","One screen.\nEndless stories."),fontSize=27.sp,lineHeight=31.sp,fontWeight=FontWeight.Black)
-                        Spacer(Modifier.height(10.dp));Text(tr(language,"Drama pendek untuk setiap suasana.","Short dramas for every mood."),fontSize=12.sp,color=Color(0xFFDED4E5))
+                        Spacer(Modifier.height(10.dp));Text(tr(language,"Drama pendek untuk setiap suasana.","Short dramas for every mood."),fontSize=12.sp,color=Color(0xFFDED4E5)); Spacer(Modifier.height(12.dp)); Text(tr(language,"✦  Jelajahi  ·  ","✦  Explore  ·  ")+provider.display,fontSize=10.sp,fontWeight=FontWeight.Bold,color=Cyan)
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=18.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    platforms.filter { it.ready }.forEach { source ->
+                        val active = provider.id == source.id
+                        Row(Modifier.clip(RoundedCornerShape(50)).background(if(active) Pink.copy(alpha=.25f) else Panel).clickable { provider=source;query="" }.padding(horizontal=14.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Text(if(active) "●  " else "○  ",color=if(active) Pink else Muted,fontSize=9.sp)
+                            Text(source.display,color=if(active) Color.White else Muted,fontSize=11.sp,fontWeight=FontWeight.Bold)
+                        }
                     }
                 }
                 Spacer(Modifier.height(22.dp))
@@ -392,7 +412,7 @@ class MainActivity : ComponentActivity() {
     val activity = LocalContext.current as? ComponentActivity
     val pager = rememberPagerState(initialPage=session.initialPage, pageCount={session.detail.episodes.size})
     val scope = rememberCoroutineScope()
-    val uriHandler = LocalUriHandler.current
+    var donationOpen by remember { mutableStateOf(false) }
     val animation = rememberInfiniteTransition(label="donation-pulse")
     val donateScale by animation.animateFloat(initialValue=.97f,targetValue=1.03f,animationSpec=infiniteRepeatable(tween(1200),RepeatMode.Reverse),label="donation-scale")
     var drawer by remember { mutableStateOf(false) }
@@ -415,8 +435,8 @@ class MainActivity : ComponentActivity() {
                 if (!drawer && drag > 60f && pager.settledPage > 0) scope.launch { pager.animateScrollToPage(pager.settledPage-1) }
             })
         })
-        Image(painterResource(R.drawable.cinvo_watermark),contentDescription="Watermark CINVO",contentScale=ContentScale.Fit,modifier=Modifier.align(Alignment.TopStart).padding(start=14.dp,top=62.dp).size(width=58.dp,height=70.dp).alpha(.88f))
-        Box(Modifier.align(Alignment.BottomEnd).padding(end=12.dp,bottom=170.dp).size(width=150.dp,height=48.dp).scale(donateScale).clip(RoundedCornerShape(24.dp)).clickable(role=Role.Button) { runCatching { uriHandler.openUri("https://cinvo.zevo.biz.id/donasi") } }.semantics { contentDescription=if(language==AppLanguage.ID) "Donasi untuk CINVO" else "Support CINVO" }.testTag("donation-button"),contentAlignment=Alignment.Center) {
+        Image(painterResource(R.drawable.cinvo_watermark),contentDescription="Watermark CINVO",contentScale=ContentScale.Fit,modifier=Modifier.align(Alignment.TopStart).padding(start=14.dp,top=62.dp).size(width=36.dp,height=44.dp).alpha(.88f))
+        Box(Modifier.align(Alignment.BottomEnd).padding(end=12.dp,bottom=170.dp).size(width=100.dp,height=38.dp).scale(donateScale).clip(RoundedCornerShape(24.dp)).clickable(role=Role.Button) { donationOpen=true }.semantics { contentDescription=if(language==AppLanguage.ID) "Donasi untuk CINVO" else "Support CINVO" }.testTag("donation-button"),contentAlignment=Alignment.Center) {
             Image(painterResource(R.drawable.cinvo_donation),contentDescription=null,contentScale=ContentScale.Fit,modifier=Modifier.fillMaxSize())
         }
         Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xCC000000),Color.Transparent))).padding(horizontal=12.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -431,6 +451,29 @@ class MainActivity : ComponentActivity() {
             }
             TextButton(enabled=pager.settledPage>0,onClick={scope.launch{pager.animateScrollToPage(pager.settledPage-1)}}){Text("↑",fontSize=24.sp,color=if(pager.settledPage>0)Color.White else Muted)}
             TextButton(enabled=pager.settledPage<session.detail.episodes.lastIndex,onClick={scope.launch{pager.animateScrollToPage(pager.settledPage+1)}}){Text("↓",fontSize=24.sp,color=if(pager.settledPage<session.detail.episodes.lastIndex)Color.White else Muted)}
+        }
+        if(donationOpen) {
+            Dialog(onDismissRequest={donationOpen=false},properties=DialogProperties(usePlatformDefaultWidth=false)) {
+                Column(Modifier.fillMaxWidth(.94f).fillMaxHeight(.84f).clip(RoundedCornerShape(22.dp)).background(Panel)) {
+                    Row(Modifier.fillMaxWidth().padding(start=16.dp,end=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Text(tr(language,"Donasi CINVO","Support CINVO"),modifier=Modifier.weight(1f),fontWeight=FontWeight.Bold,color=Color.White)
+                        TextButton(onClick={donationOpen=false}) { Text("✕",color=Color.White) }
+                    }
+                    AndroidView(modifier=Modifier.fillMaxSize(),factory={context -> WebView(context).apply {
+                        settings.javaScriptEnabled=true
+                        settings.domStorageEnabled=true
+                        settings.allowFileAccess=false
+                        settings.allowContentAccess=false
+                        webViewClient=object:WebViewClient(){
+                            override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean {
+                                val uri=request.url
+                                return uri.scheme!="https" || uri.host!="cinvo.zevo.biz.id" || uri.path!="/donasi"
+                            }
+                        }
+                        loadUrl("https://cinvo.zevo.biz.id/donasi?embedded=1")
+                    }},onRelease={it.destroy()})
+                }
+            }
         }
         if(drawer) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.64f)).clickable { drawer=false })

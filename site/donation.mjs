@@ -43,7 +43,9 @@ export async function createDonation(request,env,fetcher=fetch){
   const written=await env.DONATION_DB.prepare("UPDATE donation_attempts SET payment_id=?,order_id=?,status=CASE WHEN status='PAID' THEN 'PAID' ELSE 'PENDING' END,updated_at=? WHERE attempt_id=? AND (payment_id IS NULL OR payment_id=?) AND (order_id IS NULL OR order_id=?)").bind(body.payment_id,body.order_id,Date.now(),v.attemptId,body.payment_id,body.order_id).run();
   if(!written.success||written.meta.changes!==1)return reply({error:'storage_unavailable'},503);
   if(response.status===202||body.provider_checkout_ready===false)return reply({status:'CREATING',message:'Pembayaran sedang disiapkan. Coba lagi tanpa mengubah nominal.'},202);
-  return reply({status:'PENDING',amount:v.amount,checkoutUrl:checkout});
+  const qr=body.payment_instructions?.qr_string;
+  if(typeof qr!=='string'||qr.length<20||qr.length>2000||!/^000201[\x20-\x7e]+$/.test(qr))return reply({status:'CREATING',message:'QRIS belum tersedia. Coba lagi dengan nominal yang sama.'},202);
+  return reply({status:'PENDING',amount:v.amount,qrString:qr});
  }catch{return reply({error:'payment_unavailable'},503)}
 }
 export async function donationStatus(request,env,fetcher=fetch){
