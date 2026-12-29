@@ -33,7 +33,9 @@ class HomeScreenTest {
         compose.waitUntil(timeoutMillis = 10000) { compose.onAllNodesWithText("ID  /  EN").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("ID  /  EN").performClick()
         compose.onNodeWithText("Discover stories").assertIsDisplayed()
+        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("From Goblin to God", substring=true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("EN  /  ID").performClick()
+        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("Dari Goblin Menjadi Dewa Abadi", substring=true).fetchSemanticsNodes().isNotEmpty() }
     }
     @Test fun liveCatalogOpensAnInAppDetailNotExternalBrowser() {
         compose.waitUntil(timeoutMillis = 30000) {
@@ -68,6 +70,7 @@ class HomeScreenTest {
         compose.waitUntil(timeoutMillis = 20000) { compose.onAllNodesWithText("NETSHORT · SHORT DRAMA").fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithText("NETSHORT · SHORT DRAMA")[0].performClick()
         compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("Dari Goblin Menjadi Dewa Abadi", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("Versi Indonesia dari NetShort").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Versi Indonesia dari NetShort").assertIsDisplayed()
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("Episode 1", substring = false).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Episode 1", substring = false).performClick()
