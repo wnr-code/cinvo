@@ -1,12 +1,10 @@
 package id.zevo.cinvo
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,6 +26,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -40,7 +44,7 @@ private val Muted = Color(0xFFADA5BA)
 private val Pink = Color(0xFFF04BCD)
 private val Cyan = Color(0xFF5CE2EC)
 private val Purple = Color(0xFF9864F4)
-private data class SourceTitle(val provider: String, val sourceId: String, val title: String, val sourceUrl: String) {
+private data class SourceTitle(val provider: String, val sourceId: String, val title: String, val sourceUrl: String, val playbackUrl: String?) {
     val key: String get() = "$provider:$sourceId"
 }
 private sealed interface CatalogState {
@@ -70,10 +74,23 @@ private suspend fun loadNetshortCatalog(): CatalogState = withContext(Dispatcher
             val title = item.optString("title"); val link = item.optString("sourceUrl")
             val uri = Uri.parse(link)
             if (provider != "netshort" || !id.matches(Regex("[0-9]+")) || title.isBlank() || uri.scheme != "https" || uri.host != "netshort.com" || !uri.path.orEmpty().startsWith("/episode/")) null
-            else SourceTitle(provider, id, title, link)
+            else {
+                // Only consume an explicit HTTPS playback URL marked available by our backend.
+                // A provider page URL is never treated as a stream.
+                val playback = item.optString("playbackUrl").takeIf { item.optBoolean("playbackAvailable", false) && isSafePlaybackUrl(it) }
+                SourceTitle(provider, id, title, link, playback)
+            }
         }.distinctBy { it.key }
         if (titles.isEmpty()) CatalogState.Unavailable else CatalogState.Ready(titles)
     } catch (_: Exception) { CatalogState.Unavailable } finally { connection?.disconnect() }
+}
+
+private fun isSafePlaybackUrl(value: String): Boolean {
+    val uri = Uri.parse(value)
+    val host = uri.host.orEmpty()
+    return uri.scheme == "https" && host.isNotEmpty() && !host.equals("localhost", true) &&
+        !host.endsWith(".localhost", true) && !host.matches(Regex("[0-9.]+")) &&
+        uri.userInfo == null && uri.fragment == null
 }
 
 class MainActivity : ComponentActivity() {
@@ -88,10 +105,18 @@ class MainActivity : ComponentActivity() {
     var reload by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
     LaunchedEffect(reload) { state = CatalogState.Loading; state = loadNetshortCatalog() }
-    val context = LocalContext.current
-    fun openSource(url: String) {
-        try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)) }
-        catch (_: ActivityNotFoundException) { Toast.makeText(context, "Tidak ada browser untuk membuka sumber.", Toast.LENGTH_LONG).show() }
+    var selected by remember { mutableStateOf<SourceTitle?>(null) }
+    var playing by remember { mutableStateOf<SourceTitle?>(null) }
+    BackHandler(enabled = playing != null) { playing = null }
+    if (playing != null) {
+        NativePlayer(playing!!) { playing = null }
+        return
+    }
+    selected?.let { item ->
+        AlertDialog(onDismissRequest={selected=null}, title={Text(item.title)},
+            text={Text(if(item.playbackUrl == null) "Pemutaran di CINVO belum tersedia untuk judul ini." else "Putar episode di CINVO.")},
+            confirmButton={ if(item.playbackUrl != null) TextButton(onClick={selected=null;playing=item}){Text("Putar")} },
+            dismissButton={TextButton(onClick={selected=null}){Text("Tutup")}})
     }
     val titles = (state as? CatalogState.Ready)?.titles.orEmpty().filter { matchesQuery(query, it.title, it.provider) }
     Surface(Modifier.fillMaxSize(), color = Background) {
@@ -119,13 +144,13 @@ class MainActivity : ComponentActivity() {
             }
             when (state) {
                 CatalogState.Loading -> item { Row(Modifier.padding(22.dp),verticalAlignment=Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp);Spacer(Modifier.width(12.dp));Text("Memuat katalog NetShort...",color=Muted) } }
-                CatalogState.Unavailable -> item { Column(Modifier.padding(20.dp)) { Text("Katalog NetShort belum dapat dimuat.",color=Color.White);Spacer(Modifier.height(6.dp));Text("Coba lagi nanti. Kami tidak menggantinya dengan judul contoh.",color=Muted,fontSize=12.sp);TextButton(onClick={reload++}){Text("Coba lagi",color=Cyan)}; OutlinedButton(onClick={openSource("https://netshort.com/")}) { Text("Buka NetShort di browser") } } }
+                CatalogState.Unavailable -> item { Column(Modifier.padding(20.dp)) { Text("Katalog NetShort belum dapat dimuat.",color=Color.White);Spacer(Modifier.height(6.dp));Text("Coba lagi nanti. Kami tidak menggantinya dengan judul contoh.",color=Muted,fontSize=12.sp);TextButton(onClick={reload++}){Text("Coba lagi",color=Cyan)} } }
                 is CatalogState.Ready -> {
                     if (titles.isEmpty()) item { Text("Tidak ada judul yang cocok.",color=Muted,modifier=Modifier.padding(20.dp)) }
-                    items(titles,key={it.key}) { title -> SourceCard(title) { openSource(title.sourceUrl) } }
+                    items(titles,key={it.key}) { title -> SourceCard(title) { selected = title } }
                 }
             }
-            item { Spacer(Modifier.height(14.dp));Text("Saat ini judul dibuka di situs resmi NetShort melalui browser. Ketersediaan episode, bahasa, dan akses mengikuti penyedia. Pemutar CINVO dan premium belum tersedia.",color=Muted,fontSize=11.sp,lineHeight=17.sp,modifier=Modifier.padding(horizontal=20.dp)) }
+            item { Spacer(Modifier.height(14.dp));Text("Katalog berasal dari NetShort. Pemutaran di CINVO akan tersedia ketika sumber video untuk judul tersebut telah terhubung. Premium belum tersedia.",color=Muted,fontSize=11.sp,lineHeight=17.sp,modifier=Modifier.padding(horizontal=20.dp)) }
         }
     }
 }
@@ -133,6 +158,26 @@ class MainActivity : ComponentActivity() {
     Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=5.dp).clip(RoundedCornerShape(18.dp)).background(Panel).clickable(onClick=onOpen).padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
         Box(Modifier.size(width=60.dp,height=72.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Purple.copy(alpha=.8f),Pink.copy(alpha=.55f)))),contentAlignment=Alignment.Center) { Text("▶",color=Color.White,fontSize=22.sp) }
         Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) { Text("NETSHORT · SHORT DRAMA",fontSize=9.sp,color=Cyan,letterSpacing=.5.sp,fontWeight=FontWeight.Bold);Spacer(Modifier.height(6.dp));Text(title.title,fontSize=15.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis);Spacer(Modifier.height(5.dp));Text("Buka situs sumber ↗",fontSize=11.sp,color=Muted) }
+        Column(Modifier.weight(1f)) { Text("NETSHORT · SHORT DRAMA",fontSize=9.sp,color=Cyan,letterSpacing=.5.sp,fontWeight=FontWeight.Bold);Spacer(Modifier.height(6.dp));Text(title.title,fontSize=15.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis);Spacer(Modifier.height(5.dp));Text(if (title.playbackUrl != null) "Putar di CINVO" else "Pemutaran belum tersedia",fontSize=11.sp,color=Muted) }
+    }
+}
+
+@Composable private fun NativePlayer(title:SourceTitle, onBack:()->Unit) {
+    val context = LocalContext.current
+    var error by remember(title.key) { mutableStateOf(false) }
+    val player = remember(title.key) {
+        ExoPlayer.Builder(context).build().apply {
+            addListener(object:Player.Listener {
+                override fun onPlayerError(playbackError:PlaybackException) { error = true }
+            })
+            setMediaItem(MediaItem.fromUri(title.playbackUrl!!)); prepare(); playWhenReady = true
+        }
+    }
+    DisposableEffect(player) { onDispose { player.release() } }
+    Column(Modifier.fillMaxSize().statusBarsPadding().background(Background)) {
+        TextButton(onClick=onBack) { Text("‹  Kembali",color=Color.White) }
+        Text(title.title,modifier=Modifier.padding(horizontal=18.dp,vertical=8.dp),fontSize=18.sp,fontWeight=FontWeight.Bold)
+        AndroidView(factory={ PlayerView(it).apply { this.player=player } },modifier=Modifier.fillMaxWidth().weight(1f))
+        if(error) Text("Video tidak dapat diputar. Coba lagi nanti.",color=Pink,modifier=Modifier.padding(18.dp))
     }
 }

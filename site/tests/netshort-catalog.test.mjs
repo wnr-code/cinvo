@@ -13,3 +13,15 @@ test('oversized upstream is rejected',async()=>{
  const res=await getNetshortCatalog(async()=>new Response('x',{headers:{'content-length':'2000001'}}),class {});
  assert.equal(res.error,'provider_response_too_large');
 });
+test('redirects outside the provider origin are refused',async()=>{
+ const result=await getNetshortCatalog(async()=>new Response(null,{status:302,headers:{location:'https://example.org/'}}),class {});
+ assert.equal(result.error,'provider_redirect_external');
+});
+test('redirect loops have a strict limit',async()=>{
+ const result=await getNetshortCatalog(async()=>new Response(null,{status:302,headers:{location:'/'}}),class {});
+ assert.equal(result.error,'provider_redirect_limit');
+});
+test('decodes common HTML entities in upstream titles',()=>{
+ const h=createAnchorHandler();anchor(h,'/episode/story-4','I&#x27;m &amp; You');
+ assert.equal(h.items.get('4').title,"I'm & You");
+});

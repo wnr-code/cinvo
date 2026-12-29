@@ -2,6 +2,15 @@
 // Never accept an upstream URL from clients.
 const ORIGIN = 'https://netshort.com';
 const MAX_HTML_BYTES = 2_000_000;
+export function decodeEntities(text) {
+  const named = {amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' '};
+  return text.replace(/&(#x[0-9a-f]+|#[0-9]+|amp|lt|gt|quot|apos|nbsp);/gi, (original, entity) => {
+    if (entity[0] !== '#') return named[entity.toLowerCase()] ?? original;
+    const hex = entity[1]?.toLowerCase() === 'x';
+    const value = Number.parseInt(entity.slice(hex ? 2 : 1), hex ? 16 : 10);
+    return Number.isInteger(value) && value > 0 && value <= 0x10ffff && !(value >= 0xd800 && value <= 0xdfff) ? String.fromCodePoint(value) : original;
+  });
+}
 // Handler collects text from each anchor in document order, including nested text nodes.
 export function createAnchorHandler() {
   const items = new Map(); let current = null;
@@ -14,7 +23,7 @@ export function createAnchorHandler() {
       const candidate = {id:match[1], href, text:''};
       current = candidate;
       element.onEndTag(() => {
-        const title = candidate.text.replace(/\s+/g,' ').trim();
+        const title = decodeEntities(candidate.text).replace(/\s+/g,' ').trim();
         if (title && title.length <= 240 && !items.has(candidate.id)) {
           items.set(candidate.id, {provider:'netshort',originalId:candidate.id,title,sourceUrl:ORIGIN+candidate.href});
         }
@@ -29,7 +38,18 @@ export async function getNetshortCatalog(fetcher = fetch, Rewriter = globalThis.
   const timeout = setTimeout(() => controller.abort(), 10000);
   let phase = 'fetch';
   try {
-    const upstream = await fetcher(ORIGIN+'/', {headers:{Accept:'text/html'},redirect:'error',signal:controller.signal});
+    let next = ORIGIN + '/';
+    let upstream;
+    for (let redirects = 0; redirects <= 3; redirects++) {
+      upstream = await fetcher(next, {headers:{Accept:'text/html'},redirect:'manual',signal:controller.signal});
+      if (![301,302,303,307,308].includes(upstream.status)) break;
+      if (redirects === 3) return {error:'provider_redirect_limit'};
+      const location = upstream.headers.get('location');
+      if (!location) return {error:'provider_redirect_invalid'};
+      const target = new URL(location, next);
+      if (target.origin !== ORIGIN) return {error:'provider_redirect_external'};
+      next = target.href;
+    }
     if (!upstream.ok) return {error:'provider_unavailable', upstreamStatus:upstream.status};
     const len = Number(upstream.headers.get('content-length') || 0);
     if (len > MAX_HTML_BYTES) return {error:'provider_response_too_large'};
