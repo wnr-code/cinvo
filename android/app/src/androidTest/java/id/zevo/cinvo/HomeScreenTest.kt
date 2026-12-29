@@ -31,7 +31,7 @@ class HomeScreenTest {
         }
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("NETSHORT · SHORT DRAMA"))
         compose.onAllNodesWithText("NETSHORT · SHORT DRAMA")[0].performClick()
-        compose.onNodeWithText("Pemutaran di CINVO belum tersedia untuk judul ini.").assertIsDisplayed()
+        compose.onNodeWithText("Daftar episode").assertIsDisplayed()
     }
     @Test fun switchingProvidersShowsSeparateCatalog() {
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("NetShort · ", substring=true).fetchSemanticsNodes().isNotEmpty() }

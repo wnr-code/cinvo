@@ -31,6 +31,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.C
+import kotlinx.coroutines.CancellationException
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -54,8 +57,62 @@ private val Muted = Color(0xFFADA5BA)
 private val Pink = Color(0xFFF04BCD)
 private val Cyan = Color(0xFF5CE2EC)
 private val Purple = Color(0xFF9864F4)
-private data class SourceTitle(val provider: String, val sourceId: String, val title: String, val sourceUrl: String, val playbackUrl: String?, val coverUrl: String?) {
+private data class SourceTitle(val provider: String, val sourceId: String, val title: String, val sourceUrl: String, val playbackUrl: String?, val coverUrl: String?, val subtitles: List<SourceSubtitle> = emptyList()) {
     val key: String get() = "$provider:$sourceId"
+}
+private data class SourceSubtitle(val url: String, val language: String)
+private data class Episode(val id: String, val number: Int, val locked: Boolean?)
+private data class SeriesDetail(val title: String, val synopsis: String, val episodes: List<Episode>)
+private sealed interface DetailState {
+    data object Loading : DetailState
+    data object Unavailable : DetailState
+    data class Ready(val value: SeriesDetail) : DetailState
+}
+private suspend fun readApi(provider: String, endpoint: String, sourcePath: String, episode: Int? = null): JSONObject? = withContext(Dispatchers.IO) {
+    if (provider !in listOf("netshort", "shortmax", "flickreels") || endpoint !in listOf("detail", "playback")) return@withContext null
+    val query = Uri.Builder().appendQueryParameter("path", sourcePath).apply { if (episode != null) appendQueryParameter("episode", episode.toString()) }.build().encodedQuery
+    var connection: HttpURLConnection? = null
+    try {
+        connection = (URL("https://cinvo.zevo.biz.id/api/v1/providers/$provider/$endpoint?$query").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10000; readTimeout = 15000; instanceFollowRedirects = false; setRequestProperty("Accept", "application/json")
+        }
+        if (connection.responseCode != 200) return@withContext null
+        val text = connection.inputStream.bufferedReader().use { r ->
+            val b = CharArray(4096); val out = StringBuilder()
+            while (true) { val n = r.read(b); if (n < 0) break; out.append(b, 0, n); if (out.length > 1000000) return@withContext null }
+            out.toString()
+        }
+        JSONObject(text)
+    } catch (e: CancellationException) { throw e } catch (_: Exception) { null } finally { connection?.disconnect() }
+}
+private suspend fun loadDetail(title: SourceTitle): DetailState {
+    val json = readApi(title.provider, "detail", Uri.parse(title.sourceUrl).path ?: return DetailState.Unavailable) ?: return DetailState.Unavailable
+    if (json.optString("provider") != title.provider || json.optString("originalId") != title.sourceId) return DetailState.Unavailable
+    val arr = json.optJSONArray("episodes") ?: return DetailState.Unavailable
+    val seen = mutableSetOf<Int>()
+    val episodes = (0 until minOf(arr.length(), 1000)).mapNotNull { i ->
+        val e = arr.optJSONObject(i) ?: return@mapNotNull null
+        val n = e.optInt("number", 0); val id = e.optString("originalId")
+        if (n < 1 || !id.matches(Regex("[0-9]+")) || !seen.add(n)) return@mapNotNull null
+        val locked = if (e.isNull("locked")) null else (e.opt("locked") as? Boolean)
+        Episode(id, n, locked)
+    }
+    if (episodes.isEmpty()) return DetailState.Unavailable
+    return DetailState.Ready(SeriesDetail(json.optString("title", title.title), json.optString("synopsis", ""), episodes))
+}
+private suspend fun loadPlayback(title: SourceTitle, episode: Episode): SourceTitle? {
+    if (title.provider != "netshort" || episode.locked != false) return null
+    val json = readApi(title.provider, "playback", Uri.parse(title.sourceUrl).path ?: return null, episode.number) ?: return null
+    if (json.optString("provider") != title.provider || json.optString("originalId") != title.sourceId || json.optString("episodeId") != episode.id || json.optInt("number") != episode.number) return null
+    val url = json.optString("url"); val uri = Uri.parse(url)
+    if (uri.scheme != "https" || uri.host != "cfcdn.netshort.com" || uri.userInfo != null || uri.port != -1) return null
+    val subs = json.optJSONArray("subtitles")
+    val subtitles = if (subs == null) emptyList() else (0 until minOf(subs.length(), 40)).mapNotNull { i ->
+        val sub = subs.optJSONObject(i) ?: return@mapNotNull null; val link = sub.optString("url"); val language = sub.optString("language")
+        val u = Uri.parse(link)
+        if (u.scheme == "https" && u.host == "cfcdn.netshort.com" && u.userInfo == null && u.port == -1 && language.matches(Regex("[a-z]{2,3}(-[A-Z]{2})?"))) SourceSubtitle(link, language) else null
+    }
+    return title.copy(title = "${title.title} · Episode ${episode.number}", playbackUrl = url, subtitles = subtitles)
 }
 private sealed interface CatalogState {
     data object Loading : CatalogState
@@ -85,9 +142,9 @@ private suspend fun loadProviderCatalog(provider: String): CatalogState = withCo
             val title = item.optString("title"); val link = item.optString("sourceUrl")
             val uri = Uri.parse(link)
             val validSource = when (provider) {
-                "netshort" -> id.matches(Regex("[0-9]+")) && uri.host == "netshort.com" && uri.path.orEmpty().startsWith("/episode/")
-                "shortmax" -> id.matches(Regex("[0-9]+")) && uri.host == "www.shorttv.live" && uri.path.orEmpty().startsWith("/drama/")
-                "flickreels" -> id.matches(Regex("[0-9]+")) && uri.host == "www.flickreels.net" && (uri.path.orEmpty().startsWith("/movie/") || uri.path.orEmpty().startsWith("/playlist/"))
+                "netshort" -> id.matches(Regex("[0-9]+")) && uri.host == "netshort.com" && (uri.path.orEmpty().startsWith("/episode/") || uri.path.orEmpty().startsWith("/id/episode/"))
+                "shortmax" -> id.matches(Regex("[0-9]+")) && uri.host == "www.shorttv.live" && (uri.path.orEmpty().startsWith("/drama/") || uri.path.orEmpty().startsWith("/id/drama/"))
+                "flickreels" -> id.matches(Regex("[0-9]+")) && uri.host == "www.flickreels.net" && (uri.path.orEmpty().startsWith("/movie/") || uri.path.orEmpty().startsWith("/playlist/") || uri.path.orEmpty().startsWith("/id/playlist/"))
                 else -> false
             }
             if (source != provider || !validSource || title.isBlank() || uri.scheme != "https") null
@@ -176,6 +233,8 @@ class MainActivity : ComponentActivity() {
     var playing by remember { mutableStateOf<SourceTitle?>(null) }
     BackHandler(enabled = playing != null) { playing = null }
     if (playing != null) { NativePlayer(playing!!,language) { playing = null }; return }
+    BackHandler(enabled = selected != null) { selected = null }
+    if (selected != null) { SeriesScreen(selected!!, language, onBack = { selected = null }, onPlay = { playing = it }); return }
     if (pickerOpen) {
         AlertDialog(onDismissRequest={pickerOpen=false}, title={Text(tr(language,"Pilih platform","Choose platform"))},
             text={ Column { platforms.forEach { platform ->
@@ -185,12 +244,6 @@ class MainActivity : ComponentActivity() {
                     else if(platform.id==provider.id) Text("✓",color=Cyan)
                 }
             } } }, confirmButton={TextButton(onClick={pickerOpen=false}){Text(tr(language,"Tutup","Close"))}})
-    }
-    selected?.let { item ->
-        AlertDialog(onDismissRequest={selected=null}, title={Text(item.title)},
-            text={Text(if(item.playbackUrl == null) tr(language,"Pemutaran di CINVO belum tersedia untuk judul ini.","Playback in CINVO is not available for this title yet.") else tr(language,"Putar episode di CINVO.","Play this episode in CINVO."))},
-            confirmButton={ if(item.playbackUrl != null) TextButton(onClick={selected=null;playing=item}){Text(tr(language,"Putar","Play"))} },
-            dismissButton={TextButton(onClick={selected=null}){Text(tr(language,"Tutup","Close"))}})
     }
     val titles = (state as? CatalogState.Ready)?.titles.orEmpty().filter { matchesQuery(query, it.title, it.provider) }
     Surface(Modifier.fillMaxSize(),color=Background) {
@@ -235,7 +288,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            item { Spacer(Modifier.height(16.dp));Text(tr(language,"Katalog diperbarui dari sumber terpilih. Pemutaran drama belum terhubung. Bahasa antarmuka tidak mengubah bahasa video.","The catalog refreshes from the selected source. Drama playback is not connected yet. Interface language does not change video language."),color=Muted,fontSize=11.sp,lineHeight=17.sp,modifier=Modifier.padding(horizontal=20.dp)) }
+            item { Spacer(Modifier.height(16.dp));Text(tr(language,"Katalog dari platform terpilih. Ketersediaan video dan subtitle mengikuti sumber.","Catalog from the selected platform. Video and subtitle availability depends on the source."),color=Muted,fontSize=11.sp,lineHeight=17.sp,modifier=Modifier.padding(horizontal=20.dp)) }
         }
     }
 }
@@ -247,7 +300,63 @@ class MainActivity : ComponentActivity() {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0xB80D0B13)))))
             Text((platforms.firstOrNull { it.id==title.provider }?.display ?: title.provider).uppercase()+" · SHORT DRAMA",modifier=Modifier.align(Alignment.BottomStart).padding(10.dp),fontSize=8.sp,color=Color.White,letterSpacing=.4.sp,fontWeight=FontWeight.Bold)
         }
-        Column(Modifier.padding(11.dp)) { Text(title.title,fontSize=13.sp,lineHeight=17.sp,fontWeight=FontWeight.Bold,maxLines=2,minLines=2,overflow=TextOverflow.Ellipsis);Spacer(Modifier.height(6.dp));Text(if(title.playbackUrl!=null)tr(language,"Siap diputar","Ready to play") else tr(language,"Belum tersedia","Not available yet"),fontSize=10.sp,color=Muted) }
+        Column(Modifier.padding(11.dp)) { Text(title.title,fontSize=13.sp,lineHeight=17.sp,fontWeight=FontWeight.Bold,maxLines=2,minLines=2,overflow=TextOverflow.Ellipsis);Spacer(Modifier.height(6.dp));Text(tr(language,"Lihat episode  →","View episodes  →"),fontSize=10.sp,color=Muted) }
+    }
+}
+
+@Composable private fun SeriesScreen(title: SourceTitle, language: AppLanguage, onBack: () -> Unit, onPlay: (SourceTitle) -> Unit) {
+    var state by remember(title.key) { mutableStateOf<DetailState>(DetailState.Loading) }
+    var retry by remember { mutableIntStateOf(0) }
+    var selectedEpisode by remember(title.key) { mutableStateOf<Episode?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(title.key, retry) { state = DetailState.Loading; state = loadDetail(title) }
+    LaunchedEffect(selectedEpisode) {
+        val ep = selectedEpisode ?: return@LaunchedEffect
+        loading = true; failed = false
+        val result = loadPlayback(title, ep)
+        loading = false
+        if (result != null) { selectedEpisode = null; onPlay(result) } else { selectedEpisode = null; failed = true }
+    }
+    Surface(Modifier.fillMaxSize(), color=Background) {
+        LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding=PaddingValues(bottom=32.dp)) {
+            item {
+                Row(Modifier.fillMaxWidth().padding(horizontal=14.dp, vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                    TextButton(onClick=onBack) { Text(tr(language,"‹  Kembali","‹  Back"),color=Color.White) }
+                    Spacer(Modifier.weight(1f)); Text(title.provider.uppercase(),color=Cyan,fontSize=11.sp,fontWeight=FontWeight.Bold)
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal=20.dp, vertical=12.dp),horizontalArrangement=Arrangement.spacedBy(18.dp)) {
+                    Box(Modifier.width(115.dp).height(170.dp).clip(RoundedCornerShape(18.dp)).background(Panel)) {
+                        if (title.coverUrl != null) AsyncImage(model=title.coverUrl,contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("CINVO  ·  SHORT DRAMA",color=Pink,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=.8.sp)
+                        Spacer(Modifier.height(10.dp)); Text((state as? DetailState.Ready)?.value?.title ?: title.title,fontSize=22.sp,lineHeight=27.sp,fontWeight=FontWeight.Black)
+                        Spacer(Modifier.height(12.dp)); Text(tr(language,"Episode dan akses mengikuti sumber.","Episodes and access follow the source."),fontSize=12.sp,lineHeight=17.sp,color=Muted)
+                    }
+                }
+                val synopsis=(state as? DetailState.Ready)?.value?.synopsis.orEmpty()
+                if(synopsis.isNotBlank()) Text(synopsis,modifier=Modifier.padding(horizontal=20.dp,vertical=10.dp),color=Muted,fontSize=13.sp,lineHeight=20.sp,maxLines=5,overflow=TextOverflow.Ellipsis)
+                HorizontalDivider(Modifier.padding(horizontal=20.dp,vertical=16.dp),color=Color.White.copy(alpha=.08f))
+                Text(tr(language,"Daftar episode","Episodes"),modifier=Modifier.padding(horizontal=20.dp),fontSize=20.sp,fontWeight=FontWeight.Bold)
+                Spacer(Modifier.height(10.dp))
+                if (loading) Row(Modifier.padding(horizontal=20.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp);Spacer(Modifier.width(10.dp));Text(tr(language,"Menyiapkan video…","Preparing video…"),color=Muted,fontSize=12.sp) }
+                if (failed) Text(tr(language,"Video belum dapat dimuat. Coba lagi nanti.","Video could not be loaded. Try again later."),color=Pink,fontSize=12.sp,modifier=Modifier.padding(horizontal=20.dp,vertical=6.dp))
+            }
+            when(val detail=state) {
+                DetailState.Loading -> item { CircularProgressIndicator(Modifier.padding(20.dp).size(24.dp),strokeWidth=2.dp) }
+                DetailState.Unavailable -> item { Column(Modifier.padding(20.dp)) { Text(tr(language,"Daftar episode belum dapat dimuat.","Episodes could not be loaded."),color=Muted);TextButton(onClick={retry++}){Text(tr(language,"Coba lagi","Try again"))} } }
+                is DetailState.Ready -> items(detail.value.episodes, key={it.id+":"+it.number}) { episode ->
+                    val canPlay = title.provider == "netshort" && episode.locked == false
+                    val status = when { episode.locked == true -> tr(language,"Terkunci oleh sumber","Locked by source"); episode.locked == null -> tr(language,"Status akses belum diketahui","Access status unknown"); canPlay -> tr(language,"Putar episode","Play episode"); else -> tr(language,"Video belum tersedia","Video not available yet") }
+                    Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=4.dp).clip(RoundedCornerShape(14.dp)).background(Panel).clickable(enabled=canPlay && !loading) { selectedEpisode=episode }.padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Purple.copy(alpha=.18f)),contentAlignment=Alignment.Center) { Text(episode.number.toString(),color=Color.White,fontWeight=FontWeight.Bold) }
+                        Spacer(Modifier.width(14.dp));Column(Modifier.weight(1f)) { Text("Episode ${episode.number}",fontWeight=FontWeight.Bold,fontSize=14.sp);Spacer(Modifier.height(3.dp));Text(status,color=if(canPlay) Cyan else Muted,fontSize=11.sp) }
+                        Text(if(episode.locked==true) "🔒" else if(canPlay) "▶" else "—",color=if(canPlay) Cyan else Muted)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -262,7 +371,10 @@ class MainActivity : ComponentActivity() {
             override fun onPlayerError(playbackError:PlaybackException) { error=true }
             override fun onIsPlayingChanged(isPlaying:Boolean) { playing=isPlaying }
         })
-        setMediaItem(MediaItem.fromUri(title.playbackUrl!!));prepare();playWhenReady=true
+        val subtitleItems = title.subtitles.map { sub ->
+            MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url)).setMimeType(MimeTypes.TEXT_VTT).setLanguage(sub.language).setLabel(if (sub.language.startsWith("id")) "Bahasa Indonesia" else sub.language).setSelectionFlags(if (sub.language.startsWith("id")) C.SELECTION_FLAG_DEFAULT else 0).build()
+        }
+        setMediaItem(MediaItem.Builder().setUri(title.playbackUrl!!).setSubtitleConfigurations(subtitleItems).build());prepare();playWhenReady=true
     } }
     LaunchedEffect(playing) { if(playing) { delay(1500); advanced = player.currentPosition > 500 } }
     DisposableEffect(player,lifecycle) {
