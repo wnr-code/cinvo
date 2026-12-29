@@ -1,4 +1,4 @@
-// Public metadata only; never extract keys, unlock streams, or proxy video.
+// Public metadata and the initial episode URL when the source explicitly marks it unlocked.
 const ORIGIN = 'https://netshort.com';
 const MAX_BYTES = 2_000_000;
 
@@ -32,7 +32,18 @@ export function parseNetshortDetail(html, expectedId) {
         seen.add(id); episodes.push({originalId:id, number, locked:typeof ep.isLock === 'boolean' ? ep.isLock : null});
       }
       if (!episodes.length || typeof obj.shortPlayName !== 'string') return null;
-      return {provider:'netshort', originalId:expectedId, title:obj.shortPlayName.slice(0,240), synopsis:typeof obj.shotIntroduce === 'string' ? obj.shotIntroduce.slice(0,4000) : '', episodes};
+      const result = {provider:'netshort', originalId:expectedId, title:obj.shortPlayName.slice(0,240), synopsis:typeof obj.shotIntroduce === 'string' ? obj.shotIntroduce.slice(0,4000) : '', episodes};
+      // The source includes a voucher only for its initially selected episode. Do not infer access.
+      const marker2 = '"initialCurrentEpisodeInfo":', start = text.indexOf(marker2);
+      const initial = start < 0 ? null : readObject(text, start + marker2.length);
+      const episode = episodes.find(e => e.originalId === String(initial?.episodeId ?? '') && e.number === initial?.episodeNo);
+      if (episode?.locked === false && initial?.isLock === false && typeof initial.playVoucher === 'string') {
+        try {
+          const u = new URL(initial.playVoucher);
+          if (u.protocol === 'https:' && u.hostname === 'cfcdn.netshort.com' && !u.port && !u.username && !u.password) result.playback = {originalId:episode.originalId, url:u.href};
+        } catch {}
+      }
+      return result;
     }
   }
   return null;

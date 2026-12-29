@@ -13,3 +13,14 @@ test('invalid path and off-origin redirects are rejected',async()=>{
 test('fetches and matches provider ID',async()=>{
  const r=await getNetshortDetail('/episode/story-123',async()=>new Response(makeHtml(sample)));assert.equal(r.originalId,'123');assert.equal(r.episodes.length,2);
 });
+const htmlWithInitial = (detail, initial) => '<script>self.__next_f.push('+JSON.stringify([1,'6:["$",{"shortPlayDetailVo":'+JSON.stringify(detail)+',"initialCurrentEpisodeInfo":'+JSON.stringify(initial)+'}]'])+')</script>';
+test('returns only the source-provided initial video explicitly marked unlocked in both records',()=>{
+ const initial={episodeId:'101',episodeNo:1,isLock:false,playVoucher:'https://cfcdn.netshort.com/video?auth_key=test'};
+ const parse=initial=>parseNetshortDetail(htmlWithInitial(sample,initial),'123');
+ assert.equal(parse(initial).playback.originalId,'101');
+ assert.equal(parse({...initial,isLock:true}).playback,undefined);
+ assert.equal(parse({...initial,episodeId:'102',episodeNo:2}).playback,undefined);
+ assert.equal(parse({...initial,episodeId:'999'}).playback,undefined);
+ assert.equal(parse({...initial,playVoucher:'https://example.com/video'}).playback,undefined);
+ assert.equal(parse({...initial,playVoucher:'https://cfcdn.netshort.com.example.org/video'}).playback,undefined);
+});
