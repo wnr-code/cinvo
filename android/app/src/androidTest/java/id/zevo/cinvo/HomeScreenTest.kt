@@ -69,6 +69,9 @@ class HomeScreenTest {
             val bounds = compose.onNodeWithContentDescription(label).fetchSemanticsNode().boundsInRoot
             assertTrue("$label harus utuh di dalam layar", bounds.left >= rootBounds.left && bounds.top >= rootBounds.top && bounds.right <= rootBounds.right && bounds.bottom <= rootBounds.bottom)
         }
+        compose.onNodeWithContentDescription("Donasi untuk CINVO").performClick()
+        compose.onNodeWithText("Donasi CINVO").assertIsDisplayed()
+        compose.onNodeWithText("✕").performClick()
         compose.onNodeWithText("CC", substring = false).performClick()
         compose.onNodeWithText("Matikan subtitle").assertIsDisplayed()
         compose.onNodeWithText("Matikan subtitle").performClick()
