@@ -2,7 +2,7 @@ import {reportServerFailure} from './report-relay.mjs';
 
 // Reports contain only a predefined event category; never accept URLs, stack traces,
 // device identifiers, user-entered messages, or playback credentials from clients.
-const EVENTS = new Set(['android_crash','android_video_failure','android_image_failure']);
+const EVENTS = new Set(['android_crash','android_video_failure','android_shortmax_video_failure','android_netshort_video_failure','android_flickreels_video_failure','android_image_failure']);
 const MAX_BODY = 128;
 export async function clientReport(request, env, ctx, cache = globalThis.caches?.default) {
   const headers = {'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};

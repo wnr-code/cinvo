@@ -8,7 +8,7 @@ import java.util.concurrent.Executors
 // Only fixed category names are sent. No URL, title, device ID, exception or stack trace leaves the app.
 internal object Diagnostics {
     private val executor = Executors.newSingleThreadExecutor()
-    private val allowed = setOf("android_crash", "android_video_failure", "android_image_failure")
+    private val allowed = setOf("android_crash", "android_video_failure", "android_shortmax_video_failure", "android_netshort_video_failure", "android_flickreels_video_failure", "android_image_failure")
     @Volatile private var installed = false
 
     @Synchronized fun install(context: Context) {
@@ -22,6 +22,16 @@ internal object Diagnostics {
             previous?.uncaughtException(thread, throwable)
         }
         if (prefs.getBoolean("pending_crash", false)) send(app, "android_crash")
+    }
+
+    fun videoFailure(context: Context, provider: String) {
+        val event = when(provider) {
+            "shortmax" -> "android_shortmax_video_failure"
+            "netshort" -> "android_netshort_video_failure"
+            "flickreels" -> "android_flickreels_video_failure"
+            else -> "android_video_failure"
+        }
+        send(context, event)
     }
 
     fun send(context: Context, event: String) {

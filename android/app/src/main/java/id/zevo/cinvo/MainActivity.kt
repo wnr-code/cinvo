@@ -718,12 +718,12 @@ class MainActivity : ComponentActivity() {
     var retry by remember(detail.source.key,episode.id) { mutableIntStateOf(0) }
     LaunchedEffect(detail.source.key,episode.id,retry) {
         media=null;error=false
-        if(episode.locked==false) { loading=true;media=loadPlayback(detail.source,episode);loading=false;if(media==null){error=true;Diagnostics.send(context,"android_video_failure")} } else loading=false
+        if(episode.locked==false) { loading=true;media=loadPlayback(detail.source,episode);loading=false;if(media==null){error=true;Diagnostics.videoFailure(context,detail.source.provider)} } else loading=false
     }
     val player = remember(media) {
         media?.let { source -> ExoPlayer.Builder(context).build().apply {
             addListener(object:Player.Listener {
-                override fun onPlayerError(playbackError:PlaybackException) { error=true;Diagnostics.send(context,"android_video_failure") }
+                override fun onPlayerError(playbackError:PlaybackException) { error=true;Diagnostics.videoFailure(context,detail.source.provider) }
                 override fun onVideoSizeChanged(videoSize:VideoSize) { if(videoSize.width>0 && videoSize.height>0) onVideoAspect(videoSize.width.toFloat()*videoSize.pixelWidthHeightRatio/videoSize.height) }
                 override fun onIsPlayingChanged(value:Boolean) { isPlaying=value }
                 override fun onTracksChanged(value:Tracks) {
