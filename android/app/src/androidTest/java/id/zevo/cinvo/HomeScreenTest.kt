@@ -15,6 +15,8 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.performScrollToNode
 import android.view.View
 import android.view.ViewGroup
@@ -65,6 +67,19 @@ class HomeScreenTest {
             catch (_: AssertionError) { false }
         }
         compose.onNodeWithTag("shelf-netshort-1").assertIsDisplayed()
+    }
+    @Test fun shortmaxEnglishSnapshotIsNotTruncated() {
+        compose.waitUntil(timeoutMillis = 15000) { compose.onAllNodesWithTag("cinema-home").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("ID  /  EN").performClick()
+        compose.onNodeWithText("Explore", substring=false).performClick()
+        compose.onNodeWithContentDescription("Platform ShortMax").performClick()
+        compose.waitUntil(timeoutMillis = 60000) {
+            compose.onAllNodesWithText("ShortMax · ", substring=true).fetchSemanticsNodes().any { node ->
+                val text=node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }.orEmpty()
+                val count=text.substringAfter("·", "").trim().takeWhile { it.isDigit() }.toIntOrNull() ?: 0
+                count >= 7375
+            }
+        }
     }
     @Test fun liveCatalogOpensAnInAppDetailNotExternalBrowser() {
         openNetshort()
