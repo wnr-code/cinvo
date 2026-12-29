@@ -25,3 +25,8 @@ test('rejects missing limiter, missing IP, oversized payload and foreign origin'
  assert.equal((await clientReport(req('x'.repeat(129)),env,ctx,cache())).status,413);
  assert.equal((await clientReport(req('{"event":"android_crash"}',{origin:'https://evil.example'}),env,ctx,cache())).status,403);
 });
+test('does not acknowledge or suppress retry when relay fails',async()=>{
+ const c=cache(),ctx={waitUntil:()=>{}};let calls=0;const old=globalThis.fetch;
+ globalThis.fetch=async()=>{calls++;return new Response('',{status:503})};
+ try {assert.equal((await clientReport(req('{"event":"android_crash"}'),env,ctx,c)).status,503);assert.equal((await clientReport(req('{"event":"android_crash"}'),env,ctx,c)).status,503);assert.equal(calls,2)} finally {globalThis.fetch=old}
+});
