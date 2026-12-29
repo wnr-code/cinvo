@@ -52,6 +52,7 @@ import kotlinx.coroutines.CancellationException
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -412,6 +413,7 @@ class MainActivity : ComponentActivity() {
     val pager = rememberPagerState(initialPage=session.initialPage, pageCount={session.detail.episodes.size})
     val scope = rememberCoroutineScope()
     var donationOpen by remember { mutableStateOf(false) }
+    var videoAspect by remember(pager.settledPage) { mutableFloatStateOf(9f/16f) }
     val animation = rememberInfiniteTransition(label="donation-pulse")
     val donateScale by animation.animateFloat(initialValue=.97f,targetValue=1.03f,animationSpec=infiniteRepeatable(tween(1200),RepeatMode.Reverse),label="donation-scale")
     var drawer by remember { mutableStateOf(false) }
@@ -423,7 +425,7 @@ class MainActivity : ComponentActivity() {
     BackHandler(enabled=drawer) { drawer=false }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         VerticalPager(state=pager,modifier=Modifier.fillMaxSize().testTag("reel-pager")) { page ->
-            if (page == pager.settledPage) ReelEpisode(session.detail, session.detail.episodes[page],language)
+            if (page == pager.settledPage) ReelEpisode(session.detail, session.detail.episodes[page],language) { ratio -> if(page==pager.settledPage) videoAspect=ratio }
             else Box(Modifier.fillMaxSize().background(Color.Black))
         }
         // An explicit swipe zone coexists with the native player's own touch controls.
@@ -434,9 +436,19 @@ class MainActivity : ComponentActivity() {
                 if (!drawer && drag > 60f && pager.settledPage > 0) scope.launch { pager.animateScrollToPage(pager.settledPage-1) }
             })
         })
-        Image(painterResource(R.drawable.cinvo_watermark),contentDescription="Watermark CINVO",contentScale=ContentScale.Fit,modifier=Modifier.align(Alignment.TopStart).padding(start=14.dp,top=62.dp).size(width=36.dp,height=44.dp).alpha(.88f))
-        Box(Modifier.align(Alignment.BottomEnd).padding(end=12.dp,bottom=170.dp).size(width=100.dp,height=38.dp).scale(donateScale).clip(RoundedCornerShape(24.dp)).clickable(role=Role.Button) { donationOpen=true }.semantics { contentDescription=if(language==AppLanguage.ID) "Donasi untuk CINVO" else "Support CINVO" }.testTag("donation-button"),contentAlignment=Alignment.Center) {
-            Image(painterResource(R.drawable.cinvo_donation),contentDescription=null,contentScale=ContentScale.Fit,modifier=Modifier.fillMaxSize())
+        // Anchor both graphics to the actual FIT video rectangle, not the letterboxed player.
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val ratio=videoAspect.coerceIn(.2f,5f)
+            val videoWidth = minOf(maxWidth, maxHeight * ratio)
+            val videoHeight = minOf(maxHeight, maxWidth / ratio)
+            val videoLeft = (maxWidth-videoWidth)/2
+            val videoTop = (maxHeight-videoHeight)/2
+            val logoTop = (videoTop + 62.dp).coerceAtMost(videoTop+videoHeight-44.dp).coerceAtLeast(videoTop)
+            val donationTop = (videoTop + videoHeight*.72f).coerceAtMost(videoTop+videoHeight-38.dp).coerceAtLeast(videoTop)
+            Image(painterResource(R.drawable.cinvo_watermark),contentDescription="Watermark CINVO",contentScale=ContentScale.Fit,modifier=Modifier.offset(x=videoLeft+10.dp,y=logoTop).size(width=36.dp,height=44.dp).alpha(.88f))
+            Box(Modifier.offset(x=(videoLeft+videoWidth-110.dp).coerceAtLeast(videoLeft),y=donationTop).size(width=100.dp,height=38.dp).scale(donateScale).clip(RoundedCornerShape(24.dp)).clickable(role=Role.Button) { donationOpen=true }.semantics { contentDescription=if(language==AppLanguage.ID) "Donasi untuk CINVO" else "Support CINVO" }.testTag("donation-button"),contentAlignment=Alignment.Center) {
+                Image(painterResource(R.drawable.cinvo_donation),contentDescription=null,contentScale=ContentScale.Fit,modifier=Modifier.fillMaxSize())
+            }
         }
         Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xCC000000),Color.Transparent))).padding(horizontal=12.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
             TextButton(onClick=onBack){Text(tr(language,"‹ Kembali","‹ Back"),color=Color.White)}
@@ -499,7 +511,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable private fun ReelEpisode(detail: SeriesDetail, episode: Episode, language: AppLanguage) {
+@Composable private fun ReelEpisode(detail: SeriesDetail, episode: Episode, language: AppLanguage, onVideoAspect: (Float) -> Unit) {
     val context=LocalContext.current
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     var media by remember(detail.source.key,episode.id) { mutableStateOf<SourceTitle?>(null) }
@@ -519,6 +531,7 @@ class MainActivity : ComponentActivity() {
         media?.let { source -> ExoPlayer.Builder(context).build().apply {
             addListener(object:Player.Listener {
                 override fun onPlayerError(playbackError:PlaybackException) { error=true }
+                override fun onVideoSizeChanged(videoSize:VideoSize) { if(videoSize.width>0 && videoSize.height>0) onVideoAspect(videoSize.width.toFloat()*videoSize.pixelWidthHeightRatio/videoSize.height) }
                 override fun onIsPlayingChanged(value:Boolean) { isPlaying=value }
                 override fun onTracksChanged(value:Tracks) {
                     tracks=value
