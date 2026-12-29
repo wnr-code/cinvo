@@ -7,7 +7,7 @@ test('extracts provider-scoped ids, rejects offsite and deduplicates IDs',()=>{
  assert.deepEqual([...h.items.values()],[{provider:'netshort',originalId:'123',title:'Real story',sourceUrl:'https://netshort.com/episode/a-story-123'}]);
 });
 test('upstream errors fail closed without fabricated catalog',async()=>{
- assert.deepEqual(await getNetshortCatalog(async()=>new Response('',{status:403}),class {}),{error:'provider_unavailable'});
+ assert.deepEqual(await getNetshortCatalog(async()=>new Response('',{status:403}),class {}),{error:'provider_unavailable',upstreamStatus:403});
 });
 test('oversized upstream is rejected',async()=>{
  const res=await getNetshortCatalog(async()=>new Response('x',{headers:{'content-length':'2000001'}}),class {});

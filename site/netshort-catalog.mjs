@@ -27,9 +27,10 @@ export function createAnchorHandler() {
 export async function getNetshortCatalog(fetcher = fetch, Rewriter = globalThis.HTMLRewriter) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10000);
+  let phase = 'fetch';
   try {
     const upstream = await fetcher(ORIGIN+'/', {headers:{Accept:'text/html'},redirect:'error',signal:controller.signal});
-    if (!upstream.ok) return {error:'provider_unavailable'};
+    if (!upstream.ok) return {error:'provider_unavailable', upstreamStatus:upstream.status};
     const len = Number(upstream.headers.get('content-length') || 0);
     if (len > MAX_HTML_BYTES) return {error:'provider_response_too_large'};
     // Bound the incoming stream before handing it to HTMLRewriter.
@@ -37,11 +38,12 @@ export async function getNetshortCatalog(fetcher = fetch, Rewriter = globalThis.
     const reader = upstream.body.getReader(); const chunks = []; let size = 0;
     for (;;) { const {done,value} = await reader.read(); if (done) break; size += value.byteLength; if (size > MAX_HTML_BYTES) { await reader.cancel(); return {error:'provider_response_too_large'}; } chunks.push(value); }
     const bytes = new Uint8Array(size); let offset=0; for (const part of chunks) {bytes.set(part,offset);offset+=part.byteLength;}
+    phase = 'parse';
     const handler = createAnchorHandler();
     const rewritten = new Rewriter().on('a[href]', handler).transform(new Response(bytes,{headers:{'content-type':'text/html; charset=utf-8'}}));
     await rewritten.arrayBuffer();
     const items = Array.from(handler.items.values());
     return items.length ? {provider:'netshort',items} : {error:'provider_empty_or_changed'};
-  } catch { return {error:'provider_unavailable'}; }
+  } catch (error) { return {error:'provider_unavailable', phase, kind: error?.name === 'AbortError' ? 'timeout' : 'upstream_failure'}; }
   finally { clearTimeout(timeout); }
 }
