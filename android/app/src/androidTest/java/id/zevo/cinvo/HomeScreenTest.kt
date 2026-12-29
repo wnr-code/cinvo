@@ -6,6 +6,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToNode
@@ -53,6 +56,19 @@ class HomeScreenTest {
         compose.onNodeWithText("Episode 1", substring = false).performClick()
         compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("Subtitle Bahasa Indonesia aktif").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Subtitle Bahasa Indonesia aktif").assertIsDisplayed()
+        compose.onNodeWithText("CC", substring = false).performClick()
+        compose.onNodeWithText("Matikan subtitle").assertIsDisplayed()
+        compose.onNodeWithText("Matikan subtitle").performClick()
+        compose.onNodeWithText("Subtitle belum aktif / tidak tersedia").assertIsDisplayed()
+        compose.onNodeWithText("CC", substring = false).performClick()
+        compose.onNodeWithText("Bahasa Indonesia", substring = true).performClick()
+        compose.waitUntil(timeoutMillis = 15000) { compose.onAllNodesWithText("Subtitle Bahasa Indonesia aktif").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("☷ Episode").performClick()
+        compose.onNodeWithTag("reel-episode-list").performScrollToNode(hasText("Episode 2"))
+        compose.onNodeWithText("Episode 2", substring = false).performClick()
+        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("NETSHORT  ·  Episode 2").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("reel-swipe-zone").performTouchInput { swipeUp() }
+        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("NETSHORT  ·  Episode 3").fetchSemanticsNodes().isNotEmpty() }
     }
 
 }

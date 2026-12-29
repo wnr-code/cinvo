@@ -12,6 +12,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -37,6 +42,7 @@ import kotlinx.coroutines.CancellationException
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import androidx.core.view.WindowCompat
@@ -48,6 +54,7 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -63,6 +70,7 @@ private data class SourceTitle(val provider: String, val sourceId: String, val t
 }
 private data class SourceSubtitle(val url: String, val language: String)
 private data class Episode(val id: String, val number: Int, val locked: Boolean?)
+private data class ReelSession(val detail: SeriesDetail, val initialPage: Int)
 private data class SeriesDetail(val source: SourceTitle, val title: String, val synopsis: String, val episodes: List<Episode>, val localized: Boolean)
 private sealed interface DetailState {
     data object Loading : DetailState
@@ -119,13 +127,22 @@ private suspend fun loadDetail(title: SourceTitle, preferIndonesian: Boolean): D
     return DetailState.Ready(SeriesDetail(source, json.optString("title", title.title), json.optString("synopsis", ""), episodes, localized))
 }
 private suspend fun loadPlayback(title: SourceTitle, episode: Episode): SourceTitle? {
-    if (title.provider != "netshort" || episode.locked != false) return null
-    val json = readApi(title.provider, "playback", Uri.parse(title.sourceUrl).path ?: return null, episode.number) ?: return null
+    if (episode.locked != false) return null
+    val sourcePath = Uri.parse(title.sourceUrl).path ?: return null
+    if (title.provider == "shortmax") {
+        // The gateway validates title, episode and source access on every request.
+        val query = Uri.Builder().appendQueryParameter("path", sourcePath).appendQueryParameter("episode", episode.number.toString()).build().encodedQuery
+        return title.copy(title = "${title.title} · Episode ${episode.number}", playbackUrl = "https://cinvo.zevo.biz.id/api/v1/providers/shortmax/proxy-v1.m3u8?$query", subtitles = emptyList())
+    }
+    if (title.provider !in listOf("netshort", "flickreels")) return null
+    val json = readApi(title.provider, "playback", sourcePath, episode.number) ?: return null
     if (json.optString("provider") != title.provider || json.optString("originalId") != title.sourceId || json.optString("episodeId") != episode.id || json.optInt("number") != episode.number) return null
     val url = json.optString("url"); val uri = Uri.parse(url)
-    if (uri.scheme != "https" || uri.host != "cfcdn.netshort.com" || uri.userInfo != null || uri.port != -1) return null
+    val validHost = if (title.provider == "netshort") "cfcdn.netshort.com" else "zshipricf.farsunpteltd.net"
+    if (uri.scheme != "https" || uri.host != validHost || uri.userInfo != null || uri.port != -1 || uri.fragment != null) return null
+    if (title.provider == "flickreels" && !uri.path.orEmpty().endsWith(".m3u8")) return null
     val subs = json.optJSONArray("subtitles")
-    val subtitles = if (subs == null) emptyList() else (0 until minOf(subs.length(), 40)).mapNotNull { i ->
+    val subtitles = if (subs == null || title.provider != "netshort") emptyList() else (0 until minOf(subs.length(), 40)).mapNotNull { i ->
         val sub = subs.optJSONObject(i) ?: return@mapNotNull null; val link = sub.optString("url"); val language = sub.optString("language")
         val u = Uri.parse(link)
         if (u.scheme == "https" && u.host == "cfcdn.netshort.com" && u.userInfo == null && u.port == -1 && language.matches(Regex("[a-z]{2,3}(-[A-Z]{2})?"))) SourceSubtitle(link, language) else null
@@ -248,11 +265,11 @@ class MainActivity : ComponentActivity() {
     var query by remember { mutableStateOf("") }
     LaunchedEffect(provider, reload) { state = CatalogState.Loading; state = loadProviderCatalog(provider.id) }
     var selected by remember { mutableStateOf<SourceTitle?>(null) }
-    var playing by remember { mutableStateOf<SourceTitle?>(null) }
+    var playing by remember { mutableStateOf<ReelSession?>(null) }
     BackHandler(enabled = playing != null) { playing = null }
-    if (playing != null) { NativePlayer(playing!!,language) { playing = null }; return }
+    if (playing != null) { ReelPlayer(playing!!,language) { playing = null }; return }
     BackHandler(enabled = selected != null) { selected = null }
-    if (selected != null) { SeriesScreen(selected!!, language, onBack = { selected = null }, onPlay = { playing = it }); return }
+    if (selected != null) { SeriesScreen(selected!!, language, onBack = { selected = null }, onPlay = { detail, page -> playing = ReelSession(detail, page) }); return }
     if (pickerOpen) {
         AlertDialog(onDismissRequest={pickerOpen=false}, title={Text(tr(language,"Pilih platform","Choose platform"))},
             text={ Column { platforms.forEach { platform ->
@@ -322,21 +339,10 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable private fun SeriesScreen(title: SourceTitle, language: AppLanguage, onBack: () -> Unit, onPlay: (SourceTitle) -> Unit) {
+@Composable private fun SeriesScreen(title: SourceTitle, language: AppLanguage, onBack: () -> Unit, onPlay: (SeriesDetail, Int) -> Unit) {
     var state by remember(title.key) { mutableStateOf<DetailState>(DetailState.Loading) }
     var retry by remember { mutableIntStateOf(0) }
-    var selectedEpisode by remember(title.key) { mutableStateOf<Episode?>(null) }
-    var loading by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
     LaunchedEffect(title.key, retry, language) { state = DetailState.Loading; state = loadDetail(title, language == AppLanguage.ID) }
-    LaunchedEffect(selectedEpisode) {
-        val ep = selectedEpisode ?: return@LaunchedEffect
-        loading = true; failed = false
-        val actualSource = (state as? DetailState.Ready)?.value?.source
-        val result = if (actualSource != null) loadPlayback(actualSource, ep) else null
-        loading = false
-        if (result != null) { selectedEpisode = null; onPlay(result) } else { selectedEpisode = null; failed = true }
-    }
     Surface(Modifier.fillMaxSize(), color=Background) {
         LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding=PaddingValues(bottom=32.dp)) {
             item {
@@ -359,16 +365,14 @@ class MainActivity : ComponentActivity() {
                 HorizontalDivider(Modifier.padding(horizontal=20.dp,vertical=16.dp),color=Color.White.copy(alpha=.08f))
                 Text(tr(language,"Daftar episode","Episodes"),modifier=Modifier.padding(horizontal=20.dp),fontSize=20.sp,fontWeight=FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
-                if (loading) Row(Modifier.padding(horizontal=20.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(18.dp),strokeWidth=2.dp);Spacer(Modifier.width(10.dp));Text(tr(language,"Menyiapkan video…","Preparing video…"),color=Muted,fontSize=12.sp) }
-                if (failed) Text(tr(language,"Video belum dapat dimuat. Coba lagi nanti.","Video could not be loaded. Try again later."),color=Pink,fontSize=12.sp,modifier=Modifier.padding(horizontal=20.dp,vertical=6.dp))
             }
             when(val detail=state) {
                 DetailState.Loading -> item { CircularProgressIndicator(Modifier.padding(20.dp).size(24.dp),strokeWidth=2.dp) }
                 DetailState.Unavailable -> item { Column(Modifier.padding(20.dp)) { Text(tr(language,"Daftar episode belum dapat dimuat.","Episodes could not be loaded."),color=Muted);TextButton(onClick={retry++}){Text(tr(language,"Coba lagi","Try again"))} } }
                 is DetailState.Ready -> items(detail.value.episodes, key={it.id+":"+it.number}) { episode ->
-                    val canPlay = title.provider == "netshort" && episode.locked == false
-                    val status = when { episode.locked == true -> tr(language,"Terkunci oleh sumber","Locked by source"); episode.locked == null -> tr(language,"Status akses belum diketahui","Access status unknown"); canPlay -> tr(language,"Putar episode","Play episode"); else -> tr(language,"Video belum tersedia","Video not available yet") }
-                    Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=4.dp).clip(RoundedCornerShape(14.dp)).background(Panel).clickable(enabled=canPlay && !loading) { selectedEpisode=episode }.padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
+                    val canPlay = episode.locked == false
+                    val status = when { episode.locked == true -> tr(language,"Terkunci oleh sumber","Locked by source"); episode.locked == null -> tr(language,"Status akses belum diketahui","Access status unknown"); canPlay && title.provider == "netshort" -> tr(language,"Putar episode","Play episode"); canPlay -> tr(language,"Coba putar episode","Try playing episode"); else -> tr(language,"Video belum tersedia","Video not available yet") }
+                    Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=4.dp).clip(RoundedCornerShape(14.dp)).background(Panel).clickable { onPlay(detail.value, detail.value.episodes.indexOf(episode)) }.padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
                         Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Purple.copy(alpha=.18f)),contentAlignment=Alignment.Center) { Text(episode.number.toString(),color=Color.White,fontWeight=FontWeight.Bold) }
                         Spacer(Modifier.width(14.dp));Column(Modifier.weight(1f)) { Text("Episode ${episode.number}",fontWeight=FontWeight.Bold,fontSize=14.sp);Spacer(Modifier.height(3.dp));Text(status,color=if(canPlay) Cyan else Muted,fontSize=11.sp) }
                         Text(if(episode.locked==true) "🔒" else if(canPlay) "▶" else "—",color=if(canPlay) Cyan else Muted)
@@ -379,41 +383,129 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable private fun NativePlayer(title:SourceTitle,language:AppLanguage,onBack:()->Unit) {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable private fun ReelPlayer(session: ReelSession, language: AppLanguage, onBack: () -> Unit) {
+    val activity = LocalContext.current as? ComponentActivity
+    val pager = rememberPagerState(initialPage=session.initialPage, pageCount={session.detail.episodes.size})
+    val scope = rememberCoroutineScope()
+    var drawer by remember { mutableStateOf(false) }
+    DisposableEffect(activity) {
+        val controller = activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        controller?.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
+    }
+    BackHandler(enabled=drawer) { drawer=false }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        VerticalPager(state=pager,modifier=Modifier.fillMaxSize().testTag("reel-pager")) { page ->
+            if (page == pager.settledPage) ReelEpisode(session.detail, session.detail.episodes[page],language)
+            else Box(Modifier.fillMaxSize().background(Color.Black))
+        }
+        // An explicit swipe zone coexists with the native player's own touch controls.
+        var drag by remember { mutableFloatStateOf(0f) }
+        Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight(.48f).width(48.dp).testTag("reel-swipe-zone").pointerInput(pager.settledPage, drawer) {
+            detectVerticalDragGestures(onDragStart={drag=0f},onVerticalDrag={change,amount -> change.consume();drag+=amount},onDragEnd={
+                if (!drawer && drag < -60f && pager.settledPage < session.detail.episodes.lastIndex) scope.launch { pager.animateScrollToPage(pager.settledPage+1) }
+                if (!drawer && drag > 60f && pager.settledPage > 0) scope.launch { pager.animateScrollToPage(pager.settledPage-1) }
+            })
+        })
+        Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xCC000000),Color.Transparent))).padding(horizontal=12.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
+            TextButton(onClick=onBack){Text(tr(language,"‹ Kembali","‹ Back"),color=Color.White)}
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick={drawer=true}){Text(tr(language,"☷ Episode","☷ Episodes"),color=Color.White)}
+        }
+        Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0xDD000000)))).padding(horizontal=16.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(session.detail.title,color=Color.White,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
+                Text("${session.detail.source.provider.uppercase()}  ·  Episode ${session.detail.episodes[pager.settledPage].number}",color=Color.White.copy(alpha=.8f),fontSize=12.sp)
+            }
+            TextButton(enabled=pager.settledPage>0,onClick={scope.launch{pager.animateScrollToPage(pager.settledPage-1)}}){Text("↑",fontSize=24.sp,color=if(pager.settledPage>0)Color.White else Muted)}
+            TextButton(enabled=pager.settledPage<session.detail.episodes.lastIndex,onClick={scope.launch{pager.animateScrollToPage(pager.settledPage+1)}}){Text("↓",fontSize=24.sp,color=if(pager.settledPage<session.detail.episodes.lastIndex)Color.White else Muted)}
+        }
+        if(drawer) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.64f)).clickable { drawer=false })
+            Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.68f),shape=RoundedCornerShape(topStart=24.dp,topEnd=24.dp),color=Panel) {
+                Column(Modifier.fillMaxSize().padding(horizontal=18.dp)) {
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                        Text(tr(language,"Daftar episode","Episodes"),color=Color.White,fontWeight=FontWeight.Bold,fontSize=20.sp,modifier=Modifier.weight(1f))
+                        TextButton(onClick={drawer=false}){Text(tr(language,"Tutup","Close"),color=Cyan)}
+                    }
+                    LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("reel-episode-list")) {
+                        items(session.detail.episodes, key={it.id+":"+it.number}) { episode ->
+                            val index=session.detail.episodes.indexOf(episode)
+                            Row(Modifier.fillMaxWidth().clickable { drawer=false; scope.launch { pager.scrollToPage(index) } }.padding(vertical=14.dp,horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                                Text("Episode ${episode.number}",color=if(index==pager.settledPage) Cyan else Color.White,fontWeight=if(index==pager.settledPage) FontWeight.Bold else FontWeight.Normal,modifier=Modifier.weight(1f))
+                                if(episode.locked==true)Text(tr(language,"Terkunci oleh sumber","Locked by source"),color=Muted,fontSize=11.sp)
+                                else if(episode.locked==null) Text(tr(language,"Status belum diketahui","Status unknown"),color=Muted,fontSize=11.sp)
+                            }
+                            HorizontalDivider(color=Color.White.copy(alpha=.08f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun ReelEpisode(detail: SeriesDetail, episode: Episode, language: AppLanguage) {
     val context=LocalContext.current
     val lifecycle=LocalLifecycleOwner.current.lifecycle
-    var error by remember(title.key) { mutableStateOf(false) }
-    var playing by remember(title.key) { mutableStateOf(false) }
-    var advanced by remember(title.key) { mutableStateOf(false) }
-    var subtitleSelected by remember(title.key) { mutableStateOf(false) }
-    val player=remember(title.key) { ExoPlayer.Builder(context).build().apply {
-        addListener(object:Player.Listener {
-            override fun onPlayerError(playbackError:PlaybackException) { error=true }
-            override fun onIsPlayingChanged(isPlaying:Boolean) { playing=isPlaying }
-            override fun onTracksChanged(tracks: Tracks) {
-                subtitleSelected = tracks.groups.any { group -> group.type == C.TRACK_TYPE_TEXT && (0 until group.length).any { i -> group.isTrackSelected(i) && (group.getTrackFormat(i).label == "Bahasa Indonesia" || group.getTrackFormat(i).language?.lowercase()?.startsWith("id") == true) } }
-            }
-        })
-        val subtitleItems = title.subtitles.map { sub ->
-            MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url)).setMimeType(MimeTypes.TEXT_VTT).setLanguage(sub.language).setLabel(if (sub.language.startsWith("id")) "Bahasa Indonesia" else sub.language).setSelectionFlags(if (sub.language.startsWith("id")) C.SELECTION_FLAG_DEFAULT else 0).build()
-        }
-        if (language == AppLanguage.ID && title.subtitles.any { it.language.lowercase().startsWith("id") }) {
-            trackSelectionParameters = trackSelectionParameters.buildUpon().setPreferredTextLanguage("id").build()
-        }
-        setMediaItem(MediaItem.Builder().setUri(title.playbackUrl!!).setSubtitleConfigurations(subtitleItems).build());prepare();playWhenReady=true
-    } }
-    LaunchedEffect(playing) { if(playing) { delay(1500); advanced = player.currentPosition > 500 } }
-    DisposableEffect(player,lifecycle) {
-        val observer=LifecycleEventObserver { _,event -> if(event==Lifecycle.Event.ON_STOP) player.pause() }
-        lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer);player.release() }
+    var media by remember(detail.source.key,episode.id) { mutableStateOf<SourceTitle?>(null) }
+    var loading by remember(detail.source.key,episode.id) { mutableStateOf(episode.locked == false) }
+    var error by remember(detail.source.key,episode.id) { mutableStateOf(false) }
+    var subtitleMenu by remember(detail.source.key,episode.id) { mutableStateOf(false) }
+    var subtitleSelected by remember(detail.source.key,episode.id) { mutableStateOf(false) }
+    var activeLabel by remember(detail.source.key,episode.id) { mutableStateOf("") }
+    var tracks by remember(detail.source.key,episode.id) { mutableStateOf<Tracks?>(null) }
+    var retry by remember(detail.source.key,episode.id) { mutableIntStateOf(0) }
+    LaunchedEffect(detail.source.key,episode.id,retry) {
+        media=null;error=false
+        if(episode.locked==false) { loading=true;media=loadPlayback(detail.source,episode);loading=false;if(media==null)error=true } else loading=false
     }
-    Column(Modifier.fillMaxSize().statusBarsPadding().background(Background)) {
-        TextButton(onClick=onBack) {Text(tr(language,"‹  Kembali","‹  Back"),color=Color.White)}
-        Text(title.title,modifier=Modifier.padding(horizontal=18.dp,vertical=8.dp),fontSize=18.sp,fontWeight=FontWeight.Bold,color=Color.White)
-        AndroidView(factory={PlayerView(it).apply { this.player=player }},modifier=Modifier.fillMaxWidth().weight(1f))
-        if(playing && advanced) Text(tr(language,"Memutar","Playing"),color=Cyan,fontSize=11.sp,modifier=Modifier.padding(horizontal=18.dp))
-        if (language == AppLanguage.ID) Text(if (subtitleSelected) "Subtitle Bahasa Indonesia aktif" else if (title.subtitles.any { it.language.lowercase().startsWith("id") }) "Subtitle Indonesia tersedia; periksa pengaturan CC" else "Subtitle Indonesia tidak tersedia dari sumber", color=Muted,fontSize=11.sp,modifier=Modifier.padding(horizontal=18.dp,vertical=5.dp))
-        if(error) Text(tr(language,"Video tidak dapat diputar. Coba lagi nanti.","This video cannot be played. Try again later."),color=Pink,modifier=Modifier.padding(18.dp))
+    val player = remember(media) {
+        media?.let { source -> ExoPlayer.Builder(context).build().apply {
+            addListener(object:Player.Listener {
+                override fun onPlayerError(playbackError:PlaybackException) { error=true }
+                override fun onTracksChanged(value:Tracks) {
+                    tracks=value
+                    val selected=value.groups.filter { it.type==C.TRACK_TYPE_TEXT }.flatMap { group -> (0 until group.length).filter { group.isTrackSelected(it) }.map { group.getTrackFormat(it).label.orEmpty() } }
+                    activeLabel=selected.firstOrNull().orEmpty();subtitleSelected=activeLabel.isNotEmpty()
+                }
+            })
+            val configs=source.subtitles.map { sub -> MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url)).setMimeType(MimeTypes.TEXT_VTT).setLanguage(sub.language).setLabel(if(sub.language.startsWith("id")) "Bahasa Indonesia" else sub.language).setSelectionFlags(if(sub.language.startsWith("id") && language==AppLanguage.ID) C.SELECTION_FLAG_DEFAULT else 0).build() }
+            if(language==AppLanguage.ID && source.subtitles.any { it.language.startsWith("id") }) trackSelectionParameters=trackSelectionParameters.buildUpon().setPreferredTextLanguage("id").build()
+            val builder=MediaItem.Builder().setUri(source.playbackUrl!!).setSubtitleConfigurations(configs)
+            if(source.provider in listOf("shortmax","flickreels"))builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+            setMediaItem(builder.build());prepare();playWhenReady=true
+        } }
+    }
+    DisposableEffect(player,lifecycle) {
+        val observer=LifecycleEventObserver { _,event -> if(event==Lifecycle.Event.ON_STOP)player?.pause() }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer);player?.release() }
+    }
+    Box(Modifier.fillMaxSize().background(Color.Black),contentAlignment=Alignment.Center) {
+        if(player!=null) AndroidView(factory={PlayerView(it).apply { this.player=player;useController=true }},update={it.player=player},modifier=Modifier.fillMaxSize())
+        if(loading) CircularProgressIndicator(color=Cyan)
+        if(episode.locked==true || episode.locked==null || error) Column(Modifier.padding(horizontal=36.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+            Text(when { episode.locked==true -> tr(language,"Terkunci oleh sumber","Locked by source");episode.locked==null -> tr(language,"Status akses belum diketahui","Access status unknown");else -> tr(language,"Video belum dapat diputar","Video cannot be played yet") },color=Color.White,fontWeight=FontWeight.Bold)
+            if(error) { Spacer(Modifier.height(8.dp));Text(tr(language,"Sumber belum dapat dimuat di CINVO.","The source cannot be loaded in CINVO."),color=Muted,fontSize=12.sp);TextButton(onClick={retry++}) { Text(tr(language,"Coba lagi","Try again"),color=Cyan) } }
+        }
+        if(player!=null && !error) {
+            Box(Modifier.align(Alignment.TopEnd).padding(top=58.dp,end=12.dp)) {
+                TextButton(onClick={subtitleMenu=true},modifier=Modifier.background(Color.Black.copy(alpha=.58f),RoundedCornerShape(50))) { Text("CC",color=Color.White,fontWeight=FontWeight.Bold) }
+                DropdownMenu(expanded=subtitleMenu,onDismissRequest={subtitleMenu=false}) {
+                    val groups=tracks?.groups.orEmpty().filter { it.type==C.TRACK_TYPE_TEXT }
+                    if(groups.isEmpty()) DropdownMenuItem(text={Text(tr(language,"Subtitle tidak tersedia","Subtitles unavailable"))},onClick={subtitleMenu=false},enabled=false)
+                    else {
+                        DropdownMenuItem(text={Text(tr(language,"Matikan subtitle","Subtitles off"))},onClick={player.trackSelectionParameters=player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT,true).build();subtitleMenu=false})
+                        groups.forEach { group -> (0 until group.length).forEach { index ->
+                            val label=group.getTrackFormat(index).label ?: group.getTrackFormat(index).language ?: "Subtitle"
+                            DropdownMenuItem(text={Text(label+(if(group.isTrackSelected(index))" ✓" else ""))},onClick={player.trackSelectionParameters=player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT,false).setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup,listOf(index))).build();subtitleMenu=false})
+                        } }
+                    }
+                }
+            }
+            Text(if(subtitleSelected) (if(activeLabel=="Bahasa Indonesia") tr(language,"Subtitle Bahasa Indonesia aktif","Indonesian subtitles active") else "Subtitle: $activeLabel") else tr(language,"Subtitle belum aktif / tidak tersedia","Subtitles off or unavailable"),modifier=Modifier.align(Alignment.BottomStart).padding(start=18.dp,bottom=85.dp).background(Color.Black.copy(alpha=.62f),RoundedCornerShape(8.dp)).padding(horizontal=8.dp,vertical=4.dp),color=Color.White,fontSize=10.sp)
+        }
     }
 }

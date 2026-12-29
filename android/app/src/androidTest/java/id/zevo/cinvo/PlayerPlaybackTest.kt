@@ -2,6 +2,8 @@ package id.zevo.cinvo
 
 import android.net.Uri
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -69,6 +71,38 @@ class PlayerPlaybackTest {
             instrumentation.runOnMainSync { position = player.currentPosition }
             assertTrue("Live episode did not advance: $position", position > 1000L)
         } finally { instrumentation.runOnMainSync { player.release() } }
+    }
+
+    @Test fun auditShortmaxAndFlickreelsOpenEpisodes() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val flick = "https://cinvo.zevo.biz.id/api/v1/providers/flickreels/playback?path=%2Fid%2Fplaylist%2Fcinta-terkhianati%2F2560%2Fepisode-1&episode=10"
+        val connection = URL(flick).openConnection() as HttpURLConnection
+        connection.connectTimeout = 15000; connection.readTimeout = 20000
+        val body = try { if(connection.responseCode == 200) JSONObject(connection.inputStream.bufferedReader().use { it.readText() }) else null } finally { connection.disconnect() }
+        val flickUrl = body?.takeIf { it.optString("provider") == "flickreels" && it.optString("originalId") == "2560" && it.optInt("number") == 10 }?.optString("url")
+        val shortUrl = "https://cinvo.zevo.biz.id/api/v1/providers/shortmax/proxy-v1.m3u8?path=%2Fid%2Fdrama%2Fdubbingrahasia-di-balik-jantung-62116&episode=5"
+        val cases = listOf("ShortMax" to shortUrl, "FlickReels" to flickUrl)
+        for((name, url) in cases) {
+            if(url.isNullOrBlank()) { android.util.Log.i("CinvoProbe", "$name endpoint unavailable");continue }
+            val uri=Uri.parse(url)
+            assertTrue("Unexpected host", uri.scheme=="https" && uri.host in listOf("cinvo.zevo.biz.id","zshipricf.farsunpteltd.net"))
+            val finished=CountDownLatch(1);var state="timeout";lateinit var player:ExoPlayer
+            instrumentation.runOnMainSync {
+                player=ExoPlayer.Builder(instrumentation.targetContext).build()
+                player.addListener(object:Player.Listener {
+                    override fun onIsPlayingChanged(isPlaying:Boolean) { if(isPlaying){state="playing";finished.countDown()} }
+                    override fun onPlayerError(error:PlaybackException) { state="error:"+error.errorCodeName;finished.countDown() }
+                })
+                player.setMediaItem(MediaItem.Builder().setUri(uri).setMimeType(MimeTypes.APPLICATION_M3U8).build());player.prepare();player.playWhenReady=true
+            }
+            try {
+                finished.await(25,TimeUnit.SECONDS)
+                if(state=="playing")Thread.sleep(2200)
+                var position=0L
+                instrumentation.runOnMainSync { position=player.currentPosition }
+                android.util.Log.i("CinvoProbe", "$name state=$state positionMs=$position")
+            } finally { instrumentation.runOnMainSync { player.release() } }
+        }
     }
 
 }
