@@ -12,15 +12,16 @@ export function decodeEntities(text) {
   });
 }
 // Handler collects text from each anchor in document order, including nested text nodes.
-export function createAnchorHandler() {
+export function createAnchorHandler(language='en') {
   const items = new Map(); let current = null;
   return {
     items,
     element(element) {
       const href = element.getAttribute('href') || '';
-      const match = /^\/episode\/[a-z0-9-]+-([0-9]+)\/?$/i.exec(href);
+      const match = /^\/(id\/)?episode\/[a-z0-9-]+-([0-9]+)\/?$/i.exec(href);
+      if (match && ((language==='id') !== !!match[1])) return;
       if (!match) return;
-      const candidate = {id:match[1], href, text:'', coverUrl:null, alt:''};
+      const candidate = {id:match[2], href, text:'', coverUrl:null, alt:''};
       current = candidate;
       element.onEndTag(() => {
         const title = decodeEntities(candidate.text || candidate.alt).replace(/\s+/g,' ').trim();
@@ -40,12 +41,12 @@ export function createAnchorHandler() {
     }
   };
 }
-export async function getNetshortCatalog(fetcher = fetch, Rewriter = globalThis.HTMLRewriter) {
+export async function getNetshortCatalog(fetcher = fetch, Rewriter = globalThis.HTMLRewriter, language='en') {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10000);
   let phase = 'fetch';
   try {
-    let next = ORIGIN + '/';
+    let next = ORIGIN + (language==='id'?'/id/':'/');
     let upstream;
     for (let redirects = 0; redirects <= 3; redirects++) {
       upstream = await fetcher(next, {headers:{Accept:'text/html'},redirect:'manual',signal:controller.signal});
@@ -67,7 +68,7 @@ export async function getNetshortCatalog(fetcher = fetch, Rewriter = globalThis.
     for (;;) { const {done,value} = await reader.read(); if (done) break; size += value.byteLength; if (size > MAX_HTML_BYTES) { await reader.cancel(); return {error:'provider_response_too_large'}; } chunks.push(value); }
     const bytes = new Uint8Array(size); let offset=0; for (const part of chunks) {bytes.set(part,offset);offset+=part.byteLength;}
     phase = 'parse';
-    const handler = createAnchorHandler();
+    const handler = createAnchorHandler(language);
     const rewritten = new Rewriter().on('a[href]', handler).on('a[href] img', {element: element => handler.image(element)}).transform(new Response(bytes,{headers:{'content-type':'text/html; charset=utf-8'}}));
     await rewritten.arrayBuffer();
     const items = Array.from(handler.items.values());

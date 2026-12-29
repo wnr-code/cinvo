@@ -36,11 +36,11 @@ export function createPublicCatalogHandler(provider) {
     }
   };
 }
-export async function getPublicCatalog(provider,fetcher=fetch,Rewriter=globalThis.HTMLRewriter) {
+export async function getPublicCatalog(provider,fetcher=fetch,Rewriter=globalThis.HTMLRewriter,language='id') {
   const cfg=CONFIG[provider];if(!cfg)return {error:'unsupported_provider'};
   const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),10000);
   try {
-    let next=cfg.origin+(cfg.homePath||'/');let upstream;
+    let next=cfg.origin+(language==='en'?'/':(cfg.homePath||'/'));let upstream;
     for(let i=0;i<=3;i++){
       upstream=await fetcher(next,{headers:{Accept:'text/html'},redirect:'manual',signal:controller.signal});
       if(![301,302,303,307,308].includes(upstream.status))break;

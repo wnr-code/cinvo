@@ -34,3 +34,11 @@ test('cover attaches only from the permitted image host',()=>{
  h.image({getAttribute:n=>n==='src'?'https://bad.test/tracker':'Other title'});end2();
  assert.equal(h.items.get('7').coverUrl,undefined);
 });
+test('localized catalog uses source Indonesian paths without mixing identities',()=>{
+ const h=createAnchorHandler('id');anchor(h,'/id/episode/dari-goblin-menjadi-dewa-abadi-123','Dari Goblin Menjadi Dewa Abadi');anchor(h,'/episode/from-goblin-to-god-456','From Goblin to God');
+ assert.equal(h.items.size,1);assert.equal(h.items.get('123').sourceUrl,'https://netshort.com/id/episode/dari-goblin-menjadi-dewa-abadi-123');
+});
+test('catalog selects requested language source without a guessed translation',async()=>{
+ let path='';await getNetshortCatalog(async u=>{path=u;return new Response(null,{status:503})},class {},'id');assert.equal(path,'https://netshort.com/id/');
+ await getNetshortCatalog(async u=>{path=u;return new Response(null,{status:503})},class {},'en');assert.equal(path,'https://netshort.com/');
+});

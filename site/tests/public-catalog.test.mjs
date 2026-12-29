@@ -22,3 +22,6 @@ test('Indonesian FlickReels catalog keeps localized episode-one link and series 
  assert.equal(h.items.get('2560').sourceUrl,'https://www.flickreels.net/id/playlist/cinta-terkhianati/2560/episode-1');
 });
 test('FlickReels catalog requests the Indonesian homepage',async()=>{let target='';await getPublicCatalog('flickreels',async u=>{target=u;return new Response(null,{status:503})});assert.equal(target,'https://www.flickreels.net/id/')});
+test('English provider catalogs use the source English homepage',async()=>{
+ for(const provider of ['shortmax','flickreels']){let target='';await getPublicCatalog(provider,async u=>{target=u;return new Response(null,{status:503})},class {},'en');assert.equal(target,provider==='shortmax'?'https://www.shorttv.live/':'https://www.flickreels.net/');}
+});

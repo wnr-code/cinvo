@@ -128,7 +128,7 @@ private suspend fun loadDetail(title: SourceTitle, preferIndonesian: Boolean): D
     if (original.optString("provider") != title.provider || original.optString("originalId") != title.sourceId) return DetailState.Unavailable
     var json = original
     var source = title
-    var localized = false
+    var localized = preferIndonesian && title.provider == "netshort" && Uri.parse(title.sourceUrl).path.orEmpty().startsWith("/id/episode/")
     if (preferIndonesian && title.provider == "netshort") {
         // Only follow the explicit Indonesian-version relation supplied by our NetShort adapter.
         val path = original.optString("indonesianPath")
@@ -147,8 +147,9 @@ private suspend fun loadDetail(title: SourceTitle, preferIndonesian: Boolean): D
     val seen = mutableSetOf<Int>()
     val episodes = (0 until minOf(arr.length(), 1000)).mapNotNull { i ->
         val e = arr.optJSONObject(i) ?: return@mapNotNull null
-        val n = e.optInt("number", 0); val id = e.optString("originalId")
-        if (n < 1 || !id.matches(Regex("[0-9]+")) || !seen.add(n)) return@mapNotNull null
+        val n = e.optInt("number", 0); val rawId = if(e.isNull("originalId")) null else e.optString("originalId")
+        val id = episodeIdentity(title.provider, rawId, n) ?: return@mapNotNull null
+        if (!seen.add(n)) return@mapNotNull null
         val locked = if (e.isNull("locked")) null else (e.opt("locked") as? Boolean)
         Episode(id, n, locked)
     }
@@ -183,11 +184,11 @@ private sealed interface CatalogState {
     data class Ready(val titles: List<SourceTitle>) : CatalogState
     data object Unavailable : CatalogState
 }
-private suspend fun loadProviderCatalog(provider: String): CatalogState = withContext(Dispatchers.IO) {
+private suspend fun loadProviderCatalog(provider: String, language: AppLanguage): CatalogState = withContext(Dispatchers.IO) {
     val route = when(provider) { "netshort", "shortmax", "flickreels" -> provider; else -> return@withContext CatalogState.Unavailable }
     var connection: HttpURLConnection? = null
     try {
-        connection = (URL("https://cinvo.zevo.biz.id/api/v1/providers/$route/catalog?release=1").openConnection() as HttpURLConnection).apply {
+        connection = (URL("https://cinvo.zevo.biz.id/api/v1/providers/$route/catalog?release=2&lang=${if(language==AppLanguage.ID) "id" else "en"}").openConnection() as HttpURLConnection).apply {
             connectTimeout = 10000; readTimeout = 15000; instanceFollowRedirects = false
             requestMethod = "GET"; setRequestProperty("Accept", "application/json")
         }
@@ -292,7 +293,7 @@ class MainActivity : ComponentActivity() {
     var pickerOpen by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
-    LaunchedEffect(provider, reload) { state = CatalogState.Loading; state = loadProviderCatalog(provider.id) }
+    LaunchedEffect(provider, reload, language) { state = CatalogState.Loading; state = loadProviderCatalog(provider.id, language) }
     var selected by remember { mutableStateOf<SourceTitle?>(null) }
     var playing by remember { mutableStateOf<ReelSession?>(null) }
     BackHandler(enabled = playing != null) { playing = null }
@@ -373,7 +374,7 @@ class MainActivity : ComponentActivity() {
 @Composable private fun SourceCard(title:SourceTitle,language:AppLanguage,onOpen:()->Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Panel).clickable(onClick=onOpen)) {
         Box(Modifier.fillMaxWidth().height(210.dp).background(Brush.linearGradient(listOf(Color(0xFF322352),Color(0xFF692E5D))))) {
-            if(title.coverUrl != null) AsyncImage(model=title.coverUrl,contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
+            AsyncImage(model=title.coverUrl,contentDescription=null,contentScale=ContentScale.Crop,placeholder=painterResource(R.drawable.cinvo_poster_fallback),error=painterResource(R.drawable.cinvo_poster_fallback),fallback=painterResource(R.drawable.cinvo_poster_fallback),modifier=Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0xB80D0B13)))))
             Text((platforms.firstOrNull { it.id==title.provider }?.display ?: title.provider).uppercase()+" · SHORT DRAMA",modifier=Modifier.align(Alignment.BottomStart).padding(10.dp),fontSize=8.sp,color=Color.White,letterSpacing=.4.sp,fontWeight=FontWeight.Bold)
         }
@@ -462,7 +463,7 @@ class MainActivity : ComponentActivity() {
             val videoHeight = minOf(maxHeight, maxWidth / ratio)
             val videoLeft = (maxWidth-videoWidth)/2
             val videoTop = (maxHeight-videoHeight)/2
-            val logoTop = (videoTop + 62.dp).coerceAtMost(videoTop+videoHeight-44.dp).coerceAtLeast(videoTop)
+            val logoTop = (videoTop + 54.dp).coerceAtMost(videoTop+videoHeight-44.dp).coerceAtLeast(videoTop)
             val donationTop = (videoTop + videoHeight*.72f).coerceAtMost(videoTop+videoHeight-38.dp).coerceAtLeast(videoTop)
             Image(painterResource(R.drawable.cinvo_watermark),contentDescription="Watermark CINVO",contentScale=ContentScale.Fit,modifier=Modifier.offset(x=videoLeft+10.dp,y=logoTop).size(width=36.dp,height=44.dp).alpha(.88f))
             Box(Modifier.offset(x=(videoLeft+videoWidth-110.dp).coerceAtLeast(videoLeft),y=donationTop).size(width=100.dp,height=38.dp).scale(donateScale).clip(RoundedCornerShape(24.dp)).clickable(role=Role.Button) { donationOpen=true }.semantics { contentDescription=if(language==AppLanguage.ID) "Donasi untuk CINVO" else "Support CINVO" }.testTag("donation-button"),contentAlignment=Alignment.Center) {
@@ -512,28 +513,28 @@ class MainActivity : ComponentActivity() {
                                 return uri.scheme!="https" || uri.host!="cinvo.zevo.biz.id" || uri.path!="/donasi"
                             }
                         }
-                        loadUrl("https://cinvo.zevo.biz.id/donasi?embedded=1")
+                        loadUrl("https://cinvo.zevo.biz.id/donasi?embedded=1&lang=${if(language==AppLanguage.ID) "id" else "en"}")
                     }},onRelease={it.removeJavascriptInterface("CinvoDownload");it.destroy()})
                 }
             }
         }
         if(drawer) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.64f)).clickable { drawer=false })
-            Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.68f),shape=RoundedCornerShape(topStart=24.dp,topEnd=24.dp),color=Panel) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.38f)).clickable { drawer=false })
+            Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.58f),shape=RoundedCornerShape(topStart=26.dp,topEnd=26.dp),color=Color(0xE6181620),tonalElevation=0.dp) {
                 Column(Modifier.fillMaxSize().padding(horizontal=18.dp)) {
+                    Box(Modifier.align(Alignment.CenterHorizontally).padding(top=10.dp,bottom=4.dp).size(width=36.dp,height=4.dp).clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha=.35f)))
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                        Text(tr(language,"Daftar episode","Episodes"),color=Color.White,fontWeight=FontWeight.Bold,fontSize=20.sp,modifier=Modifier.weight(1f))
+                        Column(Modifier.weight(1f)) { Text(tr(language,"Daftar episode","Episodes"),color=Color.White,fontWeight=FontWeight.Bold,fontSize=18.sp);Text("${pager.settledPage+1} / ${session.detail.episodes.size}",color=Color.White.copy(alpha=.55f),fontSize=11.sp) }
                         TextButton(onClick={drawer=false}){Text(tr(language,"Tutup","Close"),color=Cyan)}
                     }
                     LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("reel-episode-list")) {
                         items(session.detail.episodes, key={it.id+":"+it.number}) { episode ->
                             val index=session.detail.episodes.indexOf(episode)
-                            Row(Modifier.fillMaxWidth().clickable { drawer=false; scope.launch { pager.scrollToPage(index) } }.padding(vertical=14.dp,horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().padding(vertical=3.dp).clip(RoundedCornerShape(12.dp)).background(if(index==pager.settledPage) Color.White.copy(alpha=.12f) else Color.Transparent).clickable { drawer=false; scope.launch { pager.scrollToPage(index) } }.padding(vertical=12.dp,horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
                                 Text("Episode ${episode.number}",color=if(index==pager.settledPage) Cyan else Color.White,fontWeight=if(index==pager.settledPage) FontWeight.Bold else FontWeight.Normal,modifier=Modifier.weight(1f))
                                 if(episode.locked==true)Text(tr(language,"Terkunci oleh sumber","Locked by source"),color=Muted,fontSize=11.sp)
                                 else if(episode.locked==null) Text(tr(language,"Status belum diketahui","Status unknown"),color=Muted,fontSize=11.sp)
                             }
-                            HorizontalDivider(color=Color.White.copy(alpha=.08f))
                         }
                     }
                 }
@@ -570,8 +571,9 @@ class MainActivity : ComponentActivity() {
                     activeLabel=selected.firstOrNull().orEmpty();subtitleSelected=activeLabel.isNotEmpty()
                 }
             })
-            val configs=source.subtitles.map { sub -> MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url)).setMimeType(MimeTypes.TEXT_VTT).setLanguage(sub.language).setLabel(if(sub.language.startsWith("id")) "Bahasa Indonesia" else sub.language).setSelectionFlags(if(sub.language.startsWith("id") && language==AppLanguage.ID) C.SELECTION_FLAG_DEFAULT else 0).build() }
-            if(language==AppLanguage.ID && source.subtitles.any { it.language.startsWith("id") }) trackSelectionParameters=trackSelectionParameters.buildUpon().setPreferredTextLanguage("id").build()
+            val preferredLanguage=if(language==AppLanguage.ID) "id" else "en"
+            val configs=source.subtitles.map { sub -> MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url)).setMimeType(MimeTypes.TEXT_VTT).setLanguage(sub.language).setLabel(if(sub.language.startsWith("id")) "Bahasa Indonesia" else sub.language).setSelectionFlags(if(sub.language.startsWith(preferredLanguage)) C.SELECTION_FLAG_DEFAULT else 0).build() }
+            if(source.subtitles.any { it.language.startsWith(preferredLanguage) }) trackSelectionParameters=trackSelectionParameters.buildUpon().setPreferredTextLanguage(preferredLanguage).build()
             val builder=MediaItem.Builder().setUri(source.playbackUrl!!).setSubtitleConfigurations(configs)
             if(source.provider in listOf("shortmax","flickreels"))builder.setMimeType(MimeTypes.APPLICATION_M3U8)
             setMediaItem(builder.build());prepare();playWhenReady=true

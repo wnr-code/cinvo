@@ -51,11 +51,21 @@ class HomeScreenTest {
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("SHORTMAX · SHORT DRAMA"))
         compose.onAllNodesWithText("SHORTMAX · SHORT DRAMA")[0].assertIsDisplayed()
     }
+    @Test fun shortmaxShowsEpisodeNumbersWithoutSourceEpisodeIds() {
+        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("NetShort · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("NetShort · ", substring=true).performClick()
+        compose.onNodeWithText("ShortMax", substring=false).performClick()
+        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("ShortMax · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("SHORTMAX · SHORT DRAMA"))
+        compose.onAllNodesWithText("SHORTMAX · SHORT DRAMA")[0].performClick()
+        compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("Episode 1", substring=false).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Episode 1", substring=false).assertIsDisplayed()
+    }
     @Test fun indonesianSourceVersionAndSubtitleAreSelected() {
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("NetShort · ", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Cari judul...").performTextInput("From Goblin to God")
-        compose.waitUntil(timeoutMillis = 20000) { compose.onAllNodesWithText("From Goblin to God", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("From Goblin to God: My Endless Evolution", substring = true).performClick()
+        compose.onNodeWithText("Cari judul...").performTextInput("Dari Goblin Menjadi Dewa Abadi")
+        compose.waitUntil(timeoutMillis = 20000) { compose.onAllNodesWithText("Dari Goblin Menjadi Dewa Abadi", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Dari Goblin Menjadi Dewa Abadi", substring = true).performClick()
         compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("Dari Goblin Menjadi Dewa Abadi", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Versi Indonesia dari NetShort").assertIsDisplayed()
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("Episode 1", substring = false).fetchSemanticsNodes().isNotEmpty() }
