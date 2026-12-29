@@ -3,7 +3,7 @@ import playerPage from "./player-page.mjs";
 import watchPage from "./watch-page.mjs";
 import { handlePaymentWebhook } from "./payment-webhook.mjs";
 import { getNetshortCatalog } from "./netshort-catalog.mjs";
-import { getNetshortDetail } from "./netshort-detail.mjs";
+import { getNetshortDetail, getNetshortPlayback } from "./netshort-detail.mjs";
 import { getShortmaxDetail } from "./shortmax-detail.mjs";
 import { reportServerFailure } from "./report-relay.mjs";
 import { archiveCatalog } from "./archive-catalog.mjs";
@@ -25,6 +25,14 @@ export default { async fetch(request, env, ctx) {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
     const result=await getShortmaxDetail(url.searchParams.get('path'));
     return Response.json(result,{status:result.error === 'invalid_path' ? 400 : result.error ? 503 : 200,headers:{"Cache-Control":result.error ? "no-store" : "public, max-age=120"}});
+  }
+  if (url.pathname === "/api/v1/providers/netshort/playback") {
+    if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
+    const raw=url.searchParams.get('episode');
+    const number=typeof raw==='string' && /^[1-9][0-9]{0,3}$/.test(raw) ? Number(raw) : NaN;
+    const result=await getNetshortPlayback(url.searchParams.get('path'),number);
+    const status=result.error==='invalid_path'||result.error==='invalid_episode'?400:result.error==='episode_not_found'?404:result.error==='source_locked'||result.error==='access_unknown'?403:result.error?503:200;
+    return Response.json(result,{status,headers:{"Cache-Control":"no-store"}});
   }
   if (url.pathname === "/api/v1/providers/netshort/detail") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});

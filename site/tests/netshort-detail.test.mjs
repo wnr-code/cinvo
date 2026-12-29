@@ -24,3 +24,15 @@ test('returns only the source-provided initial video explicitly marked unlocked 
  assert.equal(parse({...initial,playVoucher:'https://example.com/video'}).playback,undefined);
  assert.equal(parse({...initial,playVoucher:'https://cfcdn.netshort.com.example.org/video'}).playback,undefined);
 });
+test('fetches only explicitly open requested episodes and verifies identity',async()=>{
+ const {getNetshortPlayback}=await import('../netshort-detail.mjs');
+ const initial={episodeId:'101',episodeNo:1,isLock:false,playVoucher:'https://cfcdn.netshort.com/first'};
+ const ep2={episodeId:'102',episodeNo:2,isLock:false,playVoucher:'https://cfcdn.netshort.com/second'};
+ const open={...sample,videoEpisodeInfos:[{episodeId:'101',episodeNo:1,isLock:false},{episodeId:'102',episodeNo:2,isLock:false},{episodeId:'103',episodeNo:3,isLock:true}]};
+ const calls=[];const fetcher=async url=>{calls.push(url);return new Response(htmlWithInitial(open,url.endsWith('-ep-2')?ep2:initial))};
+ const r=await getNetshortPlayback('/episode/story-123',2,fetcher);assert.equal(r.episodeId,'102');assert.equal(r.number,2);assert.equal(calls.length,2);assert.match(calls[1],/-ep-2$/);
+ calls.length=0;assert.equal((await getNetshortPlayback('/episode/story-123',3,fetcher)).error,'source_locked');assert.equal(calls.length,1);
+ calls.length=0;assert.equal((await getNetshortPlayback('/episode/story-123',4,fetcher)).error,'episode_not_found');assert.equal(calls.length,1);
+ calls.length=0;assert.equal((await getNetshortPlayback('/episode/story-123',1.5,fetcher)).error,'invalid_episode');assert.equal(calls.length,0);
+ const mismatch=async url=>new Response(htmlWithInitial(open,initial));assert.equal((await getNetshortPlayback('/episode/story-123',2,mismatch)).error,'video_unavailable');
+});

@@ -48,12 +48,12 @@ export function parseNetshortDetail(html, expectedId) {
   }
   return null;
 }
-export async function getNetshortDetail(path, fetcher = fetch) {
+export async function getNetshortDetail(path, fetcher = fetch, requestedEpisode = null) {
   const match = typeof path === 'string' && /^\/episode\/[a-z0-9-]{1,200}-([0-9]{1,30})\/?$/i.exec(path);
   if (!match) return {error:'invalid_path'};
   const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 10000);
   try {
-    let url = ORIGIN + path, r;
+    let url = ORIGIN + path.replace(/\/$/,'') + (requestedEpisode === null ? '' : '-ep-' + requestedEpisode), r;
     for (let i=0; i<=3; i++) {
       r = await fetcher(url, {redirect:'manual', signal:controller.signal, headers:{Accept:'text/html'}});
       if (![301,302,303,307,308].includes(r.status)) break;
@@ -69,4 +69,20 @@ export async function getNetshortDetail(path, fetcher = fetch) {
     const bytes = new Uint8Array(size); let p = 0; for (const c of chunks) {bytes.set(c,p); p += c.length;}
     return parseNetshortDetail(new TextDecoder().decode(bytes), match[1]) || {error:'provider_empty_or_changed'};
   } catch { return {error:'provider_unavailable'}; } finally { clearTimeout(timer); }
+}
+
+// Check source access on the original page before requesting a specific episode page.
+export async function getNetshortPlayback(path, number, fetcher=fetch) {
+  if (!Number.isSafeInteger(number) || number < 1 || number > 1000) return {error:'invalid_episode'};
+  const detail=await getNetshortDetail(path,fetcher);
+  if (detail.error) return detail;
+  const episode=detail.episodes.find(e=>e.number===number);
+  if (!episode) return {error:'episode_not_found'};
+  if (episode.locked===true) return {error:'source_locked'};
+  if (episode.locked!==false) return {error:'access_unknown'};
+  const page=detail.playback?.originalId===episode.originalId ? detail : await getNetshortDetail(path,fetcher,number);
+  if (page.error) return page;
+  const scoped=page.episodes.find(e=>e.originalId===episode.originalId && e.number===number);
+  if (scoped?.locked!==false || page.playback?.originalId!==episode.originalId) return {error:'video_unavailable'};
+  return {provider:'netshort',originalId:detail.originalId,episodeId:episode.originalId,number,url:page.playback.url};
 }
