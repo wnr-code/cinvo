@@ -1,5 +1,6 @@
 import page from "./page.mjs";
 import playerPage from "./player-page.mjs";
+import watchPage from "./watch-page.mjs";
 import { handlePaymentWebhook } from "./payment-webhook.mjs";
 import { getNetshortCatalog } from "./netshort-catalog.mjs";
 import { getNetshortDetail } from "./netshort-detail.mjs";
@@ -38,6 +39,7 @@ export default { async fetch(request, env, ctx) {
   }
   if (!["GET", "HEAD"].includes(request.method)) return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET, HEAD"}});
   const headers={"X-Content-Type-Options":"nosniff", "Referrer-Policy":"strict-origin-when-cross-origin"};
+  if (url.pathname === "/watch") return new Response(request.method === "HEAD" ? null : watchPage, {headers:{...headers,"Content-Type":"text/html; charset=utf-8","Cache-Control":"public, max-age=60"}});
   if (url.pathname === "/player") return new Response(request.method === "HEAD" ? null : playerPage, {headers:{...headers,"Referrer-Policy":"no-referrer","Content-Type":"text/html; charset=utf-8","Cache-Control":"public, max-age=60"}});
   if (url.pathname === "/api/v1/catalog") return new Response(request.method === "HEAD" ? null : JSON.stringify({error:"demo_catalog_retired"}), {status:410,headers:{...headers,"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
   if (url.pathname !== "/") return new Response("Not Found", {status:404,headers});

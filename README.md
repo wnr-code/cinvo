@@ -5,6 +5,7 @@
 ## Status
 - Website `https://cinvo.zevo.biz.id` menggunakan katalog nyata yang diambil dari halaman publik NetShort, ShortMax, dan FlickReels. Setiap sumber memiliki ID terpisah; jumlahnya bergantung pada isi halaman yang diambil.
 - Detail dan daftar episode NetShort dibaca dari metadata publik. ShortMax menampilkan maksimal 24 tautan episode yang muncul pada halaman detail, bukan jaminan daftar lengkap; akses episode belum diverifikasi. Pemutaran episode katalog dan detail episode platform lain belum terhubung. Lima platform lain belum terhubung; tidak ada konten fiktif sebagai pengganti.
+- Halaman `/watch` menyediakan tampilan 9:16, informasi judul dan navigasi episode NetShort/ShortMax; belum ada pemutaran episode katalog.
 - Halaman `/player` mendukung URL HTTPS langsung (MP4/WebM, HLS dan DASH) tanpa penyimpanan URL; HLS.js dan dash.js dimuat dari CDN hanya saat dibutuhkan. Ketersediaan format tergantung browser dan CORS sumber. Player belum menerima episode katalog secara otomatis.
 - Parser metadata ReelShort bersifat eksperimen lokal dan tidak terhubung ke UI: pengambilan upstream dari Worker gagal HTTP 403 saat diuji.
 - Android native memiliki pemilih platform dan pemutar Media3, tetapi pemutaran judul dari platform tersebut belum terhubung.
