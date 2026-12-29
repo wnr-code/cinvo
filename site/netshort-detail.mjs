@@ -33,6 +33,9 @@ export function parseNetshortDetail(html, expectedId) {
       }
       if (!episodes.length || typeof obj.shortPlayName !== 'string') return null;
       const result = {provider:'netshort', originalId:expectedId, title:obj.shortPlayName.slice(0,240), synopsis:typeof obj.shotIntroduce === 'string' ? obj.shotIntroduce.slice(0,4000) : '', episodes};
+      // Language variants are separate source identities, linked only when the source provides the mapping.
+      const indonesian=obj.languageDetail?.id_ID?.value1;
+      if(typeof indonesian==='string' && /^\/id\/episode\/[a-z0-9-]{1,200}-[0-9]{1,30}$/i.test(indonesian)) result.indonesianPath=indonesian;
       // The source includes a voucher only for its initially selected episode. Do not infer access.
       const marker2 = '"initialCurrentEpisodeInfo":', start = text.indexOf(marker2);
       const initial = start < 0 ? null : readObject(text, start + marker2.length);
@@ -40,7 +43,15 @@ export function parseNetshortDetail(html, expectedId) {
       if (episode?.locked === false && initial?.isLock === false && typeof initial.playVoucher === 'string') {
         try {
           const u = new URL(initial.playVoucher);
-          if (u.protocol === 'https:' && u.hostname === 'cfcdn.netshort.com' && !u.port && !u.username && !u.password) result.playback = {originalId:episode.originalId, url:u.href};
+          if (u.protocol === 'https:' && u.hostname === 'cfcdn.netshort.com' && !u.port && !u.username && !u.password) {
+            const subtitles=[],seenLang=new Set();
+            for (const sub of Array.isArray(initial.subtitleList) ? initial.subtitleList.slice(0,40) : []) {
+              const lang=typeof sub?.subtitleLanguage==='string'?sub.subtitleLanguage.replace('_','-'):'';
+              if (sub?.format!=='webvtt' || !/^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(lang) || seenLang.has(lang)) continue;
+              try { const track=new URL(sub.url);if(track.protocol!=='https:'||track.hostname!=='cfcdn.netshort.com'||track.port||track.username||track.password)continue;seenLang.add(lang);subtitles.push({language:lang,url:track.href}); } catch {}
+            }
+            result.playback = {originalId:episode.originalId, url:u.href, subtitles};
+          }
         } catch {}
       }
       return result;
@@ -49,7 +60,7 @@ export function parseNetshortDetail(html, expectedId) {
   return null;
 }
 export async function getNetshortDetail(path, fetcher = fetch, requestedEpisode = null) {
-  const match = typeof path === 'string' && /^\/episode\/[a-z0-9-]{1,200}-([0-9]{1,30})\/?$/i.exec(path);
+  const match = typeof path === 'string' && /^\/(?:id\/)?episode\/[a-z0-9-]{1,200}-([0-9]{1,30})\/?$/i.exec(path);
   if (!match) return {error:'invalid_path'};
   const controller = new AbortController(); const timer = setTimeout(() => controller.abort(), 10000);
   try {
@@ -84,5 +95,5 @@ export async function getNetshortPlayback(path, number, fetcher=fetch) {
   if (page.error) return page;
   const scoped=page.episodes.find(e=>e.originalId===episode.originalId && e.number===number);
   if (scoped?.locked!==false || page.playback?.originalId!==episode.originalId) return {error:'video_unavailable'};
-  return {provider:'netshort',originalId:detail.originalId,episodeId:episode.originalId,number,url:page.playback.url};
+  return {provider:'netshort',originalId:detail.originalId,episodeId:episode.originalId,number,url:page.playback.url,subtitles:page.playback.subtitles};
 }

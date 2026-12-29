@@ -36,3 +36,20 @@ test('fetches only explicitly open requested episodes and verifies identity',asy
  calls.length=0;assert.equal((await getNetshortPlayback('/episode/story-123',1.5,fetcher)).error,'invalid_episode');assert.equal(calls.length,0);
  const mismatch=async url=>new Response(htmlWithInitial(open,initial));assert.equal((await getNetshortPlayback('/episode/story-123',2,mismatch)).error,'video_unavailable');
 });
+test('exposes only source-provided WebVTT subtitles for the same open episode',async()=>{
+ const initial={episodeId:'101',episodeNo:1,isLock:false,playVoucher:'https://cfcdn.netshort.com/video',subtitleList:[
+  {format:'webvtt',subtitleLanguage:'id_ID',url:'https://cfcdn.netshort.com/id'},
+  {format:'webvtt',subtitleLanguage:'fr_FR',url:'https://cfcdn.netshort.com/fr'},
+  {format:'webvtt',subtitleLanguage:'id_ID',url:'https://cfcdn.netshort.com/duplicate'},
+  {format:'webvtt',subtitleLanguage:'en_US',url:'https://bad.example/en'},
+  {format:'srt',subtitleLanguage:'es_ES',url:'https://cfcdn.netshort.com/es'}]};
+ const r=parseNetshortDetail(htmlWithInitial(sample,initial),'123');assert.deepEqual(r.playback.subtitles.map(x=>x.language),['id-ID','fr-FR']);
+ assert.equal(parseNetshortDetail(htmlWithInitial(sample,{...initial,isLock:true}),'123').playback,undefined);
+ const localized=await getNetshortDetail('/id/episode/kisah-123',async()=>new Response(htmlWithInitial(sample,initial)));assert.equal(localized.originalId,'123');
+});
+test('exposes Indonesian variant only from source-provided safe mapping',()=>{
+ const localized={...sample,languageDetail:{id_ID:{value1:'/id/episode/kisah-456'}}};
+ assert.equal(parseNetshortDetail(makeHtml(localized),'123').indonesianPath,'/id/episode/kisah-456');
+ const malicious={...sample,languageDetail:{id_ID:{value1:'https://bad.example/id/episode/kisah-456'}}};
+ assert.equal(parseNetshortDetail(makeHtml(malicious),'123').indonesianPath,undefined);
+});
