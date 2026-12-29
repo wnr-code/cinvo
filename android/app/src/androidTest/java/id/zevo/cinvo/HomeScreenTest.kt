@@ -20,6 +20,7 @@ class HomeScreenTest {
         compose.waitUntil(timeoutMillis = 10000) { compose.onAllNodesWithText("ID  /  EN").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("ID  /  EN").performClick()
         compose.onNodeWithText("Discover stories").assertIsDisplayed()
+        compose.onNodeWithText("EN  /  ID").performClick()
     }
     @Test fun liveCatalogOpensAnInAppDetailNotExternalBrowser() {
         compose.waitUntil(timeoutMillis = 30000) {
