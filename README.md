@@ -3,13 +3,12 @@
 **Cinema & Video · Stories Beyond Limits.** Proyek aplikasi Android dan halaman prototipe `https://cinvo.zevo.biz.id`.
 
 ## Status
-- Website `https://cinvo.zevo.biz.id` menggunakan katalog nyata yang diambil dari halaman publik NetShort, ShortMax, dan FlickReels. Setiap sumber memiliki ID terpisah; jumlahnya bergantung pada isi halaman yang diambil.
-- Detail dan daftar episode NetShort dibaca dari metadata publik. ShortMax menampilkan maksimal 24 tautan episode yang muncul pada halaman detail, bukan jaminan daftar lengkap; akses episode belum diverifikasi. Pemutaran episode katalog dan detail episode platform lain belum terhubung. Lima platform lain belum terhubung; tidak ada konten fiktif sebagai pengganti.
-- Halaman `/watch` menyediakan tampilan 9:16, informasi judul dan navigasi episode NetShort/ShortMax; belum ada pemutaran episode katalog.
-- Halaman `/player` mendukung URL HTTPS langsung (MP4/WebM, HLS dan DASH) tanpa penyimpanan URL; HLS.js dan dash.js dimuat dari CDN hanya saat dibutuhkan. Ketersediaan format tergantung browser dan CORS sumber. Player belum menerima episode katalog secara otomatis.
-- Parser metadata ReelShort bersifat eksperimen lokal dan tidak terhubung ke UI: pengambilan upstream dari Worker gagal HTTP 403 saat diuji.
-- Android native memiliki pemilih platform dan pemutar Media3, tetapi pemutaran judul dari platform tersebut belum terhubung.
-- API dan halaman CINVO saat ini tidak menggunakan Sansekai sebagai upstream. Respons Sansekai hanya diperiksa sebagai referensi terpisah.
+- Website menggunakan katalog nyata NetShort, ShortMax, dan FlickReels; identitas judul dan episode tetap mengikuti masing-masing penyedia.
+- Detail NetShort, ShortMax, dan FlickReels menampilkan daftar episode dan tanda akses yang dibaca dari sumber. Jika status tidak diketahui, status tidak ditebak.
+- Pemutaran katalog NetShort sudah diuji pada web dan Media3 Android untuk sejumlah episode. Pada pengaturan bahasa Indonesia, versi NetShort Indonesia yang terhubung oleh sumber diprioritaskan bila tersedia; subtitle Indonesia dipilih jika sumber menyediakannya.
+- Pemutaran ShortMax dan FlickReels belum terbukti dapat digunakan di CINVO. Proxy ShortMax bersifat eksperimental; jangan menganggap video tersedia hanya karena playlist atau segmen berhasil diambil. ReelShort dan lima penyedia lain belum terhubung sebagai katalog video produksi.
+- Bahasa antarmuka tidak menerjemahkan suara atau subtitle secara otomatis. Metadata serta akses tetap bergantung pada sumber. Tidak ada katalog contoh atau pengalihan ke pemutar pihak ketiga.
+- API dan halaman CINVO tidak menggunakan Sansekai sebagai upstream produksi. Pembayaran, akun, premium, dan laporan otomatis belum selesai.
 
 ## Android & CI
 - Build dijalankan menggunakan **JDK 27**, **Gradle 9.9.4**, **Android Gradle Plugin 9.5.3**, Kotlin 2.4.21 dan Android compile SDK 37.1.
