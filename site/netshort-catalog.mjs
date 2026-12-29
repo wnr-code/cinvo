@@ -1,0 +1,47 @@
+// Public homepage metadata only. Not a stream extractor and not a playback proxy.
+// Never accept an upstream URL from clients.
+const ORIGIN = 'https://netshort.com';
+const MAX_HTML_BYTES = 2_000_000;
+// Handler collects text from each anchor in document order, including nested text nodes.
+export function createAnchorHandler() {
+  const items = new Map(); let current = null;
+  return {
+    items,
+    element(element) {
+      const href = element.getAttribute('href') || '';
+      const match = /^\/episode\/[a-z0-9-]+-([0-9]+)\/?$/i.exec(href);
+      if (!match) return;
+      const candidate = {id:match[1], href, text:''};
+      current = candidate;
+      element.onEndTag(() => {
+        const title = candidate.text.replace(/\s+/g,' ').trim();
+        if (title && title.length <= 240 && !items.has(candidate.id)) {
+          items.set(candidate.id, {provider:'netshort',originalId:candidate.id,title,sourceUrl:ORIGIN+candidate.href});
+        }
+        if (current === candidate) current = null;
+      });
+    },
+    text(chunk) { if (current && current.text.length <= 1024) current.text += chunk.text; }
+  };
+}
+export async function getNetshortCatalog(fetcher = fetch, Rewriter = globalThis.HTMLRewriter) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  try {
+    const upstream = await fetcher(ORIGIN+'/', {headers:{Accept:'text/html'},redirect:'error',signal:controller.signal});
+    if (!upstream.ok) return {error:'provider_unavailable'};
+    const len = Number(upstream.headers.get('content-length') || 0);
+    if (len > MAX_HTML_BYTES) return {error:'provider_response_too_large'};
+    // Bound the incoming stream before handing it to HTMLRewriter.
+    if (!upstream.body || !Rewriter) return {error:'provider_unavailable'};
+    const reader = upstream.body.getReader(); const chunks = []; let size = 0;
+    for (;;) { const {done,value} = await reader.read(); if (done) break; size += value.byteLength; if (size > MAX_HTML_BYTES) { await reader.cancel(); return {error:'provider_response_too_large'}; } chunks.push(value); }
+    const bytes = new Uint8Array(size); let offset=0; for (const part of chunks) {bytes.set(part,offset);offset+=part.byteLength;}
+    const handler = createAnchorHandler();
+    const rewritten = new Rewriter().on('a[href]', handler).transform(new Response(bytes,{headers:{'content-type':'text/html; charset=utf-8'}}));
+    await rewritten.arrayBuffer();
+    const items = Array.from(handler.items.values());
+    return items.length ? {provider:'netshort',items} : {error:'provider_empty_or_changed'};
+  } catch { return {error:'provider_unavailable'}; }
+  finally { clearTimeout(timeout); }
+}
