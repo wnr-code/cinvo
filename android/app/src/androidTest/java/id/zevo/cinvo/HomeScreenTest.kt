@@ -57,7 +57,7 @@ class HomeScreenTest {
     }
     @Test fun liveCatalogOpensAnInAppDetailNotExternalBrowser() {
         openNetshort()
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("NETSHORT · SHORT DRAMA"))
+        compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("NETSHORT · SHORT DRAMA"))
         compose.onAllNodesWithText("NETSHORT · SHORT DRAMA")[0].performClick()
         compose.onNodeWithText("Daftar episode").assertIsDisplayed()
     }
@@ -66,7 +66,7 @@ class HomeScreenTest {
         compose.onNodeWithText("NetShort · ", substring=true).performClick()
         compose.onNodeWithText("ShortMax", substring=false).performClick()
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("ShortMax · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("SHORTMAX · SHORT DRAMA"))
+        compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("SHORTMAX · SHORT DRAMA"))
         compose.onAllNodesWithText("SHORTMAX · SHORT DRAMA")[0].assertIsDisplayed()
     }
     @Test fun shortmaxShowsEpisodeNumbersWithoutSourceEpisodeIds() {
@@ -74,7 +74,7 @@ class HomeScreenTest {
         compose.onNodeWithText("NetShort · ", substring=true).performClick()
         compose.onNodeWithText("ShortMax", substring=false).performClick()
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("ShortMax · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode(hasScrollAction()).performScrollToNode(hasText("SHORTMAX · SHORT DRAMA"))
+        compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("SHORTMAX · SHORT DRAMA"))
         compose.onAllNodesWithText("SHORTMAX · SHORT DRAMA")[0].performClick()
         compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("Episode 1", substring=false).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Episode 1", substring=false).assertIsDisplayed()

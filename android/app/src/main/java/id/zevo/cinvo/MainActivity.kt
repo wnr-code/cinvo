@@ -335,7 +335,7 @@ class MainActivity : ComponentActivity() {
     }
     val titles = (state as? CatalogState.Ready)?.titles.orEmpty().filter { matchesQuery(query, it.title, it.provider) }
     Surface(Modifier.fillMaxSize(),color=Background) {
-        LazyColumn(modifier=Modifier.fillMaxSize().statusBarsPadding(),contentPadding=PaddingValues(bottom=36.dp)) {
+        LazyColumn(modifier=Modifier.fillMaxSize().statusBarsPadding().testTag("catalog-list"),contentPadding=PaddingValues(bottom=36.dp)) {
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
                     TextButton(onClick={showHome=true;query=""},contentPadding=PaddingValues(horizontal=4.dp)) { Text("‹",fontSize=24.sp,color=Color.White) }
