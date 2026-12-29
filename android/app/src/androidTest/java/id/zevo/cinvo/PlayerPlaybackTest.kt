@@ -105,4 +105,43 @@ class PlayerPlaybackTest {
         }
     }
 
+    @Test fun flickreelsMultipleSeriesAndEpisodesAdvance() {
+        val instrumentation=InstrumentationRegistry.getInstrumentation()
+        val titles=listOf(
+            "1859" to "/id/playlist/sekata-dalam-diam/1859/episode-1",
+            "533" to "/id/playlist/menikah-lagi-dengan-ketua-direksi-dubbing/533/episode-1",
+            "5672" to "/id/playlist/nenek-muda-kebangkitan-keluarga-4/5672/episode-1"
+        )
+        val failed=mutableListOf<String>()
+        for((id,path) in titles) for(number in listOf(1,2)) {
+            var outcome="api-unavailable";var position=0L
+            try {
+                val params=Uri.Builder().appendQueryParameter("path",path).appendQueryParameter("episode",number.toString()).build().encodedQuery
+                val c=URL("https://cinvo.zevo.biz.id/api/v1/providers/flickreels/playback?$params").openConnection() as HttpURLConnection
+                c.connectTimeout=15000;c.readTimeout=20000
+                val json=try { if(c.responseCode==200) JSONObject(c.inputStream.bufferedReader().use { it.readText() }) else null } finally { c.disconnect() }
+                val uri=json?.optString("url")?.let(Uri::parse)
+                if(json?.optString("provider")=="flickreels" && json.optString("originalId")==id && json.optInt("number")==number && uri?.scheme=="https" && uri.host=="zshipricf.farsunpteltd.net") {
+                    val latch=CountDownLatch(1);var state="timeout";lateinit var player:ExoPlayer
+                    instrumentation.runOnMainSync {
+                        player=ExoPlayer.Builder(instrumentation.targetContext).build()
+                        player.addListener(object:Player.Listener {
+                            override fun onIsPlayingChanged(isPlaying:Boolean) { if(isPlaying){state="playing";latch.countDown()} }
+                            override fun onPlayerError(error:PlaybackException) { state=error.errorCodeName;latch.countDown() }
+                        })
+                        player.setMediaItem(MediaItem.Builder().setUri(uri).setMimeType(MimeTypes.APPLICATION_M3U8).build());player.prepare();player.playWhenReady=true
+                    }
+                    try {
+                        latch.await(20,TimeUnit.SECONDS);if(state=="playing")Thread.sleep(1600)
+                        instrumentation.runOnMainSync { position=player.currentPosition }
+                        outcome=if(state=="playing" && position>700) "playing" else state
+                    } finally { instrumentation.runOnMainSync { player.release() } }
+                }
+            } catch (e: Exception) { outcome=e.javaClass.simpleName }
+            android.util.Log.i("CinvoCoverage", "series=$id episode=$number outcome=$outcome positionMs=$position")
+            if(outcome!="playing")failed.add("$id:$number:$outcome")
+        }
+        assertTrue("Some open episodes did not play: ${failed.joinToString()}",failed.isEmpty())
+    }
+
 }
