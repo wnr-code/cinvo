@@ -22,9 +22,14 @@ import androidx.media3.ui.PlayerView
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.After
+import androidx.test.platform.app.InstrumentationRegistry
 
 class HomeScreenTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @After fun resetLanguagePreference() {
+        InstrumentationRegistry.getInstrumentation().targetContext.getSharedPreferences("cinvo_settings", 0).edit().clear().commit()
+    }
     private fun openNetshort() {
         compose.waitUntil(timeoutMillis = 15000) { compose.onAllNodesWithTag("cinema-home").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Jelajah", substring=false).performClick()
@@ -41,9 +46,15 @@ class HomeScreenTest {
         compose.onNodeWithText("ID  /  EN").performClick()
         compose.onNodeWithText("Stories for every mood").assertIsDisplayed()
         compose.onNodeWithText("Explore", substring=false).performClick()
-        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("From Goblin to God", substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("NetShort · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Search titles...").performTextInput("Goblin")
+        compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("From Goblin to God", substring=true))
+        compose.onAllNodesWithText("From Goblin to God", substring=true)[0].assertIsDisplayed()
+        compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("EN  /  ID"))
         compose.onNodeWithText("EN  /  ID").performClick()
-        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("Dari Goblin Menjadi Dewa Abadi", substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("NetShort · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("Dari Goblin Menjadi Dewa Abadi", substring=true))
+        compose.onAllNodesWithText("Dari Goblin Menjadi Dewa Abadi", substring=true)[0].assertIsDisplayed()
     }
     @Test fun homeHasProviderShelvesAndBrandedShortNavigation() {
         compose.waitUntil(timeoutMillis = 15000) { compose.onAllNodesWithTag("cinema-home").fetchSemanticsNodes().isNotEmpty() }
