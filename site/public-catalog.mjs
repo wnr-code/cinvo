@@ -3,7 +3,7 @@
 import { decodeEntities } from './netshort-catalog.mjs';
 const CONFIG = Object.freeze({
   shortmax:{origin:'https://www.shorttv.live',prefix:'/drama/',homePath:'/id/',imageHosts:['akamai-static.shorttv.live','shortweb-banner.shorttv.live']},
-  flickreels:{origin:'https://www.flickreels.net',prefix:'/movie/',imageHosts:['zshipubcf.farsunpteltd.com']},
+  flickreels:{origin:'https://www.flickreels.net',prefix:'/movie/',homePath:'/id/',imageHosts:['zshipubcf.farsunpteltd.com']},
 });
 export function createPublicCatalogHandler(provider) {
   const config=CONFIG[provider];
@@ -13,11 +13,11 @@ export function createPublicCatalogHandler(provider) {
     items,
     element(el) {
       const href=el.getAttribute('href') || '';
-      if (href.startsWith('//') || href.length>512 || (!href.startsWith(config.prefix) && !(provider==='flickreels' && href.startsWith('/playlist/')) && !(provider==='shortmax' && /^\/(?:id\/)?(?:drama|episode)\//.test(href)))) return;
+      if (href.startsWith('//') || href.length>512 || (!href.startsWith(config.prefix) && !(provider==='flickreels' && /^\/(?:id\/)?playlist\//.test(href)) && !(provider==='shortmax' && /^\/(?:id\/)?(?:drama|episode)\//.test(href)))) return;
       let url; try {url=new URL(href,config.origin)} catch {return}
       if (url.origin!==config.origin || url.search || url.hash) return;
       const isEpisode=provider==='shortmax' && /^\/(?:id\/)?episode\//.test(url.pathname);
-      const match=provider==='flickreels' && url.pathname.startsWith('/playlist/') ? /^\/playlist\/[^/]+\/([0-9]+)\/episode-[0-9]+\/?$/.exec(url.pathname) : isEpisode ? /-([0-9]+)-[0-9]+\/?$/.exec(url.pathname) : /-([0-9]+)\/?$/.exec(url.pathname); if(!match)return;
+      const match=provider==='flickreels' && /^\/(?:id\/)?playlist\//.test(url.pathname) ? /^\/(?:id\/)?playlist\/[^/]+\/([0-9]+)\/episode-[0-9]+\/?$/.exec(url.pathname) : isEpisode ? /-([0-9]+)-[0-9]+\/?$/.exec(url.pathname) : /-([0-9]+)\/?$/.exec(url.pathname); if(!match)return;
       const path = isEpisode ? url.pathname.replace(/^(\/id)?\/episode\//,(_all,locale)=>(locale||'')+'/drama/').replace(/-[0-9]+\/?$/,'') : url.pathname;
       const entry={id:match[1],path,text:'',alt:'',cover:null,isEpisode};current=entry;
       el.onEndTag(()=>{

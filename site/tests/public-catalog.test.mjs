@@ -16,3 +16,9 @@ test('localized episode thumbnail maps to the same localized drama',()=>{
 test('ShortMax catalog requests Indonesian homepage',async()=>{
  let target='';await getPublicCatalog('shortmax',async url=>{target=url;return new Response(null,{status:503})});assert.equal(target,'https://www.shorttv.live/id/');
 });
+
+test('Indonesian FlickReels catalog keeps localized episode-one link and series ID',()=>{
+ const h=createPublicCatalogHandler('flickreels');anchor(h,'/id/playlist/cinta-terkhianati/2560/episode-1','Cinta Terkhianati');
+ assert.equal(h.items.get('2560').sourceUrl,'https://www.flickreels.net/id/playlist/cinta-terkhianati/2560/episode-1');
+});
+test('FlickReels catalog requests the Indonesian homepage',async()=>{let target='';await getPublicCatalog('flickreels',async u=>{target=u;return new Response(null,{status:503})});assert.equal(target,'https://www.flickreels.net/id/')});

@@ -71,4 +71,21 @@ class HomeScreenTest {
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("NETSHORT  ·  Episode 3").fetchSemanticsNodes().isNotEmpty() }
     }
 
+    @Test fun flickreelsEpisodeTenPlaysInsideReel() {
+        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("NetShort · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("NetShort · ", substring=true).performClick()
+        compose.onNodeWithText("FlickReels", substring=false).performClick()
+        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("FlickReels · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Cari judul...").performTextInput("Cinta Terkhianati")
+        compose.waitUntil(timeoutMillis = 20000) { compose.onAllNodesWithText("Cinta Terkhianati", substring=true).fetchSemanticsNodes().size >= 2 }
+        compose.onNodeWithText("FLICKREELS · SHORT DRAMA").performClick()
+        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("Episode 1", substring=false).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Episode 10"))
+        compose.onNodeWithText("Episode 10", substring=false).performClick()
+        compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("Memutar", substring=false).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("FLICKREELS  ·  Episode 10").assertIsDisplayed()
+        compose.onNodeWithText("☷ Episode").performClick()
+        compose.onNodeWithText("Daftar episode").assertIsDisplayed()
+    }
+
 }

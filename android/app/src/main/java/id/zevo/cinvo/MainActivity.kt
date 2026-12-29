@@ -452,6 +452,7 @@ class MainActivity : ComponentActivity() {
     var media by remember(detail.source.key,episode.id) { mutableStateOf<SourceTitle?>(null) }
     var loading by remember(detail.source.key,episode.id) { mutableStateOf(episode.locked == false) }
     var error by remember(detail.source.key,episode.id) { mutableStateOf(false) }
+    var isPlaying by remember(detail.source.key,episode.id) { mutableStateOf(false) }
     var subtitleMenu by remember(detail.source.key,episode.id) { mutableStateOf(false) }
     var subtitleSelected by remember(detail.source.key,episode.id) { mutableStateOf(false) }
     var activeLabel by remember(detail.source.key,episode.id) { mutableStateOf("") }
@@ -465,6 +466,7 @@ class MainActivity : ComponentActivity() {
         media?.let { source -> ExoPlayer.Builder(context).build().apply {
             addListener(object:Player.Listener {
                 override fun onPlayerError(playbackError:PlaybackException) { error=true }
+                override fun onIsPlayingChanged(value:Boolean) { isPlaying=value }
                 override fun onTracksChanged(value:Tracks) {
                     tracks=value
                     val selected=value.groups.filter { it.type==C.TRACK_TYPE_TEXT }.flatMap { group -> (0 until group.length).filter { group.isTrackSelected(it) }.map { group.getTrackFormat(it).label.orEmpty() } }
@@ -505,6 +507,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+            if(isPlaying) Text(tr(language,"Memutar","Playing"),modifier=Modifier.align(Alignment.BottomEnd).padding(end=18.dp,bottom=85.dp).background(Color.Black.copy(alpha=.62f),RoundedCornerShape(8.dp)).padding(horizontal=8.dp,vertical=4.dp),color=Color.White,fontSize=10.sp)
             Text(if(subtitleSelected) (if(activeLabel=="Bahasa Indonesia") tr(language,"Subtitle Bahasa Indonesia aktif","Indonesian subtitles active") else "Subtitle: $activeLabel") else tr(language,"Subtitle belum aktif / tidak tersedia","Subtitles off or unavailable"),modifier=Modifier.align(Alignment.BottomStart).padding(start=18.dp,bottom=85.dp).background(Color.Black.copy(alpha=.62f),RoundedCornerShape(8.dp)).padding(horizontal=8.dp,vertical=4.dp),color=Color.White,fontSize=10.sp)
         }
     }
