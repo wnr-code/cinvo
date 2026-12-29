@@ -16,11 +16,19 @@ test('parses real source identities and lock flags with only valid public media'
 test('requests only open selected source episode and checks chapter identity',async()=>{
  const path='/playlist/a-series/123/episode-1',calls=[];
  const f=async url=>{calls.push(url);return new Response(fixture(url.endsWith('episode-2')?2:1))};
- const e=await getFlickreelsPlayback(path,2,f);assert.equal(e.episodeId,'102');assert.equal(e.format,'hls');assert.equal(calls.length,2);
+ const e=await getFlickreelsPlayback(path,2,f);assert.equal(e.episodeId,'102');assert.equal(e.format,'hls');assert.equal(calls.length,1);assert.match(calls[0],/episode-2$/);
  calls.length=0;assert.equal((await getFlickreelsPlayback(path,3,f)).error,'source_locked');assert.equal(calls.length,1);
  let called=false;assert.equal((await getFlickreelsDetail('https://bad.example/',()=>{called=true})).error,'invalid_path');assert.equal(called,false);
  const redirect=await getFlickreelsDetail(path,async()=>new Response(null,{status:302,headers:{location:'https://bad.example/'}}));assert.equal(redirect.error,'provider_redirect_external');
 });
 test('supports Indonesian source path without changing its identity',async()=>{
  let fetched='';const r=await getFlickreelsDetail('/id/playlist/cinta-terkhianati/123/episode-1',async u=>{fetched=u;return new Response(fixture())});assert.equal(r.originalId,'123');assert.match(fetched,/\/id\/playlist\/cinta-terkhianati\/123\/episode-1$/);
+});
+
+test('fetches selected public episode afresh on every playback request',async()=>{
+ let count=0;const path='/playlist/a-series/123/episode-1';
+ const f=async url=>{count++;assert.match(url,/episode-2$/);return new Response(fixture(2))};
+ assert.equal((await getFlickreelsPlayback(path,2,f)).episodeId,'102');
+ assert.equal((await getFlickreelsPlayback(path,2,f)).episodeId,'102');
+ assert.equal(count,2);
 });

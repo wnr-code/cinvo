@@ -50,9 +50,11 @@ async function fetchEpisode(path,number,fetcher){
 }
 export async function getFlickreelsDetail(path,fetcher=fetch){return fetchEpisode(path,1,fetcher)}
 export async function getFlickreelsPlayback(path,number,fetcher=fetch){
- const detail=await getFlickreelsDetail(path,fetcher);if(detail.error)return detail;
- const ep=detail.episodes.find(e=>e.number===number);if(!ep)return {error:'episode_not_found'};if(ep.locked===true)return {error:'source_locked'};if(ep.locked!==false)return {error:'access_unknown'};
- const page=detail.playback?.originalId===ep.originalId?detail:await fetchEpisode(path,number,fetcher);if(page.error)return page;
- const checked=page.episodes.find(e=>e.originalId===ep.originalId&&e.number===number);if(checked?.locked!==false||page.playback?.originalId!==ep.originalId)return {error:'video_unavailable'};
- return {provider:'flickreels',originalId:detail.originalId,episodeId:ep.originalId,number,url:page.playback.url,format:'hls'};
+ // The requested public episode page contains its chapter list and its own media.
+ // Fetch it fresh, once per request; do not persist expiring media URLs.
+ const page=await fetchEpisode(path,number,fetcher);if(page.error)return page;
+ const ep=page.episodes.find(e=>e.number===number);if(!ep)return {error:'episode_not_found'};
+ if(ep.locked===true)return {error:'source_locked'};if(ep.locked!==false)return {error:'access_unknown'};
+ if(page.playback?.originalId!==ep.originalId)return {error:'video_unavailable'};
+ return {provider:'flickreels',originalId:page.originalId,episodeId:ep.originalId,number,url:page.playback.url,format:'hls'};
 }

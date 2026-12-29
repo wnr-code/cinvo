@@ -12,6 +12,7 @@ import { getFlickreelsDetail, getFlickreelsPlayback } from "./flickreels-detail.
 import { reportServerFailure } from "./report-relay.mjs";
 import { archiveCatalog } from "./archive-catalog.mjs";
 import { getPublicCatalog } from "./public-catalog.mjs";
+import { mergeFlickreelsCatalog } from "./flickreels-catalog.mjs";
 export default { async fetch(request, env, ctx) {
   const url = new URL(request.url);
   if (url.pathname === "/api/zevo-pay/webhook") return handlePaymentWebhook(request, env);
@@ -25,7 +26,8 @@ export default { async fetch(request, env, ctx) {
   if (["/api/v1/providers/shortmax/catalog", "/api/v1/providers/flickreels/catalog"].includes(url.pathname)) {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
     const provider = url.pathname.split("/")[4];
-    const result = await getPublicCatalog(provider);
+    const upstream = await getPublicCatalog(provider);
+    const result = provider === 'flickreels' ? mergeFlickreelsCatalog(upstream) : upstream;
     return Response.json(result,{status:result.error ? 503 : 200,headers:{"Cache-Control":result.error ? "no-store" : "public, max-age=120"}});
   }
   if (url.pathname === "/api/v1/providers/flickreels/playback") {

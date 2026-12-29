@@ -29,3 +29,6 @@ Versi debug belum merupakan rilis produksi. Pembayaran premium, laporan error le
 - Worker membutuhkan secret `CGS_APP_API_KEY`, `CGS_WH_SECRET` dan binding D1 `DONATION_DB`; skema awal berada di `site/donations-schema.sql`. Pertahankan seluruh binding saat deployment.
 - Tidak ada penyimpanan raw IP, nama, email, atau secret checkout di D1 CINVO. Pembatasan percobaan memakai digest terikat waktu; callback yang tidak cocok tidak diakui.
 - Uji otomatis menggunakan respons simulasi, bukan transaksi sungguhan. Konfirmasi webhook di Zevo Pay dan lakukan pengujian transaksi nyata hanya dengan persetujuan pemilik; redirect kembali bukan bukti lunas.
+
+### Metadata FlickReels yang disediakan pengguna
+Katalog FlickReels menggabungkan data beranda sumber dengan snapshot 1.454 judul dari CSV yang diberikan pengguna. Snapshot hanya memuat ID, judul, dan halaman episode pertama; bukan daftar URL video atau bukti akses. Judul dan status akses episode tetap diperiksa pada sumber saat dibuka. Jika metadata sumber tidak tersedia, snapshot masih dapat dicari, tetapi detail dan pemutaran tidak dijamin. URL media untuk episode terbuka diperoleh ulang dari halaman episode publik yang dipilih dan tidak disimpan sebagai URL permanen.
