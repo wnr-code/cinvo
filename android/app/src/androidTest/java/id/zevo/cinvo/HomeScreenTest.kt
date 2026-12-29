@@ -46,7 +46,7 @@ class HomeScreenTest {
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("NetShort · ", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Cari judul...").performTextInput("From Goblin to God")
         compose.waitUntil(timeoutMillis = 20000) { compose.onAllNodesWithText("From Goblin to God", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("From Goblin to God", substring = true).performClick()
+        compose.onNodeWithText("From Goblin to God: My Endless Evolution", substring = true).performClick()
         compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("Dari Goblin Menjadi Dewa Abadi", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Versi Indonesia dari NetShort").assertIsDisplayed()
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("Episode 1", substring = false).fetchSemanticsNodes().isNotEmpty() }
