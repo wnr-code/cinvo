@@ -31,6 +31,11 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 
 private val Background = Color(0xFF0D0B13)
 private val Panel = Color(0xFF1B1724)
@@ -39,7 +44,7 @@ private val Pink = Color(0xFFF04BCD)
 private val Cyan = Color(0xFF5CE2EC)
 private val Purple = Color(0xFF9864F4)
 private data class Title(val id: Int, val name: String, val country: String, val genre: String, val description: String, val color: Long)
-private val catalog = listOf(
+private val sampleCatalog = listOf(
     Title(1,"After the Rain","Korea","Romansa","Dua orang asing bertemu ketika kota mulai tenang. Ini hanya contoh katalog fiktif.",0xFF493753),
     Title(2,"Moonlit Promise","China","Fantasi","Sebuah janji lama menemukan jalannya kembali. Ini hanya contoh katalog fiktif.",0xFF534163),
     Title(3,"Tokyo in Spring","Jepang","Romansa","Cerita kesempatan kedua di kota yang tak pernah diam. Ini hanya contoh katalog fiktif.",0xFF774356),
@@ -47,6 +52,32 @@ private val catalog = listOf(
     Title(5,"Beyond Tomorrow","Korea","Drama","Perjalanan kecil menuju hari yang baru. Ini hanya contoh katalog fiktif.",0xFF614D55)
 )
 private const val SAMPLE_VIDEO = "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4"
+
+
+private suspend fun loadCatalog(): List<Title>? = withContext(Dispatchers.IO) {
+    var connection: HttpURLConnection? = null
+    try {
+        val url = URL("https://cinvo.zevo.biz.id/api/v1/catalog")
+        connection = (url.openConnection() as HttpURLConnection).apply {
+            connectTimeout = 5000
+            readTimeout = 5000
+            instanceFollowRedirects = false
+            requestMethod = "GET"
+            setRequestProperty("Accept", "application/json")
+        }
+        if (connection.responseCode != 200) return@withContext null
+        val payload = connection.inputStream.bufferedReader().use { it.readText() }
+        if (payload.length > 100_000) return@withContext null
+        val items = JSONObject(payload).getJSONArray("items")
+        val result = (0 until minOf(items.length(), 100)).map { i ->
+            val item = items.getJSONObject(i)
+            Title(item.getInt("id"), item.getString("title"), item.getString("country"), item.getString("genre"), item.getString("description"), 0xFF493753 + (i % 5) * 0x00090405)
+        }
+        result.ifEmpty { null }
+    } catch (_: java.io.IOException) { null }
+      catch (_: org.json.JSONException) { null }
+    finally { connection?.disconnect() }
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -60,17 +91,23 @@ class MainActivity : ComponentActivity() {
     var player by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var country by remember { mutableStateOf("Semua") }
+    var catalog by remember { mutableStateOf(sampleCatalog) }
+    var serverConnected by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        val loaded = loadCatalog()
+        if (loaded != null) { catalog = loaded; serverConnected = true }
+    }
     BackHandler(enabled = player || selected != null) { if (player) player = false else selected = null }
     Surface(color = Background, modifier = Modifier.fillMaxSize()) {
         when {
             player -> PlayerScreen { player = false }
             selected != null -> DetailScreen(selected!!) { play -> if (play) player = true else selected = null }
-            else -> HomeScreen(query, { query = it }, country, { country = it }) { selected = it }
+            else -> HomeScreen(query, { query = it }, country, { country = it }, catalog, serverConnected) { selected = it }
         }
     }
 }
 
-@Composable private fun HomeScreen(query:String, onQuery:(String)->Unit, country:String, onCountry:(String)->Unit, onSelect:(Title)->Unit) {
+@Composable private fun HomeScreen(query:String, onQuery:(String)->Unit, country:String, onCountry:(String)->Unit, catalog:List<Title>, serverConnected:Boolean, onSelect:(Title)->Unit) {
     val transition = rememberInfiniteTransition(label = "cinematic-glow")
     val glow by transition.animateFloat(initialValue = .45f, targetValue = .9f, animationSpec = infiniteRepeatable(tween(4200, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "glow")
     val filtered = catalog.filter { (country == "Semua" || it.country == country) && matchesQuery(query, it.name, it.genre, it.country) }
@@ -80,7 +117,7 @@ class MainActivity : ComponentActivity() {
             Spacer(Modifier.width(10.dp))
             Column { Row { Text("CIN", fontSize = 21.sp, fontWeight = FontWeight.Black); Text("VO", fontSize = 21.sp, fontWeight = FontWeight.Black, color = Pink) }; Text("STORIES BEYOND LIMITS.", fontSize = 8.sp, color = Muted, letterSpacing = .7.sp) }
             Spacer(Modifier.weight(1f))
-            Text("✦", color = Cyan, fontSize = 19.sp)
+            Text(if (serverConnected) "● ONLINE" else "○ LOKAL", color = if (serverConnected) Cyan else Muted, fontSize = 10.sp)
         }
         Spacer(Modifier.height(12.dp))
         Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(260.dp).clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFF242043), Color(0xFF40235A), Color(0xFF171620))))) {
