@@ -1,0 +1,19 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createShortmaxDetailHandler,getShortmaxDetail} from '../shortmax-detail.mjs';
+const elem=obj=>({getAttribute:key=>obj[key]??null});
+test('metadata preserves series identity, episode order, and unknown availability',()=>{
+ const h=createShortmaxDetailHandler('123','/drama/story-123');
+ h.meta(elem({property:'og:title',content:'A &amp; B'}));h.meta(elem({property:'og:description',content:'Synopsis'}));h.meta(elem({property:'og:url',content:'https://www.shorttv.live/drama/story-123'}));
+ h.episode(elem({href:'/episode/story-123-2'}));h.episode(elem({href:'/episode/story-123-1'}));h.episode(elem({href:'/episode/other-999-1'}));h.episode(elem({href:'/episode/story-123-2'}));
+ const r=h.finish();assert.equal(r.title,'A & B');assert.deepEqual(r.episodes,[{originalId:null,number:1,locked:null},{originalId:null,number:2,locked:null}]);
+});
+test('rejects mismatched canonical and arbitrary paths',async()=>{
+ const h=createShortmaxDetailHandler('123','/drama/story-123');h.meta(elem({property:'og:title',content:'Story'}));h.meta(elem({property:'og:url',content:'https://www.shorttv.live/drama/wrong-999'}));h.episode(elem({href:'/episode/story-123-1'}));assert.equal(h.finish().error,'provider_empty_or_changed');
+ let called=false;const r=await getShortmaxDetail('https://example.com/drama/story-123',()=>{called=true});assert.equal(r.error,'invalid_path');assert.equal(called,false);
+});
+test('rejects external redirects',async()=>{const r=await getShortmaxDetail('/drama/story-123',async()=>new Response(null,{status:302,headers:{location:'https://example.com'}}));assert.equal(r.error,'provider_redirect_external')});
+test('accepts encoded Unicode in public slugs but rejects encoded path separators',async()=>{
+ const h=createShortmaxDetailHandler('64390','/drama/bestie%E2%80%99s-skin-hunger-trap-64390');h.meta(elem({property:'og:title',content:'Story'}));h.meta(elem({property:'og:url',content:'https://www.shorttv.live/drama/bestie%E2%80%99s-skin-hunger-trap-64390'}));h.episode(elem({href:'/episode/bestie%E2%80%99s-skin-hunger-trap-64390-1'}));assert.equal(h.finish().episodes.length,1);
+ let called=false;const r=await getShortmaxDetail('/drama/%2Fhidden-123',()=>{called=true});assert.equal(r.error,'invalid_path');assert.equal(called,false);
+});

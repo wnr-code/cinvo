@@ -1,0 +1,17 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {parseReelshortHome,getReelshortCatalog} from '../reelshort-catalog.mjs';
+const id='6b100def3a48d7acc1079888';
+const wrap=value=>JSON.stringify({props:{pageProps:{fallback:{'/api/ms/hall/webInfo':value}}}});
+test('maps public records and keeps provider identity separate',()=>{
+ const r=parseReelshortHome(wrap({cards:[{book_id:id,book_title:'Story',book_pic:'https://v-img.crazymaplestudios.com/a.jpg',chapter_count:25},{book_id:id,book_title:'Story',chapter_count:25},{book_id:'fake',book_title:'Bad'}]}));
+ assert.equal(r.provider,'reelshort');assert.equal(r.items.length,1);assert.equal(r.items[0].originalId,id);assert.equal(r.items[0].episodeCount,25);
+});
+test('does not walk media payload and refuses untrusted cover host',()=>{
+ const r=parseReelshortHome(wrap({cards:[{book_id:id,book_title:'Story',book_pic:'https://evil.example/a.jpg',start_play:{book_id:'aaaaaaaaaaaaaaaaaaaaaaaa',book_title:'Hidden'}}]}));
+ assert.equal(r.items.length,1);assert.equal('coverUrl' in r.items[0],false);
+});
+test('fails closed for absent metadata and external redirects',async()=>{
+ assert.equal(parseReelshortHome('{}').error,'provider_empty_or_changed');
+ const r=await getReelshortCatalog(async()=>new Response(null,{status:302,headers:{location:'https://example.com/'}}));assert.equal(r.error,'provider_redirect_external');
+});
