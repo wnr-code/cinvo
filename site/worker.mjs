@@ -14,6 +14,8 @@ import { clientReport } from "./client-report.mjs";
 import { archiveCatalog } from "./archive-catalog.mjs";
 import { getPublicCatalog } from "./public-catalog.mjs";
 import { mergeFlickreelsCatalog, flickreelsSnapshotFor } from "./flickreels-catalog.mjs";
+import { mergeShortmaxCatalog, shortmaxSnapshotFor } from "./shortmax-catalog.mjs";
+import { shortmaxSnapshotDetail } from "./shortmax-snapshot-detail.mjs";
 export default { async fetch(request, env, ctx) {
   const url = new URL(request.url);
   if (url.pathname === "/api/v1/client-report") return clientReport(request, env, ctx);
@@ -30,7 +32,7 @@ export default { async fetch(request, env, ctx) {
     const provider = url.pathname.split("/")[4];
     const language=url.searchParams.get('lang')==='en'?'en':'id';
     const upstream = await getPublicCatalog(provider,fetch,globalThis.HTMLRewriter,language);
-    const result = provider === 'flickreels' ? mergeFlickreelsCatalog(upstream,flickreelsSnapshotFor(language),language) : upstream;
+    const result = provider === 'flickreels' ? mergeFlickreelsCatalog(upstream,flickreelsSnapshotFor(language),language) : mergeShortmaxCatalog(upstream,shortmaxSnapshotFor(language),language);
     return Response.json(result,{status:result.error ? 503 : 200,headers:{"Cache-Control":result.error ? "no-store" : "public, max-age=120"}});
   }
   if (url.pathname === "/api/v1/providers/flickreels/playback") {
@@ -50,8 +52,10 @@ export default { async fetch(request, env, ctx) {
   if (url.pathname === "/api/v1/providers/shortmax/proxy-v1.m3u8" || url.pathname === "/api/v1/providers/shortmax/segment") return handleShortmaxProxy(request);
   if (url.pathname === "/api/v1/providers/shortmax/detail") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
-    const result=await getShortmaxDetail(url.searchParams.get('path'));
-    return Response.json(result,{status:result.error === 'invalid_path' ? 400 : result.error ? 503 : 200,headers:{"Cache-Control":result.error ? "no-store" : "public, max-age=120"}});
+    const path=url.searchParams.get('path');
+    const live=await getShortmaxDetail(path);
+    const result=live.error && live.error!=='invalid_path' ? (shortmaxSnapshotDetail(path)||live) : live;
+    return Response.json(result,{status:result.error === 'invalid_path' ? 400 : result.error ? 503 : 200,headers:{"Cache-Control":result.error || result.catalogSource==='snapshot' ? "no-store" : "public, max-age=120"}});
   }
   if (url.pathname === "/api/v1/providers/netshort/playback") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});

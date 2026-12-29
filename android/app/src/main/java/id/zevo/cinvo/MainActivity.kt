@@ -200,13 +200,13 @@ private suspend fun loadProviderCatalog(provider: String, language: AppLanguage)
         if (connection.responseCode != 200) return@withContext CatalogState.Unavailable
         val payload = connection.inputStream.bufferedReader().use { reader ->
             val buffer = CharArray(4096); val output = StringBuilder()
-            while (true) { val n = reader.read(buffer); if (n < 0) break; output.append(buffer, 0, n); if (output.length > 1_000_000) return@withContext CatalogState.Unavailable }
+            while (true) { val n = reader.read(buffer); if (n < 0) break; output.append(buffer, 0, n); if (output.length > 4_000_000) return@withContext CatalogState.Unavailable }
             output.toString()
         }
         val json = JSONObject(payload)
         if (json.optString("provider") != provider) return@withContext CatalogState.Unavailable
         val records = json.getJSONArray("items")
-        val titles = (0 until minOf(records.length(), 2000)).mapNotNull { index ->
+        val titles = (0 until minOf(records.length(), 10000)).mapNotNull { index ->
             val item = records.getJSONObject(index)
             val source = item.optString("provider"); val id = item.optString("originalId")
             val title = item.optString("title"); val link = item.optString("sourceUrl")
