@@ -27,3 +27,13 @@ test('uses only matching source series to extend episode metadata from public pa
  const table=[{shortPlayId:1,episodeList:2},123,[3,5],{episodeNum:4},1,{episodeNum:6},2,{shortPlayId:8,episodeList:9},999,[10],{episodeNum:11},99];h.nuxt({text:JSON.stringify(table)});
  assert.deepEqual(h.finish().episodes,[{originalId:null,number:1,locked:null},{originalId:null,number:2,locked:null}]);
 });
+test('reads source episode lock markers only for the same canonical series',async()=>{
+ const {createShortmaxEpisodeStatusHandler}=await import('../shortmax-detail.mjs');
+ const h=createShortmaxEpisodeStatusHandler('123','/id/episode/cerita-123-1');h.meta(elem({property:'og:url',content:'https://www.shorttv.live/id/episode/cerita-123-1'}));
+ h.episode(elem({href:'/id/episode/cerita-123-1',class:'all-episodes-list-item active'}));h.episode(elem({href:'/id/episode/cerita-123-2',class:'all-episodes-list-item locked'}));h.episode(elem({href:'/id/episode/other-123-3',class:'all-episodes-list-item locked'}));h.episode(elem({href:'/id/episode/cerita-123-4',class:'all-episodes-list-item unknown-new-state'}));
+ assert.deepEqual([...h.finish()],[[1,false],[2,true]]);
+ const wrong=createShortmaxEpisodeStatusHandler('123','/id/episode/cerita-123-1');wrong.meta(elem({property:'og:url',content:'https://www.shorttv.live/id/episode/wrong-999-1'}));wrong.episode(elem({href:'/id/episode/cerita-123-2',class:'all-episodes-list-item locked'}));assert.equal(wrong.finish().size,0);
+});
+test('conflicting source episode statuses remain unknown',async()=>{
+ const {createShortmaxEpisodeStatusHandler}=await import('../shortmax-detail.mjs');const h=createShortmaxEpisodeStatusHandler('123','/episode/cerita-123-1');h.meta(elem({property:'og:url',content:'https://www.shorttv.live/episode/cerita-123-1'}));h.episode(elem({href:'/episode/cerita-123-2',class:'all-episodes-list-item'}));h.episode(elem({href:'/episode/cerita-123-2',class:'all-episodes-list-item locked'}));assert.equal(h.finish().get(2),null);
+});
