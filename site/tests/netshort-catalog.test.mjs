@@ -25,3 +25,12 @@ test('decodes common HTML entities in upstream titles',()=>{
  const h=createAnchorHandler();anchor(h,'/episode/story-4','I&#x27;m &amp; You');
  assert.equal(h.items.get('4').title,"I'm & You");
 });
+test('cover attaches only from the permitted image host',()=>{
+ const h=createAnchorHandler();let end;
+ h.element({getAttribute:()=>'/episode/story-6',onEndTag:f=>{end=f}});
+ h.image({getAttribute:n=>n==='src'?'https://awscover.netshort.com/covers/6.jpg':'A title'});end();
+ assert.equal(h.items.get('6').coverUrl,'https://awscover.netshort.com/covers/6.jpg');
+ let end2;h.element({getAttribute:()=>'/episode/story-7',onEndTag:f=>{end2=f}});
+ h.image({getAttribute:n=>n==='src'?'https://bad.test/tracker':'Other title'});end2();
+ assert.equal(h.items.get('7').coverUrl,undefined);
+});

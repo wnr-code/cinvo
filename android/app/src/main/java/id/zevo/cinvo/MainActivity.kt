@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,6 +18,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -32,6 +35,13 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -44,7 +54,7 @@ private val Muted = Color(0xFFADA5BA)
 private val Pink = Color(0xFFF04BCD)
 private val Cyan = Color(0xFF5CE2EC)
 private val Purple = Color(0xFF9864F4)
-private data class SourceTitle(val provider: String, val sourceId: String, val title: String, val sourceUrl: String, val playbackUrl: String?) {
+private data class SourceTitle(val provider: String, val sourceId: String, val title: String, val sourceUrl: String, val playbackUrl: String?, val coverUrl: String?) {
     val key: String get() = "$provider:$sourceId"
 }
 private sealed interface CatalogState {
@@ -78,7 +88,11 @@ private suspend fun loadNetshortCatalog(): CatalogState = withContext(Dispatcher
                 // Only consume an explicit HTTPS playback URL marked available by our backend.
                 // A provider page URL is never treated as a stream.
                 val playback = item.optString("playbackUrl").takeIf { item.optBoolean("playbackAvailable", false) && isSafePlaybackUrl(it) }
-                SourceTitle(provider, id, title, link, playback)
+                val cover = item.optString("coverUrl").takeIf { candidate ->
+                    val image = Uri.parse(candidate)
+                    image.scheme == "https" && image.host == "awscover.netshort.com" && image.userInfo == null
+                }
+                SourceTitle(provider, id, title, link, playback, cover)
             }
         }.distinctBy { it.key }
         if (titles.isEmpty()) CatalogState.Unavailable else CatalogState.Ready(titles)
@@ -93,14 +107,50 @@ private fun isSafePlaybackUrl(value: String): Boolean {
         uri.userInfo == null && uri.fragment == null
 }
 
+private enum class AppLanguage { ID, EN }
+private fun tr(language: AppLanguage, id: String, en: String) = if (language == AppLanguage.ID) id else en
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme(colorScheme = darkColorScheme(primary = Purple, background = Background, surface = Panel)) { CinvoApp() } }
+        setContent { MaterialTheme(colorScheme = darkColorScheme(primary = Purple, background = Background, surface = Panel)) { CinvoRoot() } }
     }
 }
 
-@Composable private fun CinvoApp() {
+@Composable private fun CinvoRoot() {
+    val context = LocalContext.current
+    val preferences = remember { context.getSharedPreferences("cinvo_settings", 0) }
+    var language by remember { mutableStateOf(if (preferences.getString("language", "id") == "en") AppLanguage.EN else AppLanguage.ID) }
+    var splash by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) { delay(1500); splash = false }
+    if (splash) SplashScreen() else CinvoApp(language) {
+        language = it
+        preferences.edit().putString("language", if (it == AppLanguage.ID) "id" else "en").apply()
+    }
+}
+
+@Composable private fun SplashScreen() {
+    val activity = LocalContext.current as? ComponentActivity
+    DisposableEffect(activity) {
+        val controller = activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        controller?.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
+    }
+    val pulse = rememberInfiniteTransition(label="splash")
+    val glow by pulse.animateFloat(initialValue=.7f,targetValue=1f,animationSpec=infiniteRepeatable(tween(900),RepeatMode.Reverse),label="splash-glow")
+    val scale = remember { Animatable(.78f) }
+    LaunchedEffect(Unit) { scale.animateTo(1f, tween(850)) }
+    Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF302255),Color(0xFF100D1A),Background))),contentAlignment=Alignment.Center) {
+        Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.scale(scale.value).alpha(glow)) {
+            Image(painterResource(R.drawable.cinvo_brand),contentDescription="CINVO logo",modifier=Modifier.size(150.dp).clip(RoundedCornerShape(30.dp)),contentScale=ContentScale.Crop)
+            Spacer(Modifier.height(24.dp)); Row { Text("CIN",fontSize=38.sp,fontWeight=FontWeight.Black,letterSpacing=3.sp);Text("VO",fontSize=38.sp,fontWeight=FontWeight.Black,letterSpacing=3.sp,color=Pink) }
+            Spacer(Modifier.height(8.dp));Text("STORIES BEYOND LIMITS.",fontSize=10.sp,letterSpacing=2.sp,color=Cyan)
+        }
+        Text("C I N V O   •   S T O R I E S",modifier=Modifier.align(Alignment.BottomCenter).padding(bottom=45.dp),fontSize=9.sp,color=Muted)
+    }
+}
+
+@Composable private fun CinvoApp(language:AppLanguage, onLanguage:(AppLanguage)->Unit) {
     var state by remember { mutableStateOf<CatalogState>(CatalogState.Loading) }
     var reload by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
@@ -108,76 +158,88 @@ class MainActivity : ComponentActivity() {
     var selected by remember { mutableStateOf<SourceTitle?>(null) }
     var playing by remember { mutableStateOf<SourceTitle?>(null) }
     BackHandler(enabled = playing != null) { playing = null }
-    if (playing != null) {
-        NativePlayer(playing!!) { playing = null }
-        return
-    }
+    if (playing != null) { NativePlayer(playing!!,language) { playing = null }; return }
     selected?.let { item ->
         AlertDialog(onDismissRequest={selected=null}, title={Text(item.title)},
-            text={Text(if(item.playbackUrl == null) "Pemutaran di CINVO belum tersedia untuk judul ini." else "Putar episode di CINVO.")},
-            confirmButton={ if(item.playbackUrl != null) TextButton(onClick={selected=null;playing=item}){Text("Putar")} },
-            dismissButton={TextButton(onClick={selected=null}){Text("Tutup")}})
+            text={Text(if(item.playbackUrl == null) tr(language,"Pemutaran di CINVO belum tersedia untuk judul ini.","Playback in CINVO is not available for this title yet.") else tr(language,"Putar episode di CINVO.","Play this episode in CINVO."))},
+            confirmButton={ if(item.playbackUrl != null) TextButton(onClick={selected=null;playing=item}){Text(tr(language,"Putar","Play"))} },
+            dismissButton={TextButton(onClick={selected=null}){Text(tr(language,"Tutup","Close"))}})
     }
     val titles = (state as? CatalogState.Ready)?.titles.orEmpty().filter { matchesQuery(query, it.title, it.provider) }
-    Surface(Modifier.fillMaxSize(), color = Background) {
-        LazyColumn(modifier = Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(bottom = 36.dp)) {
+    Surface(Modifier.fillMaxSize(),color=Background) {
+        LazyColumn(modifier=Modifier.fillMaxSize().statusBarsPadding(),contentPadding=PaddingValues(bottom=36.dp)) {
             item {
-                Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=14.dp), verticalAlignment=Alignment.CenterVertically) {
-                    Image(painterResource(R.drawable.cinvo_brand), contentDescription="Logo CINVO", modifier=Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)), contentScale=ContentScale.Crop)
+                Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Image(painterResource(R.drawable.cinvo_brand),contentDescription="CINVO logo",modifier=Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)),contentScale=ContentScale.Crop)
                     Spacer(Modifier.width(10.dp))
-                    Column { Row { Text("CIN",fontSize=21.sp,fontWeight=FontWeight.Black); Text("VO",fontSize=21.sp,fontWeight=FontWeight.Black,color=Pink) }; Text("STORIES BEYOND LIMITS.",fontSize=8.sp,color=Muted,letterSpacing=.7.sp) }
-                    Spacer(Modifier.weight(1f)); Text("SHORT DRAMA",color=Cyan,fontSize=10.sp,fontWeight=FontWeight.Bold)
+                    Column { Row { Text("CIN",fontSize=20.sp,fontWeight=FontWeight.Black);Text("VO",fontSize=20.sp,fontWeight=FontWeight.Black,color=Pink) };Text("STORIES BEYOND LIMITS.",fontSize=8.sp,color=Muted,letterSpacing=.5.sp) }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick={onLanguage(if(language==AppLanguage.ID)AppLanguage.EN else AppLanguage.ID)},contentPadding=PaddingValues(horizontal=8.dp)) {Text(if(language==AppLanguage.ID)"ID  /  EN" else "EN  /  ID",fontSize=11.sp,color=Cyan,fontWeight=FontWeight.Bold)}
                 }
-                Column(Modifier.fillMaxWidth().padding(horizontal=18.dp).clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFF20234A),Color(0xFF46205A),Color(0xFF1D1729)))).padding(22.dp)) {
-                    Text("✦  STORIES BEYOND LIMITS",color=Cyan,fontSize=10.sp,letterSpacing=1.sp,fontWeight=FontWeight.Bold)
-                    Spacer(Modifier.height(12.dp));Text("Cerita pendek.\nRasa yang panjang.",fontSize=30.sp,lineHeight=35.sp,fontWeight=FontWeight.Black)
-                    Spacer(Modifier.height(10.dp));Text("Temukan short drama dari sumber aslinya.",fontSize=13.sp,color=Color(0xFFDFD7E7))
-                    Spacer(Modifier.height(14.dp));Text("KATALOG LANGSUNG  ·  NETSHORT",fontSize=9.sp,color=Cyan,letterSpacing=.8.sp,fontWeight=FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth().padding(horizontal=18.dp).height(198.dp).clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFF202957),Color(0xFF55235C),Color(0xFF25172E))))) {
+                    Box(Modifier.align(Alignment.TopEnd).offset(x=34.dp,y=(-50).dp).size(180.dp).background(Brush.radialGradient(listOf(Pink.copy(alpha=.35f),Color.Transparent))))
+                    Column(Modifier.align(Alignment.CenterStart).padding(20.dp)) {
+                        Text("✦  CINVO ORIGINAL EXPERIENCE",color=Cyan,fontSize=9.sp,letterSpacing=1.sp,fontWeight=FontWeight.Bold)
+                        Spacer(Modifier.height(10.dp));Text(tr(language,"Satu layar.\nBanyak cerita.","One screen.\nEndless stories."),fontSize=27.sp,lineHeight=31.sp,fontWeight=FontWeight.Black)
+                        Spacer(Modifier.height(10.dp));Text(tr(language,"Drama pendek untuk setiap suasana.","Short dramas for every mood."),fontSize=12.sp,color=Color(0xFFDED4E5))
+                    }
                 }
                 Spacer(Modifier.height(22.dp))
-                Text("SHORT DRAMA",Modifier.padding(horizontal=20.dp),color=Pink,fontSize=10.sp,letterSpacing=1.sp,fontWeight=FontWeight.Bold)
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(value=query,onValueChange={query=it},modifier=Modifier.fillMaxWidth().padding(horizontal=18.dp),singleLine=true,placeholder={Text("Cari judul...",color=Muted)},shape=RoundedCornerShape(16.dp),colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=Panel,focusedContainerColor=Panel,unfocusedBorderColor=Color.Transparent,focusedBorderColor=Purple))
-                Spacer(Modifier.height(18.dp))
-                Row(Modifier.fillMaxWidth().padding(horizontal=20.dp),verticalAlignment=Alignment.CenterVertically) { Text("Jelajahi cerita",fontSize=22.sp,fontWeight=FontWeight.Black);Spacer(Modifier.weight(1f));if(state is CatalogState.Ready)Text("${titles.size} judul",color=Muted,fontSize=11.sp) }
+                Row(Modifier.fillMaxWidth().padding(horizontal=20.dp),verticalAlignment=Alignment.Bottom) {
+                    Column {Text(tr(language,"PILIHAN UNTUKMU","CURATED FOR YOU"),color=Pink,fontSize=9.sp,fontWeight=FontWeight.Bold,letterSpacing=1.sp);Spacer(Modifier.height(5.dp));Text(tr(language,"Jelajahi cerita","Discover stories"),fontSize=22.sp,fontWeight=FontWeight.Black)}
+                    Spacer(Modifier.weight(1f));Text("NETSHORT",color=Cyan,fontSize=10.sp,fontWeight=FontWeight.Bold)
+                }
                 Spacer(Modifier.height(12.dp))
+                OutlinedTextField(value=query,onValueChange={query=it},modifier=Modifier.fillMaxWidth().padding(horizontal=18.dp),singleLine=true,placeholder={Text(tr(language,"Cari judul...","Search titles..."),color=Muted,fontSize=13.sp)},leadingIcon={Text("⌕",color=Cyan,fontSize=22.sp)},shape=RoundedCornerShape(14.dp),colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=Panel,focusedContainerColor=Panel,unfocusedBorderColor=Color.Transparent,focusedBorderColor=Purple))
+                Spacer(Modifier.height(16.dp))
             }
             when (state) {
-                CatalogState.Loading -> item { Row(Modifier.padding(22.dp),verticalAlignment=Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp);Spacer(Modifier.width(12.dp));Text("Memuat katalog NetShort...",color=Muted) } }
-                CatalogState.Unavailable -> item { Column(Modifier.padding(20.dp)) { Text("Katalog NetShort belum dapat dimuat.",color=Color.White);Spacer(Modifier.height(6.dp));Text("Coba lagi nanti. Kami tidak menggantinya dengan judul contoh.",color=Muted,fontSize=12.sp);TextButton(onClick={reload++}){Text("Coba lagi",color=Cyan)} } }
+                CatalogState.Loading -> item { Row(Modifier.padding(22.dp),verticalAlignment=Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp);Spacer(Modifier.width(12.dp));Text(tr(language,"Memuat katalog...","Loading catalog..."),color=Muted) } }
+                CatalogState.Unavailable -> item { Column(Modifier.padding(20.dp)) { Text(tr(language,"Katalog belum dapat dimuat.","The catalog is unavailable."),color=Color.White);Spacer(Modifier.height(6.dp));Text(tr(language,"Periksa koneksi dan coba lagi.","Check your connection and try again."),color=Muted,fontSize=12.sp);TextButton(onClick={reload++}){Text(tr(language,"Coba lagi","Try again"),color=Cyan)} } }
                 is CatalogState.Ready -> {
-                    if (titles.isEmpty()) item { Text("Tidak ada judul yang cocok.",color=Muted,modifier=Modifier.padding(20.dp)) }
-                    items(titles,key={it.key}) { title -> SourceCard(title) { selected = title } }
+                    if(titles.isEmpty()) item { Text(tr(language,"Tidak ada judul yang cocok.","No matching titles."),color=Muted,modifier=Modifier.padding(20.dp)) }
+                    items(titles.chunked(2),key={ row -> row.first().key }) { row ->
+                        Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                            row.forEach { title -> Box(Modifier.weight(1f)) { SourceCard(title,language) { selected=title } } }
+                            if(row.size==1) Spacer(Modifier.weight(1f))
+                        }
+                    }
                 }
             }
-            item { Spacer(Modifier.height(14.dp));Text("Katalog berasal dari NetShort. Pemutaran di CINVO akan tersedia ketika sumber video untuk judul tersebut telah terhubung. Premium belum tersedia.",color=Muted,fontSize=11.sp,lineHeight=17.sp,modifier=Modifier.padding(horizontal=20.dp)) }
+            item { Spacer(Modifier.height(16.dp));Text(tr(language,"Judul dan sampul berasal dari NetShort. Bahasa antarmuka tidak mengubah bahasa video. Pemutaran dan premium belum tersedia.","Titles and artwork are from NetShort. Interface language does not change video language. Playback and premium are not available yet."),color=Muted,fontSize=11.sp,lineHeight=17.sp,modifier=Modifier.padding(horizontal=20.dp)) }
         }
-    }
-}
-@Composable private fun SourceCard(title:SourceTitle,onOpen:()->Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=5.dp).clip(RoundedCornerShape(18.dp)).background(Panel).clickable(onClick=onOpen).padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
-        Box(Modifier.size(width=60.dp,height=72.dp).clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Purple.copy(alpha=.8f),Pink.copy(alpha=.55f)))),contentAlignment=Alignment.Center) { Text("▶",color=Color.White,fontSize=22.sp) }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) { Text("NETSHORT · SHORT DRAMA",fontSize=9.sp,color=Cyan,letterSpacing=.5.sp,fontWeight=FontWeight.Bold);Spacer(Modifier.height(6.dp));Text(title.title,fontSize=15.sp,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis);Spacer(Modifier.height(5.dp));Text(if (title.playbackUrl != null) "Putar di CINVO" else "Pemutaran belum tersedia",fontSize=11.sp,color=Muted) }
     }
 }
 
-@Composable private fun NativePlayer(title:SourceTitle, onBack:()->Unit) {
-    val context = LocalContext.current
-    var error by remember(title.key) { mutableStateOf(false) }
-    val player = remember(title.key) {
-        ExoPlayer.Builder(context).build().apply {
-            addListener(object:Player.Listener {
-                override fun onPlayerError(playbackError:PlaybackException) { error = true }
-            })
-            setMediaItem(MediaItem.fromUri(title.playbackUrl!!)); prepare(); playWhenReady = true
+@Composable private fun SourceCard(title:SourceTitle,language:AppLanguage,onOpen:()->Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Panel).clickable(onClick=onOpen)) {
+        Box(Modifier.fillMaxWidth().height(210.dp).background(Brush.linearGradient(listOf(Color(0xFF322352),Color(0xFF692E5D))))) {
+            if(title.coverUrl != null) AsyncImage(model=title.coverUrl,contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0xB80D0B13)))))
+            Text("NETSHORT · SHORT DRAMA",modifier=Modifier.align(Alignment.BottomStart).padding(10.dp),fontSize=8.sp,color=Color.White,letterSpacing=.4.sp,fontWeight=FontWeight.Bold)
         }
+        Column(Modifier.padding(11.dp)) { Text(title.title,fontSize=13.sp,lineHeight=17.sp,fontWeight=FontWeight.Bold,maxLines=2,minLines=2,overflow=TextOverflow.Ellipsis);Spacer(Modifier.height(6.dp));Text(if(title.playbackUrl!=null)tr(language,"Siap diputar","Ready to play") else tr(language,"Belum tersedia","Not available yet"),fontSize=10.sp,color=Muted) }
     }
-    DisposableEffect(player) { onDispose { player.release() } }
+}
+
+@Composable private fun NativePlayer(title:SourceTitle,language:AppLanguage,onBack:()->Unit) {
+    val context=LocalContext.current
+    val lifecycle=LocalLifecycleOwner.current.lifecycle
+    var error by remember(title.key) { mutableStateOf(false) }
+    val player=remember(title.key) { ExoPlayer.Builder(context).build().apply {
+        addListener(object:Player.Listener { override fun onPlayerError(playbackError:PlaybackException) { error=true } })
+        setMediaItem(MediaItem.fromUri(title.playbackUrl!!));prepare();playWhenReady=true
+    } }
+    DisposableEffect(player,lifecycle) {
+        val observer=LifecycleEventObserver { _,event -> if(event==Lifecycle.Event.ON_STOP) player.pause() }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer);player.release() }
+    }
     Column(Modifier.fillMaxSize().statusBarsPadding().background(Background)) {
-        TextButton(onClick=onBack) { Text("‹  Kembali",color=Color.White) }
+        TextButton(onClick=onBack) {Text(tr(language,"‹  Kembali","‹  Back"),color=Color.White)}
         Text(title.title,modifier=Modifier.padding(horizontal=18.dp,vertical=8.dp),fontSize=18.sp,fontWeight=FontWeight.Bold)
-        AndroidView(factory={ PlayerView(it).apply { this.player=player } },modifier=Modifier.fillMaxWidth().weight(1f))
-        if(error) Text("Video tidak dapat diputar. Coba lagi nanti.",color=Pink,modifier=Modifier.padding(18.dp))
+        AndroidView(factory={PlayerView(it).apply { this.player=player }},modifier=Modifier.fillMaxWidth().weight(1f))
+        if(error) Text(tr(language,"Video tidak dapat diputar. Coba lagi nanti.","This video cannot be played. Try again later."),color=Pink,modifier=Modifier.padding(18.dp))
     }
 }

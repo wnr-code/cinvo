@@ -20,17 +20,24 @@ export function createAnchorHandler() {
       const href = element.getAttribute('href') || '';
       const match = /^\/episode\/[a-z0-9-]+-([0-9]+)\/?$/i.exec(href);
       if (!match) return;
-      const candidate = {id:match[1], href, text:''};
+      const candidate = {id:match[1], href, text:'', coverUrl:null, alt:''};
       current = candidate;
       element.onEndTag(() => {
-        const title = decodeEntities(candidate.text).replace(/\s+/g,' ').trim();
-        if (title && title.length <= 240 && !items.has(candidate.id)) {
-          items.set(candidate.id, {provider:'netshort',originalId:candidate.id,title,sourceUrl:ORIGIN+candidate.href});
-        }
+        const title = decodeEntities(candidate.text || candidate.alt).replace(/\s+/g,' ').trim();
+        const existing = items.get(candidate.id);
+        if (title && title.length <= 240 && !existing) {
+          items.set(candidate.id, {provider:'netshort',originalId:candidate.id,title,sourceUrl:ORIGIN+candidate.href,...(candidate.coverUrl ? {coverUrl:candidate.coverUrl} : {})});
+        } else if (existing && candidate.coverUrl && !existing.coverUrl) existing.coverUrl = candidate.coverUrl;
         if (current === candidate) current = null;
       });
     },
-    text(chunk) { if (current && current.text.length <= 1024) current.text += chunk.text; }
+    text(chunk) { if (current && current.text.length <= 1024) current.text += chunk.text; },
+    image(element) {
+      if (!current) return;
+      const src = element.getAttribute('src') || '';
+      try { const url = new URL(src); if (url.protocol === 'https:' && url.hostname === 'awscover.netshort.com' && !url.username && !url.password) current.coverUrl = url.href; } catch {}
+      current.alt = element.getAttribute('alt') || '';
+    }
   };
 }
 export async function getNetshortCatalog(fetcher = fetch, Rewriter = globalThis.HTMLRewriter) {
@@ -61,7 +68,7 @@ export async function getNetshortCatalog(fetcher = fetch, Rewriter = globalThis.
     const bytes = new Uint8Array(size); let offset=0; for (const part of chunks) {bytes.set(part,offset);offset+=part.byteLength;}
     phase = 'parse';
     const handler = createAnchorHandler();
-    const rewritten = new Rewriter().on('a[href]', handler).transform(new Response(bytes,{headers:{'content-type':'text/html; charset=utf-8'}}));
+    const rewritten = new Rewriter().on('a[href]', handler).on('a[href] img', {element: element => handler.image(element)}).transform(new Response(bytes,{headers:{'content-type':'text/html; charset=utf-8'}}));
     await rewritten.arrayBuffer();
     const items = Array.from(handler.items.values());
     return items.length ? {provider:'netshort',items} : {error:'provider_empty_or_changed'};

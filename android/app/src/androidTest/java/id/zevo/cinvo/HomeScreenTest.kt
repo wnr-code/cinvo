@@ -11,9 +11,15 @@ import org.junit.Test
 class HomeScreenTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     @Test fun homeShowsBrandAndCatalog() {
+        compose.waitUntil(timeoutMillis = 10000) { compose.onAllNodesWithText("CIN").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("CIN", substring = false).assertIsDisplayed()
         compose.onNodeWithText("VO", substring = false).assertIsDisplayed()
         compose.onNodeWithText("STORIES BEYOND LIMITS.").assertIsDisplayed()
+    }
+    @Test fun languageToggleChangesInterface() {
+        compose.waitUntil(timeoutMillis = 10000) { compose.onAllNodesWithText("ID  /  EN").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("ID  /  EN").performClick()
+        compose.onNodeWithText("Discover stories").assertIsDisplayed()
     }
     @Test fun liveCatalogOpensAnInAppDetailNotExternalBrowser() {
         compose.waitUntil(timeoutMillis = 30000) {
