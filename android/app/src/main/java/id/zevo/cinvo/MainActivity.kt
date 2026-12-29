@@ -62,10 +62,11 @@ private sealed interface CatalogState {
     data class Ready(val titles: List<SourceTitle>) : CatalogState
     data object Unavailable : CatalogState
 }
-private suspend fun loadNetshortCatalog(): CatalogState = withContext(Dispatchers.IO) {
+private suspend fun loadProviderCatalog(provider: String): CatalogState = withContext(Dispatchers.IO) {
+    val route = when(provider) { "netshort" -> "netshort"; "internet_archive" -> "internet-archive"; else -> return@withContext CatalogState.Unavailable }
     var connection: HttpURLConnection? = null
     try {
-        connection = (URL("https://cinvo.zevo.biz.id/api/v1/providers/netshort/catalog").openConnection() as HttpURLConnection).apply {
+        connection = (URL("https://cinvo.zevo.biz.id/api/v1/providers/$route/catalog?release=1").openConnection() as HttpURLConnection).apply {
             connectTimeout = 10000; readTimeout = 15000; instanceFollowRedirects = false
             requestMethod = "GET"; setRequestProperty("Accept", "application/json")
         }
@@ -76,21 +77,26 @@ private suspend fun loadNetshortCatalog(): CatalogState = withContext(Dispatcher
             output.toString()
         }
         val json = JSONObject(payload)
-        if (json.optString("provider") != "netshort") return@withContext CatalogState.Unavailable
+        if (json.optString("provider") != provider) return@withContext CatalogState.Unavailable
         val records = json.getJSONArray("items")
         val titles = (0 until minOf(records.length(), 100)).mapNotNull { index ->
             val item = records.getJSONObject(index)
-            val provider = item.optString("provider"); val id = item.optString("originalId")
+            val source = item.optString("provider"); val id = item.optString("originalId")
             val title = item.optString("title"); val link = item.optString("sourceUrl")
             val uri = Uri.parse(link)
-            if (provider != "netshort" || !id.matches(Regex("[0-9]+")) || title.isBlank() || uri.scheme != "https" || uri.host != "netshort.com" || !uri.path.orEmpty().startsWith("/episode/")) null
+            val validSource = when (provider) {
+                "netshort" -> id.matches(Regex("[0-9]+")) && uri.host == "netshort.com" && uri.path.orEmpty().startsWith("/episode/")
+                "internet_archive" -> id.matches(Regex("[A-Za-z0-9_-]+")) && uri.host == "archive.org" && uri.path.orEmpty().startsWith("/details/")
+                else -> false
+            }
+            if (source != provider || !validSource || title.isBlank() || uri.scheme != "https") null
             else {
                 // Only consume an explicit HTTPS playback URL marked available by our backend.
                 // A provider page URL is never treated as a stream.
-                val playback = item.optString("playbackUrl").takeIf { item.optBoolean("playbackAvailable", false) && isSafePlaybackUrl(it) }
+                val playback = item.optString("playbackUrl").takeIf { item.optBoolean("playbackAvailable", false) && isSafePlaybackUrl(it) && provider == "internet_archive" && Uri.parse(it).host == "archive.org" }
                 val cover = item.optString("coverUrl").takeIf { candidate ->
                     val image = Uri.parse(candidate)
-                    image.scheme == "https" && image.host == "awscover.netshort.com" && image.userInfo == null
+                    image.scheme == "https" && image.host in listOf("awscover.netshort.com", "archive.org") && image.userInfo == null
                 }
                 SourceTitle(provider, id, title, link, playback, cover)
             }
@@ -152,20 +158,23 @@ class MainActivity : ComponentActivity() {
 
 @Composable private fun CinvoApp(language:AppLanguage, onLanguage:(AppLanguage)->Unit) {
     var state by remember { mutableStateOf<CatalogState>(CatalogState.Loading) }
+    var films by remember { mutableStateOf<CatalogState>(CatalogState.Loading) }
     var reload by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
-    LaunchedEffect(reload) { state = CatalogState.Loading; state = loadNetshortCatalog() }
+    LaunchedEffect(reload) { state = CatalogState.Loading; state = loadProviderCatalog("netshort") }
+    LaunchedEffect(reload) { films = CatalogState.Loading; films = loadProviderCatalog("internet_archive") }
     var selected by remember { mutableStateOf<SourceTitle?>(null) }
     var playing by remember { mutableStateOf<SourceTitle?>(null) }
     BackHandler(enabled = playing != null) { playing = null }
     if (playing != null) { NativePlayer(playing!!,language) { playing = null }; return }
     selected?.let { item ->
         AlertDialog(onDismissRequest={selected=null}, title={Text(item.title)},
-            text={Text(if(item.playbackUrl == null) tr(language,"Pemutaran di CINVO belum tersedia untuk judul ini.","Playback in CINVO is not available for this title yet.") else tr(language,"Putar episode di CINVO.","Play this episode in CINVO."))},
+            text={Text(if(item.playbackUrl == null) tr(language,"Pemutaran di CINVO belum tersedia untuk judul ini.","Playback in CINVO is not available for this title yet.") else if(item.provider=="internet_archive") tr(language,"Film bisu China (1934). Sumber: Internet Archive.","Chinese silent film (1934). Source: Internet Archive.") else tr(language,"Putar episode di CINVO.","Play this episode in CINVO."))},
             confirmButton={ if(item.playbackUrl != null) TextButton(onClick={selected=null;playing=item}){Text(tr(language,"Putar","Play"))} },
             dismissButton={TextButton(onClick={selected=null}){Text(tr(language,"Tutup","Close"))}})
     }
     val titles = (state as? CatalogState.Ready)?.titles.orEmpty().filter { matchesQuery(query, it.title, it.provider) }
+    val filmTitles = (films as? CatalogState.Ready)?.titles.orEmpty().filter { matchesQuery(query, it.title, "film", "China") }
     Surface(Modifier.fillMaxSize(),color=Background) {
         LazyColumn(modifier=Modifier.fillMaxSize().statusBarsPadding(),contentPadding=PaddingValues(bottom=36.dp)) {
             item {
@@ -194,6 +203,18 @@ class MainActivity : ComponentActivity() {
                 OutlinedTextField(value=query,onValueChange={query=it},modifier=Modifier.fillMaxWidth().padding(horizontal=18.dp),singleLine=true,placeholder={Text(tr(language,"Cari judul...","Search titles..."),color=Muted,fontSize=13.sp)},leadingIcon={Text("⌕",color=Cyan,fontSize=22.sp)},shape=RoundedCornerShape(14.dp),colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=Panel,focusedContainerColor=Panel,unfocusedBorderColor=Color.Transparent,focusedBorderColor=Purple))
                 Spacer(Modifier.height(16.dp))
             }
+            if (filmTitles.isNotEmpty()) {
+                item { Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Text(tr(language,"FILM CHINA · BISA DIPUTAR","CHINESE FILM · PLAYABLE"),color=Cyan,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=.6.sp)
+                } }
+                items(filmTitles,key={it.key}) { title ->
+                    Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.weight(1f)) { SourceCard(title,language) { selected=title } }
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
+                item { Spacer(Modifier.height(12.dp));Text("NETSHORT · SHORT DRAMA",Modifier.padding(horizontal=20.dp,vertical=8.dp),color=Cyan,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=.6.sp) }
+            }
             when (state) {
                 CatalogState.Loading -> item { Row(Modifier.padding(22.dp),verticalAlignment=Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp);Spacer(Modifier.width(12.dp));Text(tr(language,"Memuat katalog...","Loading catalog..."),color=Muted) } }
                 CatalogState.Unavailable -> item { Column(Modifier.padding(20.dp)) { Text(tr(language,"Katalog belum dapat dimuat.","The catalog is unavailable."),color=Color.White);Spacer(Modifier.height(6.dp));Text(tr(language,"Periksa koneksi dan coba lagi.","Check your connection and try again."),color=Muted,fontSize=12.sp);TextButton(onClick={reload++}){Text(tr(language,"Coba lagi","Try again"),color=Cyan)} } }
@@ -207,7 +228,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-            item { Spacer(Modifier.height(16.dp));Text(tr(language,"Judul dan sampul berasal dari NetShort. Bahasa antarmuka tidak mengubah bahasa video. Pemutaran dan premium belum tersedia.","Titles and artwork are from NetShort. Interface language does not change video language. Playback and premium are not available yet."),color=Muted,fontSize=11.sp,lineHeight=17.sp,modifier=Modifier.padding(horizontal=20.dp)) }
+            item { Spacer(Modifier.height(16.dp));Text(tr(language,"Sumber dipisahkan: NetShort dan Internet Archive. The Goddess (1934), Wu Yonggang; item Internet Archive ditandai CC0 oleh pengunggah. Film bisu; bahasa antarmuka tidak mengubah bahasa video. Premium belum tersedia.","Sources are kept separate: NetShort and Internet Archive. The Goddess (1934), Wu Yonggang; Internet Archive item marked CC0 by its uploader. Silent film; interface language does not change video language. Premium is not available yet."),color=Muted,fontSize=11.sp,lineHeight=17.sp,modifier=Modifier.padding(horizontal=20.dp)) }
         }
     }
 }
@@ -217,7 +238,7 @@ class MainActivity : ComponentActivity() {
         Box(Modifier.fillMaxWidth().height(210.dp).background(Brush.linearGradient(listOf(Color(0xFF322352),Color(0xFF692E5D))))) {
             if(title.coverUrl != null) AsyncImage(model=title.coverUrl,contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0xB80D0B13)))))
-            Text("NETSHORT · SHORT DRAMA",modifier=Modifier.align(Alignment.BottomStart).padding(10.dp),fontSize=8.sp,color=Color.White,letterSpacing=.4.sp,fontWeight=FontWeight.Bold)
+            Text(if(title.provider=="internet_archive") "INTERNET ARCHIVE · FILM" else "NETSHORT · SHORT DRAMA",modifier=Modifier.align(Alignment.BottomStart).padding(10.dp),fontSize=8.sp,color=Color.White,letterSpacing=.4.sp,fontWeight=FontWeight.Bold)
         }
         Column(Modifier.padding(11.dp)) { Text(title.title,fontSize=13.sp,lineHeight=17.sp,fontWeight=FontWeight.Bold,maxLines=2,minLines=2,overflow=TextOverflow.Ellipsis);Spacer(Modifier.height(6.dp));Text(if(title.playbackUrl!=null)tr(language,"Siap diputar","Ready to play") else tr(language,"Belum tersedia","Not available yet"),fontSize=10.sp,color=Muted) }
     }
@@ -227,10 +248,16 @@ class MainActivity : ComponentActivity() {
     val context=LocalContext.current
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     var error by remember(title.key) { mutableStateOf(false) }
+    var playing by remember(title.key) { mutableStateOf(false) }
+    var advanced by remember(title.key) { mutableStateOf(false) }
     val player=remember(title.key) { ExoPlayer.Builder(context).build().apply {
-        addListener(object:Player.Listener { override fun onPlayerError(playbackError:PlaybackException) { error=true } })
+        addListener(object:Player.Listener {
+            override fun onPlayerError(playbackError:PlaybackException) { error=true }
+            override fun onIsPlayingChanged(isPlaying:Boolean) { playing=isPlaying }
+        })
         setMediaItem(MediaItem.fromUri(title.playbackUrl!!));prepare();playWhenReady=true
     } }
+    LaunchedEffect(playing) { if(playing) { delay(1500); advanced = player.currentPosition > 500 } }
     DisposableEffect(player,lifecycle) {
         val observer=LifecycleEventObserver { _,event -> if(event==Lifecycle.Event.ON_STOP) player.pause() }
         lifecycle.addObserver(observer)
@@ -240,6 +267,7 @@ class MainActivity : ComponentActivity() {
         TextButton(onClick=onBack) {Text(tr(language,"‹  Kembali","‹  Back"),color=Color.White)}
         Text(title.title,modifier=Modifier.padding(horizontal=18.dp,vertical=8.dp),fontSize=18.sp,fontWeight=FontWeight.Bold)
         AndroidView(factory={PlayerView(it).apply { this.player=player }},modifier=Modifier.fillMaxWidth().weight(1f))
+        if(playing && advanced) Text(tr(language,"Memutar","Playing"),color=Cyan,fontSize=11.sp,modifier=Modifier.padding(horizontal=18.dp))
         if(error) Text(tr(language,"Video tidak dapat diputar. Coba lagi nanti.","This video cannot be played. Try again later."),color=Pink,modifier=Modifier.padding(18.dp))
     }
 }

@@ -2,9 +2,14 @@ import page from "./page.mjs";
 import { handlePaymentWebhook } from "./payment-webhook.mjs";
 import { getNetshortCatalog } from "./netshort-catalog.mjs";
 import { reportServerFailure } from "./report-relay.mjs";
+import { archiveCatalog } from "./archive-catalog.mjs";
 export default { async fetch(request, env, ctx) {
   const url = new URL(request.url);
   if (url.pathname === "/api/zevo-pay/webhook") return handlePaymentWebhook(request, env);
+  if (url.pathname === "/api/v1/providers/internet-archive/catalog") {
+    if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
+    return Response.json(archiveCatalog,{headers:{"Cache-Control":"public, max-age=300"}});
+  }
   if (url.pathname === "/api/v1/providers/netshort/catalog") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
     const result = await getNetshortCatalog();

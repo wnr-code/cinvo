@@ -29,4 +29,12 @@ class HomeScreenTest {
         compose.onAllNodesWithText("NETSHORT · SHORT DRAMA")[0].performClick()
         compose.onNodeWithText("Pemutaran di CINVO belum tersedia untuk judul ini.").assertIsDisplayed()
     }
+    @Test fun realChineseFilmPlaysInNativeApp() {
+        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("The Goddess (1934)").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("The Goddess (1934)").performClick()
+        compose.onNodeWithText("Putar", substring=false).performClick()
+        compose.waitUntil(timeoutMillis = 60000) { compose.onAllNodesWithText("Memutar", substring=false).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Memutar", substring=false).assertIsDisplayed()
+    }
+
 }
