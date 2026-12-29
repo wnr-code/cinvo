@@ -1,0 +1,14 @@
+# Local build outputs and credentials
+**/.gradle/
+**/build/
+**/local.properties
+**/node_modules/
+**/.next/
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+.DS_Store
+
+**/.kotlin/
