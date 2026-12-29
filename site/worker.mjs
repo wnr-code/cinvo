@@ -1,6 +1,7 @@
 import page from "./page.mjs";
 import { handlePaymentWebhook } from "./payment-webhook.mjs";
 import { getNetshortCatalog } from "./netshort-catalog.mjs";
+import { getNetshortDetail } from "./netshort-detail.mjs";
 import { reportServerFailure } from "./report-relay.mjs";
 import { archiveCatalog } from "./archive-catalog.mjs";
 import { getPublicCatalog } from "./public-catalog.mjs";
@@ -16,6 +17,11 @@ export default { async fetch(request, env, ctx) {
     const provider = url.pathname.split("/")[4];
     const result = await getPublicCatalog(provider);
     return Response.json(result,{status:result.error ? 503 : 200,headers:{"Cache-Control":result.error ? "no-store" : "public, max-age=120"}});
+  }
+  if (url.pathname === "/api/v1/providers/netshort/detail") {
+    if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
+    const result = await getNetshortDetail(url.searchParams.get('path'));
+    return Response.json(result,{status:result.error === 'invalid_path' ? 400 : result.error ? 503 : 200,headers:{"Cache-Control":result.error ? "no-store" : "public, max-age=120"}});
   }
   if (url.pathname === "/api/v1/providers/netshort/catalog") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});

@@ -4,7 +4,7 @@
 
 ## Status
 - Website `https://cinvo.zevo.biz.id` menggunakan katalog nyata yang diambil dari halaman publik NetShort, ShortMax, dan FlickReels. Setiap sumber memiliki ID terpisah; jumlahnya bergantung pada isi halaman yang diambil.
-- Detail episode dan pemutaran drama belum tersedia. Lima platform lain belum terhubung; tidak ada konten fiktif sebagai pengganti.
+- Detail dan daftar episode NetShort dibaca dari metadata publik halaman aslinya, termasuk status kunci yang disediakan sumber. Pemutaran drama dan detail episode platform lain belum terhubung. Lima platform lain belum terhubung; tidak ada konten fiktif sebagai pengganti.
 - Android native memiliki pemilih platform dan pemutar Media3, tetapi pemutaran judul dari platform tersebut belum terhubung.
 - API dan halaman CINVO saat ini tidak menggunakan Sansekai sebagai upstream. Respons Sansekai hanya diperiksa sebagai referensi terpisah.
 
