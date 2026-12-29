@@ -18,7 +18,7 @@ export async function reportServerFailure(kind, env, now = Date.now(), fetcher =
   const bucket = Math.floor(now / INTERVAL_MS);
   try {
     const response = await fetcher('https://bug.zevo.biz.id/api/v1/report', {
-      method:'POST', redirect:'error',
+      method:'POST', redirect:'manual',
       headers:{'content-type':'application/json','x-app-id':'cinvo','x-app-key':env.LAPORAN_APP_KEY,'idempotency-key':`cinvo-${kind}-${bucket}`},
       body:JSON.stringify({type:kind==='android_crash'?'crash':'error',title:report.title,description:report.description,app_version:kind.startsWith('android_')?'unknown':'backend',platform:kind.startsWith('android_')?'android':'cloudflare-worker',metadata:{category:kind}}),
       signal:AbortSignal.timeout(timeoutMs),

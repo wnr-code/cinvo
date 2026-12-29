@@ -13,6 +13,7 @@ test('fixed sanitized payload and stable hourly deduplication key',async()=>{
  await reportServerFailure('netshort_catalog_failure',env,5000,f);
  await reportServerFailure('netshort_catalog_failure',env,10000,f);
  assert.equal(calls[0].url,'https://bug.zevo.biz.id/api/v1/report');
+ assert.equal(calls[0].opts.redirect,'manual');
  assert.equal(calls[0].opts.headers['idempotency-key'],calls[1].opts.headers['idempotency-key']);
  const body=JSON.parse(calls[0].opts.body);
  assert.deepEqual(body.metadata,{category:'netshort_catalog_failure'});
