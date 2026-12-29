@@ -79,7 +79,7 @@ private suspend fun loadProviderCatalog(provider: String): CatalogState = withCo
         val json = JSONObject(payload)
         if (json.optString("provider") != provider) return@withContext CatalogState.Unavailable
         val records = json.getJSONArray("items")
-        val titles = (0 until minOf(records.length(), 100)).mapNotNull { index ->
+        val titles = (0 until minOf(records.length(), 300)).mapNotNull { index ->
             val item = records.getJSONObject(index)
             val source = item.optString("provider"); val id = item.optString("originalId")
             val title = item.optString("title"); val link = item.optString("sourceUrl")
