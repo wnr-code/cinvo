@@ -3,9 +3,10 @@
 **Cinema & Video · Stories Beyond Limits.** Proyek aplikasi Android dan halaman prototipe `https://cinvo.zevo.biz.id`.
 
 ## Status
-- Android native Kotlin / Compose: beranda, pencarian dan filter, detail serta pemutar untuk satu video demonstrasi. Katalog fiktif, bukan konten produksi.
-- Website adalah prototipe terpisah, tidak menandakan API atau APK sudah selesai.
-- Katalog contoh dimuat dari API CINVO dengan cadangan lokal saat jaringan gagal. Belum ada video asli, akun, atau katalog produksi. Sumber video dan poster nyata memerlukan izin, dan direncanakan diputar langsung dari penyedia yang mengizinkan.
+- Website `https://cinvo.zevo.biz.id` menggunakan katalog nyata yang diambil dari halaman publik NetShort, ShortMax, dan FlickReels. Setiap sumber memiliki ID terpisah; jumlahnya bergantung pada isi halaman yang diambil.
+- Detail episode dan pemutaran drama belum tersedia. Lima platform lain belum terhubung; tidak ada konten fiktif sebagai pengganti.
+- Android native memiliki pemilih platform dan pemutar Media3, tetapi pemutaran judul dari platform tersebut belum terhubung.
+- API dan halaman CINVO saat ini tidak menggunakan Sansekai sebagai upstream. Respons Sansekai hanya diperiksa sebagai referensi terpisah.
 
 ## Android & CI
 - Build dijalankan menggunakan **JDK 27**, **Gradle 9.9.4**, **Android Gradle Plugin 9.5.3**, Kotlin 2.4.21 dan Android compile SDK 37.1.
@@ -15,4 +16,8 @@
 - Tidak ada keystore atau rahasia produksi disertakan. Logo aplikasi berasal dari aset yang disediakan pemilik proyek.
 
 ## Website
-`site/index.html` dan `site/worker.mjs` adalah halaman contoh dan API katalog contoh untuk subdomain. Worker saat ini dikelola terpisah; push ke GitHub **tidak otomatis** memperbarui domain. Semua judul adalah contoh fiktif, dan pemutar menggunakan video demonstrasi publik dari MDN.
+`site/index.html` adalah sumber HTML; `site/page.mjs` adalah modul hasil serialisasi HTML untuk Worker. Katalog diproses dari sumber asli melalui route server-side, tanpa menyimpan video atau gambar di R2. Pengambilan dari halaman utama tidak menjamin seluruh rilis atau seluruh episode terdaftar. Header cache respons katalog menyarankan maksimum 120 detik; perilaku cache dapat berbeda menurut konfigurasi CDN.
+
+Jalankan tes Worker dengan `node --test site/tests/*.test.mjs`. Deployment Worker dilakukan terpisah dari push GitHub dan harus mempertahankan binding dan secret yang sudah ada. Jangan menyimpan credential di repo atau klien.
+
+Versi debug belum merupakan rilis produksi. Pembayaran, premium, laporan error lengkap, hak pemutaran, episode dan integrasi lima sumber lain belum selesai.

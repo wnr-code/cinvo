@@ -13,13 +13,15 @@ export function createPublicCatalogHandler(provider) {
     items,
     element(el) {
       const href=el.getAttribute('href') || '';
-      if (href.startsWith('//') || href.length>512 || (!href.startsWith(config.prefix) && !(provider==='flickreels' && href.startsWith('/playlist/')))) return;
+      if (href.startsWith('//') || href.length>512 || (!href.startsWith(config.prefix) && !(provider==='flickreels' && href.startsWith('/playlist/')) && !(provider==='shortmax' && href.startsWith('/episode/')))) return;
       let url; try {url=new URL(href,config.origin)} catch {return}
       if (url.origin!==config.origin || url.search || url.hash) return;
-      const match=provider==='flickreels' && url.pathname.startsWith('/playlist/') ? /^\/playlist\/[^/]+\/([0-9]+)\/episode-[0-9]+\/?$/.exec(url.pathname) : /-([0-9]+)\/?$/.exec(url.pathname); if(!match)return;
-      const entry={id:match[1],path:url.pathname,text:'',alt:'',cover:null};current=entry;
+      const isEpisode=provider==='shortmax' && url.pathname.startsWith('/episode/');
+      const match=provider==='flickreels' && url.pathname.startsWith('/playlist/') ? /^\/playlist\/[^/]+\/([0-9]+)\/episode-[0-9]+\/?$/.exec(url.pathname) : isEpisode ? /-([0-9]+)-[0-9]+\/?$/.exec(url.pathname) : /-([0-9]+)\/?$/.exec(url.pathname); if(!match)return;
+      const path = isEpisode ? url.pathname.replace(/^\/episode\//,'/drama/').replace(/-[0-9]+\/?$/,'') : url.pathname;
+      const entry={id:match[1],path,text:'',alt:'',cover:null,isEpisode};current=entry;
       el.onEndTag(()=>{
-        const title=decodeEntities(entry.text || entry.alt).replace(/\s+/g,' ').trim();
+        const title=decodeEntities(entry.isEpisode ? entry.alt : (entry.text || entry.alt)).replace(/\s+/g,' ').trim();
         const old=items.get(entry.id);
         if(title && title.length<=240 && !old) items.set(entry.id,{provider,originalId:entry.id,title,sourceUrl:config.origin+entry.path,...(entry.cover?{coverUrl:entry.cover}:{})});
         else if(old && entry.cover && !old.coverUrl) old.coverUrl=entry.cover;
