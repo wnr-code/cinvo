@@ -1,6 +1,7 @@
 package id.zevo.cinvo
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -59,6 +60,8 @@ class HomeScreenTest {
         compose.onNodeWithText("Episode 1", substring = false).performClick()
         compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("Subtitle Bahasa Indonesia aktif").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Subtitle Bahasa Indonesia aktif").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Watermark CINVO").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Donasi untuk CINVO").assertIsDisplayed()
         compose.onNodeWithText("CC", substring = false).performClick()
         compose.onNodeWithText("Matikan subtitle").assertIsDisplayed()
         compose.onNodeWithText("Matikan subtitle").performClick()

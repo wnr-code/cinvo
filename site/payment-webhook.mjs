@@ -1,5 +1,5 @@
-// Zevo Pay callback receiver: test challenges only. Real payments fail closed
-// until durable idempotent order processing and entitlement storage exist.
+// Zevo Pay callbacks: verified and reconciled against CINVO donation attempts.
+import { processDonationPaid } from "./donation.mjs";
 const MAX_BYTES = 65536;
 const response = (body, status) => new Response(body, {status, headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}});
 async function readLimited(request) {
@@ -40,6 +40,9 @@ export async function handlePaymentWebhook(request, env, now = Date.now()) {
     if (typeof challenge !== 'string' || !challenge) return response('Invalid challenge',400);
     return Response.json({event:'webhook.test',challenge},{headers:{'Cache-Control':'no-store'}});
   }
-  if (event.event === 'payment.paid' && event.data?.status === 'PAID') return response('Payment processing not configured',503);
+  if (event.event === 'payment.paid' && event.data?.status === 'PAID') {
+    const processed = await processDonationPaid(event, env);
+    return processed ? response('OK',200) : response('Payment not reconciled',503);
+  }
   return response('Unsupported event',400);
 }

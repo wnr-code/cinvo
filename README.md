@@ -8,7 +8,8 @@
 - Pemutaran katalog NetShort sudah diuji pada web dan Media3 Android untuk sejumlah episode. Pada pengaturan bahasa Indonesia, versi NetShort Indonesia yang terhubung oleh sumber diprioritaskan bila tersedia; subtitle Indonesia dipilih jika sumber menyediakannya.
 - Pemutaran ShortMax dan FlickReels belum terbukti dapat digunakan di CINVO. Proxy ShortMax bersifat eksperimental; jangan menganggap video tersedia hanya karena playlist atau segmen berhasil diambil. ReelShort dan lima penyedia lain belum terhubung sebagai katalog video produksi.
 - Bahasa antarmuka tidak menerjemahkan suara atau subtitle secara otomatis. Metadata serta akses tetap bergantung pada sumber. Tidak ada katalog contoh atau pengalihan ke pemutar pihak ketiga.
-- API dan halaman CINVO tidak menggunakan Sansekai sebagai upstream produksi. Pembayaran, akun, premium, dan laporan otomatis belum selesai.
+- API dan halaman CINVO tidak menggunakan Sansekai sebagai upstream produksi. Akun, premium, dan laporan otomatis belum selesai.
+- Donasi sukarela memakai Zevo Pay QRIS melalui backend Worker dan D1 khusus; secret tidak ada di klien, percobaan idempoten, dan status hanya dianggap lunas setelah diverifikasi melalui API atau callback. Transaksi pembayaran nyata belum diuji end-to-end; jangan klaim telah berhasil sebelum diverifikasi.
 
 ## Android & CI
 - Build dijalankan menggunakan **JDK 27**, **Gradle 9.9.4**, **Android Gradle Plugin 9.5.3**, Kotlin 2.4.21 dan Android compile SDK 37.1.
@@ -22,4 +23,9 @@
 
 Jalankan tes Worker dengan `node --test site/tests/*.test.mjs`. Deployment Worker dilakukan terpisah dari push GitHub dan harus mempertahankan binding dan secret yang sudah ada. Jangan menyimpan credential di repo atau klien.
 
-Versi debug belum merupakan rilis produksi. Pembayaran, premium, laporan error lengkap, hak pemutaran, episode dan integrasi lima sumber lain belum selesai.
+Versi debug belum merupakan rilis produksi. Pembayaran premium, laporan error lengkap, hak pemutaran, serta integrasi penyedia lain belum selesai.
+
+## Donasi Zevo Pay
+- Worker membutuhkan secret `CGS_APP_API_KEY`, `CGS_WH_SECRET` dan binding D1 `DONATION_DB`; skema awal berada di `site/donations-schema.sql`. Pertahankan seluruh binding saat deployment.
+- Tidak ada penyimpanan raw IP, nama, email, atau secret checkout di D1 CINVO. Pembatasan percobaan memakai digest terikat waktu; callback yang tidak cocok tidak diakui.
+- Uji otomatis menggunakan respons simulasi, bukan transaksi sungguhan. Konfirmasi webhook di Zevo Pay dan lakukan pengujian transaksi nyata hanya dengan persetujuan pemilik; redirect kembali bukan bukti lunas.

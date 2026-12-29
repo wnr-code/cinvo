@@ -29,6 +29,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -249,7 +253,7 @@ class MainActivity : ComponentActivity() {
     LaunchedEffect(Unit) { scale.animateTo(1f, tween(850)) }
     Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF302255),Color(0xFF100D1A),Background))),contentAlignment=Alignment.Center) {
         Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.scale(scale.value).alpha(glow)) {
-            Image(painterResource(R.drawable.cinvo_brand),contentDescription="CINVO logo",modifier=Modifier.size(150.dp).clip(RoundedCornerShape(30.dp)),contentScale=ContentScale.Crop)
+            Image(painterResource(R.drawable.cinvo_brand),contentDescription="CINVO logo",modifier=Modifier.size(150.dp).clip(RoundedCornerShape(22.dp)),contentScale=ContentScale.Fit)
             Spacer(Modifier.height(24.dp)); Row { Text("CIN",fontSize=38.sp,fontWeight=FontWeight.Black,letterSpacing=3.sp);Text("VO",fontSize=38.sp,fontWeight=FontWeight.Black,letterSpacing=3.sp,color=Pink) }
             Spacer(Modifier.height(8.dp));Text("STORIES BEYOND LIMITS.",fontSize=10.sp,letterSpacing=2.sp,color=Cyan)
         }
@@ -285,7 +289,7 @@ class MainActivity : ComponentActivity() {
         LazyColumn(modifier=Modifier.fillMaxSize().statusBarsPadding(),contentPadding=PaddingValues(bottom=36.dp)) {
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Image(painterResource(R.drawable.cinvo_brand),contentDescription="CINVO logo",modifier=Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)),contentScale=ContentScale.Crop)
+                    Image(painterResource(R.drawable.cinvo_brand),contentDescription="CINVO logo",modifier=Modifier.size(46.dp).clip(RoundedCornerShape(10.dp)),contentScale=ContentScale.Fit)
                     Spacer(Modifier.width(10.dp))
                     Column { Row { Text("CIN",fontSize=20.sp,fontWeight=FontWeight.Black);Text("VO",fontSize=20.sp,fontWeight=FontWeight.Black,color=Pink) };Text("STORIES BEYOND LIMITS.",fontSize=8.sp,color=Muted,letterSpacing=.5.sp) }
                     Spacer(Modifier.weight(1f))
@@ -388,6 +392,9 @@ class MainActivity : ComponentActivity() {
     val activity = LocalContext.current as? ComponentActivity
     val pager = rememberPagerState(initialPage=session.initialPage, pageCount={session.detail.episodes.size})
     val scope = rememberCoroutineScope()
+    val uriHandler = LocalUriHandler.current
+    val animation = rememberInfiniteTransition(label="donation-pulse")
+    val donateScale by animation.animateFloat(initialValue=.97f,targetValue=1.03f,animationSpec=infiniteRepeatable(tween(1200),RepeatMode.Reverse),label="donation-scale")
     var drawer by remember { mutableStateOf(false) }
     DisposableEffect(activity) {
         val controller = activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView) }
@@ -408,6 +415,10 @@ class MainActivity : ComponentActivity() {
                 if (!drawer && drag > 60f && pager.settledPage > 0) scope.launch { pager.animateScrollToPage(pager.settledPage-1) }
             })
         })
+        Image(painterResource(R.drawable.cinvo_watermark),contentDescription="Watermark CINVO",contentScale=ContentScale.Fit,modifier=Modifier.align(Alignment.TopStart).padding(start=14.dp,top=62.dp).size(width=58.dp,height=70.dp).alpha(.88f))
+        Box(Modifier.align(Alignment.BottomEnd).padding(end=12.dp,bottom=170.dp).size(width=150.dp,height=48.dp).scale(donateScale).clip(RoundedCornerShape(24.dp)).clickable(role=Role.Button) { runCatching { uriHandler.openUri("https://cinvo.zevo.biz.id/donasi") } }.semantics { contentDescription=if(language==AppLanguage.ID) "Donasi untuk CINVO" else "Support CINVO" }.testTag("donation-button"),contentAlignment=Alignment.Center) {
+            Image(painterResource(R.drawable.cinvo_donation),contentDescription=null,contentScale=ContentScale.Fit,modifier=Modifier.fillMaxSize())
+        }
         Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xCC000000),Color.Transparent))).padding(horizontal=12.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
             TextButton(onClick=onBack){Text(tr(language,"‹ Kembali","‹ Back"),color=Color.White)}
             Spacer(Modifier.weight(1f))

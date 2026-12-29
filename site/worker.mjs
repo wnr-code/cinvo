@@ -1,6 +1,8 @@
 import page from "./page.mjs";
 import playerPage from "./player-page.mjs";
 import watchPage from "./watch-page.mjs";
+import donationPage from "./donation-page.mjs";
+import { donationMethods, createDonation, donationStatus } from "./donation.mjs";
 import { handlePaymentWebhook } from "./payment-webhook.mjs";
 import { getNetshortCatalog } from "./netshort-catalog.mjs";
 import { getNetshortDetail, getNetshortPlayback } from "./netshort-detail.mjs";
@@ -13,6 +15,9 @@ import { getPublicCatalog } from "./public-catalog.mjs";
 export default { async fetch(request, env, ctx) {
   const url = new URL(request.url);
   if (url.pathname === "/api/zevo-pay/webhook") return handlePaymentWebhook(request, env);
+  if (url.pathname === "/api/donasi/metode") return donationMethods(request, env);
+  if (url.pathname === "/api/donasi/buat") return createDonation(request, env);
+  if (url.pathname === "/api/donasi/status") return donationStatus(request, env);
   if (url.pathname === "/api/v1/providers/internet-archive/catalog") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
     return Response.json(archiveCatalog,{headers:{"Cache-Control":"public, max-age=300"}});
@@ -64,6 +69,7 @@ export default { async fetch(request, env, ctx) {
   }
   if (!["GET", "HEAD"].includes(request.method)) return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET, HEAD"}});
   const headers={"X-Content-Type-Options":"nosniff", "Referrer-Policy":"strict-origin-when-cross-origin"};
+  if (url.pathname === "/donasi") return new Response(request.method === "HEAD" ? null : donationPage, {headers:{...headers,"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"}});
   if (url.pathname === "/watch") return new Response(request.method === "HEAD" ? null : watchPage, {headers:{...headers,"Content-Type":"text/html; charset=utf-8","Cache-Control":"public, max-age=60"}});
   if (url.pathname === "/player") return new Response(request.method === "HEAD" ? null : playerPage, {headers:{...headers,"Referrer-Policy":"no-referrer","Content-Type":"text/html; charset=utf-8","Cache-Control":"public, max-age=60"}});
   if (url.pathname === "/api/v1/catalog") return new Response(request.method === "HEAD" ? null : JSON.stringify({error:"demo_catalog_retired"}), {status:410,headers:{...headers,"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
