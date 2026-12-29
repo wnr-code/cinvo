@@ -2,8 +2,8 @@
 const ORIGIN='https://www.flickreels.net', MAX=2_000_000;
 function validPath(path){
  if(typeof path!=='string'||path.length>500||/[?#\\\x00-\x1f%]/.test(path))return null;
- const m=/^\/playlist\/([a-z0-9-]{1,200})\/([0-9]{1,30})\/episode-1\/?$/i.exec(path);
- return m?{slug:m[1],id:m[2],base:`/playlist/${m[1]}/${m[2]}/episode-1`}:null;
+ const m=/^\/(id\/)?playlist\/([a-z0-9-]{1,200})\/([0-9]{1,30})\/episode-1\/?$/i.exec(path);
+ return m?{slug:m[2],id:m[3],base:`/${m[1]||''}playlist/${m[2]}/${m[3]}/episode-1`}:null;
 }
 export function parseFlickreelsDetail(html,expectedId,expectedNumber=1){
  if(typeof html!=='string'||html.length>MAX||typeof expectedId!=='string'||!/^[0-9]{1,30}$/.test(expectedId)||!Number.isSafeInteger(expectedNumber))return null;

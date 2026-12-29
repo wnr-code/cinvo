@@ -21,3 +21,6 @@ test('requests only open selected source episode and checks chapter identity',as
  let called=false;assert.equal((await getFlickreelsDetail('https://bad.example/',()=>{called=true})).error,'invalid_path');assert.equal(called,false);
  const redirect=await getFlickreelsDetail(path,async()=>new Response(null,{status:302,headers:{location:'https://bad.example/'}}));assert.equal(redirect.error,'provider_redirect_external');
 });
+test('supports Indonesian source path without changing its identity',async()=>{
+ let fetched='';const r=await getFlickreelsDetail('/id/playlist/cinta-terkhianati/123/episode-1',async u=>{fetched=u;return new Response(fixture())});assert.equal(r.originalId,'123');assert.match(fetched,/\/id\/playlist\/cinta-terkhianati\/123\/episode-1$/);
+});

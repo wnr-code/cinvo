@@ -5,6 +5,7 @@ import { handlePaymentWebhook } from "./payment-webhook.mjs";
 import { getNetshortCatalog } from "./netshort-catalog.mjs";
 import { getNetshortDetail, getNetshortPlayback } from "./netshort-detail.mjs";
 import { getShortmaxDetail } from "./shortmax-detail.mjs";
+import { getFlickreelsDetail } from "./flickreels-detail.mjs";
 import { reportServerFailure } from "./report-relay.mjs";
 import { archiveCatalog } from "./archive-catalog.mjs";
 import { getPublicCatalog } from "./public-catalog.mjs";
@@ -20,6 +21,12 @@ export default { async fetch(request, env, ctx) {
     const provider = url.pathname.split("/")[4];
     const result = await getPublicCatalog(provider);
     return Response.json(result,{status:result.error ? 503 : 200,headers:{"Cache-Control":result.error ? "no-store" : "public, max-age=120"}});
+  }
+  if (url.pathname === "/api/v1/providers/flickreels/detail") {
+    if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
+    const result=await getFlickreelsDetail(url.searchParams.get('path'));
+    if(result.playback)delete result.playback;
+    return Response.json(result,{status:result.error==='invalid_path'?400:result.error?503:200,headers:{"Cache-Control":result.error?"no-store":"public, max-age=120"}});
   }
   if (url.pathname === "/api/v1/providers/shortmax/detail") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
