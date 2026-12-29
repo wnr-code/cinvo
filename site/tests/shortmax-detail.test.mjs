@@ -17,3 +17,8 @@ test('accepts encoded Unicode in public slugs but rejects encoded path separator
  const h=createShortmaxDetailHandler('64390','/drama/bestie%E2%80%99s-skin-hunger-trap-64390');h.meta(elem({property:'og:title',content:'Story'}));h.meta(elem({property:'og:url',content:'https://www.shorttv.live/drama/bestie%E2%80%99s-skin-hunger-trap-64390'}));h.episode(elem({href:'/episode/bestie%E2%80%99s-skin-hunger-trap-64390-1'}));assert.equal(h.finish().episodes.length,1);
  let called=false;const r=await getShortmaxDetail('/drama/%2Fhidden-123',()=>{called=true});assert.equal(r.error,'invalid_path');assert.equal(called,false);
 });
+test('accepts Indonesian ShortMax source paths and keeps episode identity',()=>{
+ const h=createShortmaxDetailHandler('46647','/id/drama/bos-mafia-adalah-ayah-anakku-46647');
+ h.meta(elem({property:'og:title',content:'Bos Mafia Adalah Ayah Anakku'}));h.meta(elem({property:'og:url',content:'https://www.shorttv.live/id/drama/bos-mafia-adalah-ayah-anakku-46647'}));h.episode(elem({href:'/id/episode/bos-mafia-adalah-ayah-anakku-46647-8'}));
+ const r=h.finish();assert.equal(r.originalId,'46647');assert.equal(r.episodes[0].number,8);assert.equal(r.episodes[0].locked,null);
+});

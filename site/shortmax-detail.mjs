@@ -5,7 +5,7 @@ function safePath(value, type) {
  if(typeof value!=='string'||value.length>1500||/[?#\\\x00-\x1f]/.test(value))return null;
  try {
   const decoded=decodeURIComponent(value).normalize('NFC');
-  const pattern=type==='drama'?/^\/drama\/([^/\\?#%\x00-\x1f]{1,400})-([0-9]{1,30})\/?$/u:/^\/episode\/([^/\\?#%\x00-\x1f]{1,400})-([0-9]{1,30})-([0-9]{1,5})\/?$/u;
+  const pattern=type==='drama'?/^\/(?:id\/)?drama\/([^/\\?#%\x00-\x1f]{1,400})-([0-9]{1,30})\/?$/u:/^\/(?:id\/)?episode\/([^/\\?#%\x00-\x1f]{1,400})-([0-9]{1,30})-([0-9]{1,5})\/?$/u;
   const m=pattern.exec(decoded);if(!m)return null;
   return {decoded:decoded.replace(/\/$/,''),id:m[2],number:m[3]};
  }catch{return null}
