@@ -51,7 +51,8 @@ internal class ScreenSubtitleReader(sourceLanguage: String) : AutoCloseable {
             val request = ModuleInstallRequest.newBuilder().addApi(recognizer).setListener(listener).build()
             val response = client.installModules(request).await()
             if (response.areModulesAlreadyInstalled()) completed.complete(Unit)
-            withTimeout(180000) { completed.await() }
+            try { withTimeout(180000) { completed.await() } }
+            catch (_: kotlinx.coroutines.TimeoutCancellationException) { error("ocr_model_install_timeout") }
         } finally { client.unregisterListener(listener) }
     }
     suspend fun read(surface: SurfaceView): String {
@@ -72,7 +73,7 @@ internal class ScreenSubtitleReader(sourceLanguage: String) : AutoCloseable {
 
 internal suspend fun copyVideoFrame(surface: SurfaceView): Bitmap? = withContext(Dispatchers.Main.immediate) {
     if (surface.width <= 0 || surface.height <= 0 || !surface.holder.surface.isValid) return@withContext null
-    val scale = minOf(1f, 720f / maxOf(surface.width, surface.height))
+    val scale = minOf(1f, 1280f / maxOf(surface.width, surface.height))
     val bitmap = Bitmap.createBitmap(maxOf(1, (surface.width * scale).toInt()), maxOf(1, (surface.height * scale).toInt()), Bitmap.Config.ARGB_8888)
     suspendCancellableCoroutine { continuation ->
         try {
