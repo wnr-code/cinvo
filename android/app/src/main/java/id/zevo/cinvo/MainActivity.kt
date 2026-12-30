@@ -81,6 +81,7 @@ import androidx.compose.animation.Crossfade
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -131,17 +132,106 @@ private suspend fun readApi(provider: String, endpoint: String, sourcePath: Stri
         JSONObject(text)
     } catch (e: CancellationException) { throw e } catch (_: Exception) { null } finally { connection?.disconnect() }
 }
+// ReelShort refuses datacenter egress, so its public pages are fetched from the
+// user's own network with an honest app user agent. Parsing, identity checks and
+// the paid boundary stay on the gateway (see /api/v1/providers/reelshort/parse).
+private object ReelshortClient {
+    private const val MAX_HTML = 2_000_000
+
+    fun fetchPage(target: String): String? {
+        var next = target
+        for (hop in 0..3) {
+            val connection = (URL(next).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"; connectTimeout = 10000; readTimeout = 15000; instanceFollowRedirects = false
+                setRequestProperty("Accept", "text/html"); setRequestProperty("User-Agent", "CINVO/1.0 (Android)")
+            }
+            try {
+                val status = connection.responseCode
+                if (status in 301..308) {
+                    val location = connection.getHeaderField("Location") ?: return null
+                    val dest = URL(URL(next), location)
+                    if (dest.protocol != "https" || dest.host != "www.reelshort.com" || dest.userInfo != null) return null
+                    next = dest.toString()
+                } else if (status == 200) {
+                    return connection.inputStream.bufferedReader().use { reader ->
+                        val buffer = CharArray(8192); val output = StringBuilder()
+                        while (true) { val n = reader.read(buffer); if (n < 0) break; output.append(buffer, 0, n); if (output.length > MAX_HTML) return null }
+                        output.toString()
+                    }
+                } else return null
+            } catch (_: Exception) { return null } finally { connection.disconnect() }
+        }
+        return null
+    }
+
+    fun parse(kind: String, path: String, html: String): JSONObject? {
+        val payload = JSONObject().put("kind", kind).put("path", path).put("html", html).toString()
+        val connection = (URL("https://cinvo.zevo.biz.id/api/v1/providers/reelshort/parse").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"; connectTimeout = 10000; readTimeout = 15000; instanceFollowRedirects = false; doOutput = true
+            setRequestProperty("Content-Type", "application/json"); setRequestProperty("Accept", "application/json")
+        }
+        return try {
+            connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            if (connection.responseCode != 200) null else JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+        } catch (_: Exception) { null } finally { connection.disconnect() }
+    }
+}
+// The gateway cannot reach the source from its network; the public book page is
+// fetched from the user's device and parsed by the gateway with the same rules.
+private suspend fun reelshortClientDetail(path: String): JSONObject? = withContext(Dispatchers.IO) {
+    val html = ReelshortClient.fetchPage("https://www.reelshort.com" + path)
+    if (html == null) { Diagnostics.reelshortClientFetchFailure(); return@withContext null }
+    val parsed = ReelshortClient.parse("book", path, html) ?: return@withContext null
+    if (parsed.optString("error").isNotEmpty()) null else parsed
+}
+// Mirrors the gateway playback flow: the book page decides access, then the
+// official episode page restates the paid boundary before a stream is accepted.
+private suspend fun reelshortClientPlayback(title: SourceTitle, sourcePath: String, episode: Episode): JSONObject? = withContext(Dispatchers.IO) {
+    val bookHtml = ReelshortClient.fetchPage("https://www.reelshort.com" + sourcePath)
+    if (bookHtml == null) { Diagnostics.reelshortClientFetchFailure(); return@withContext null }
+    val book = ReelshortClient.parse("book", sourcePath, bookHtml) ?: return@withContext null
+    if (book.optString("error").isNotEmpty()) return@withContext null
+    val chapters = book.optJSONArray("episodes") ?: return@withContext null
+    var chapterId: String? = null
+    for (i in 0 until chapters.length()) {
+        val entry = chapters.optJSONObject(i) ?: continue
+        if (entry.optInt("number") == episode.number) {
+            if (entry.opt("locked") as? Boolean != false) return@withContext null
+            chapterId = entry.optString("originalId"); break
+        }
+    }
+    val id = chapterId ?: return@withContext null
+    val prefix = if (sourcePath.startsWith("/id/")) "/id" else ""
+    val episodePath = prefix + "/episodes/episode-" + episode.number + "-show-" + title.sourceId + "-" + id
+    val episodeHtml = ReelshortClient.fetchPage("https://www.reelshort.com" + episodePath)
+    if (episodeHtml == null) { Diagnostics.reelshortClientFetchFailure(); return@withContext null }
+    val media = ReelshortClient.parse("episode", episodePath, episodeHtml) ?: return@withContext null
+    if (media.optString("error").isNotEmpty()) null else media
+}
+// A live catalog from the device goes through the same gateway parsing and the
+// same per-item validation as the gateway-served catalog.
+private suspend fun reelshortClientCatalog(language: AppLanguage): JSONArray? = withContext(Dispatchers.IO) {
+    val path = if (language == AppLanguage.ID) "/id/" else "/"
+    val html = ReelshortClient.fetchPage("https://www.reelshort.com" + path)
+    if (html == null) { Diagnostics.reelshortClientFetchFailure(); return@withContext null }
+    val parsed = ReelshortClient.parse("home", path, html) ?: return@withContext null
+    if (parsed.optString("error").isNotEmpty()) null else parsed.optJSONArray("items")
+}
 private suspend fun loadDetail(title: SourceTitle, preferIndonesian: Boolean): DetailState {
-    val original = readApi(title.provider, "detail", Uri.parse(title.sourceUrl).path ?: return DetailState.Unavailable) ?: return DetailState.Unavailable
-    if (original.optString("provider") != title.provider || original.optString("originalId") != title.sourceId) return DetailState.Unavailable
-    var json = original
+    val sourcePath = Uri.parse(title.sourceUrl).path ?: return DetailState.Unavailable
+    var json = readApi(title.provider, "detail", sourcePath)
+    // The source refuses datacenter egress; when the gateway cannot reach it, the
+    // public book page is fetched from the user's own network instead.
+    if (json == null && title.provider == "reelshort") json = reelshortClientDetail(sourcePath)
+    if (json == null) return DetailState.Unavailable
+    if (json.optString("provider") != title.provider || json.optString("originalId") != title.sourceId) return DetailState.Unavailable
     var source = title
-    var localized = preferIndonesian && title.provider == "netshort" && Uri.parse(title.sourceUrl).path.orEmpty().startsWith("/id/episode/")
+    var localized = preferIndonesian && title.provider == "netshort" && sourcePath.startsWith("/id/episode/")
     if (preferIndonesian && title.provider == "netshort") {
         // Only follow the explicit Indonesian-version relation supplied by our NetShort adapter.
-        val path = original.optString("indonesianPath")
+        val path = json.optString("indonesianPath")
         val match = Regex("^/id/episode/[a-z0-9-]{1,200}-([0-9]{1,30})$").matchEntire(path)
-        if (match != null && path != Uri.parse(title.sourceUrl).path) {
+        if (match != null && path != sourcePath) {
             val alternate = readApi("netshort", "detail", path)
             val alternateId = match.groupValues[1]
             if (alternate != null && alternate.optString("provider") == "netshort" && alternate.optString("originalId") == alternateId && alternate.optJSONArray("episodes")?.length()?.let { it > 0 } == true) {
@@ -149,12 +239,12 @@ private suspend fun loadDetail(title: SourceTitle, preferIndonesian: Boolean): D
                 source = title.copy(sourceId = alternateId, title = alternate.optString("title", title.title), sourceUrl = "https://netshort.com$path")
                 localized = true
             }
-        } else if (path == Uri.parse(title.sourceUrl).path && path.startsWith("/id/episode/")) localized = true
+        } else if (path == sourcePath && path.startsWith("/id/episode/")) localized = true
     }
     if (title.provider == "moboreels") {
         // Follow only the exact language relation declared by MoboReels itself.
         val lang = if (preferIndonesian) "id" else "en"
-        val alternatePath = original.optJSONObject("languagePaths")?.optString(lang).orEmpty()
+        val alternatePath = json.optJSONObject("languagePaths")?.optString(lang).orEmpty()
         val match = Regex("^/(?:id/)?drama/[a-z0-9-]{1,150}-([0-9]{6,21})/?$", RegexOption.IGNORE_CASE).matchEntire(alternatePath)
         val currentPath = Uri.parse(title.sourceUrl).path.orEmpty()
         if (match != null && alternatePath != currentPath) {
@@ -167,7 +257,7 @@ private suspend fun loadDetail(title: SourceTitle, preferIndonesian: Boolean): D
                 source = title.copy(sourceId = alternateId, title = alternate.optString("title", title.title), sourceUrl = "https://www.moboreels.com$alternatePath")
             }
         }
-        localized = preferIndonesian && original.optJSONObject("languagePaths")?.optString("id") == Uri.parse(source.sourceUrl).path
+        localized = preferIndonesian && json.optJSONObject("languagePaths")?.optString("id") == Uri.parse(source.sourceUrl).path
     }
     val arr = json.optJSONArray("episodes") ?: return DetailState.Unavailable
     val seen = mutableSetOf<Int>()
@@ -192,7 +282,9 @@ private suspend fun loadPlayback(title: SourceTitle, episode: Episode): SourceTi
     }
     if (title.provider == "reelshort") {
         // The gateway re-checks the source's paid boundary before serving a stream.
-        val json = readApi("reelshort", "playback", sourcePath, episode.number) ?: return null
+        var json = readApi("reelshort", "playback", sourcePath, episode.number)
+        if (json == null) json = reelshortClientPlayback(title, sourcePath, episode)
+        if (json == null) return null
         if (json.optString("provider") != "reelshort" || json.optString("originalId") != title.sourceId || json.optString("episodeId") != episode.id || json.optInt("number") != episode.number) return null
         val format = json.optString("format")
         if (format != "hls" && format != "mp4") return null
@@ -259,7 +351,12 @@ private suspend fun loadProviderCatalog(provider: String, language: AppLanguage)
         }
         val json = JSONObject(payload)
         if (json.optString("provider") != provider) return@withContext CatalogState.Unavailable
-        val records = json.getJSONArray("items")
+        var records = json.getJSONArray("items")
+        // A snapshot catalog means the gateway could not reach the source; the
+        // device fetches the public homepage so the list stays live.
+        if (provider == "reelshort" && json.optString("catalogSource") == "snapshot" && json.optString("fallbackReason") == "source_refused") {
+            reelshortClientCatalog(language)?.let { records = it }
+        }
         val titles = (0 until minOf(records.length(), 10000)).mapNotNull { index ->
             val item = records.getJSONObject(index)
             val source = item.optString("provider"); val id = item.optString("originalId")
@@ -475,7 +572,7 @@ class MainActivity : ComponentActivity() {
     shortLoading:Boolean,
     onShort:(SourceTitle)->Unit
 ) {
-    val sources=remember { platforms.filter { it.ready && it.id != "shortmax" } }
+    val sources= remember { platforms.filter { it.ready && it.id != "shortmax" } }
     val catalogs=remember(language) { mutableStateMapOf<String,CatalogState>() }
     LaunchedEffect(language) {
         sources.forEach { catalogs[it.id]=CatalogState.Loading }
