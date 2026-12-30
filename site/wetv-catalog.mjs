@@ -115,6 +115,7 @@ export async function getWeTVDetail(value, fetcher = fetch, Rewriter = globalThi
       if (property === 'og:description' || property === 'description') synopsis = cleanText(element.getAttribute('content'),4000);
     }
   };
+  let currentEpisode = null;
   const anchors = {
     element(element) {
       const href = element.getAttribute('href') || '';
@@ -122,25 +123,24 @@ export async function getWeTVDetail(value, fetcher = fetch, Rewriter = globalThi
       if (!match) return;
       const suffix = match[2] || '';
       if (/trailer/i.test(suffix)) return;
-      const numberMatch = /(?:^|[^a-z])ep(?:isode)?[_\s-]*0*(\d{1,4})/i.exec(suffix);
+      const numberMatch = /(?:^|[^a-z])ep(?:isode)?[_\\s-]*0*(\\d{1,4})/i.exec(suffix);
       const candidate = {id:match[1],path:href,text:'',number:numberMatch ? Number(numberMatch[1]) : 0};
       if (!candidate.number) {
-        const tail = suffix.match(/(?:^|[_-])0*(\d{1,4})(?:[_-]|$)/);
+        const tail = suffix.match(/(?:^|[_-])0*(\\d{1,4})(?:[_-]|$)/);
         if (tail) candidate.number = Number(tail[1]);
       }
       if (!candidate.number) return;
+      currentEpisode = candidate;
       element.onEndTag(() => {
         const episodeTitle = cleanText(candidate.text,240) || 'Episode ' + candidate.number;
         if (!episodes.has(candidate.id) && episodes.size < MAX_ITEMS) {
           episodes.set(candidate.id,{originalId:candidate.id,number:candidate.number,title:episodeTitle,locked:null,url:ORIGIN+candidate.path});
         }
+        if (currentEpisode === candidate) currentEpisode = null;
       });
-      element.onEndTag(() => {});
-      element.__wetvCandidate = candidate;
     },
     text(chunk) {
-      const candidate = this?.__wetvCandidate;
-      if (candidate && candidate.text.length < 300) candidate.text += chunk.text;
+      if (currentEpisode && currentEpisode.text.length < 300) currentEpisode.text += chunk.text;
     }
   };
   const transformed = new Rewriter().on('meta[property],meta[name]',meta).on('a[href]',anchors).transform(fetched.html);
