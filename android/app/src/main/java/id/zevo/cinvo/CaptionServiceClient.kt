@@ -23,7 +23,7 @@ internal sealed interface CaptionEvent {
     data object Error : CaptionEvent
 }
 
-internal fun captionsFromService(context: Context, url: String, language: SpeechLanguage) = callbackFlow {
+internal fun captionsFromService(context: Context, url: String, language: SpeechLanguage, targetLanguage: String = "id") = callbackFlow {
     val receiver = Messenger(Handler(Looper.getMainLooper()) { message ->
         when (message.what) {
             CaptionService.PREPARING -> trySend(CaptionEvent.Preparing)
@@ -42,7 +42,7 @@ internal fun captionsFromService(context: Context, url: String, language: Speech
             try {
                 Messenger(binder).send(Message.obtain(null, CaptionService.START).apply {
                     replyTo = receiver
-                    data = Bundle().apply { putString("url", url); putString("language", language.name) }
+                    data = Bundle().apply { putString("url", url); putString("language", language.name); putString("targetLanguage", targetLanguage) }
                 })
             } catch (_: Exception) { trySend(CaptionEvent.Error); close() }
         }

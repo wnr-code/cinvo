@@ -6,27 +6,28 @@ import com.google.mlkit.nl.translate.TranslatorOptions
 import kotlinx.coroutines.tasks.await
 
 
-internal class LocalCaptionTranslator(sourceLanguage: String) : AutoCloseable {
-    private val client = Translation.getClient(
+internal class LocalCaptionTranslator(sourceLanguage: String, targetLanguage: String = "id") : AutoCloseable {
+    private val sameLanguage = sourceLanguage == targetLanguage
+    private val client = if (sameLanguage) null else Translation.getClient(
         TranslatorOptions.Builder()
             .setSourceLanguage(sourceLanguage)
-            .setTargetLanguage("id")
+            .setTargetLanguage(targetLanguage)
             .build()
     )
 
 
     suspend fun prepare(wifiOnly: Boolean) {
         val conditions = DownloadConditions.Builder().apply { if (wifiOnly) requireWifi() }.build()
-        client.downloadModelIfNeeded(conditions).await()
+        client?.downloadModelIfNeeded(conditions)?.await()
     }
 
 
     suspend fun translate(text: String): String {
         require(text.isNotBlank() && text.length <= 1000)
-        return client.translate(text).await()
+        return client?.translate(text)?.await() ?: text
     }
 
-    override fun close() = client.close()
+    override fun close() { client?.close() }
 }
 
 

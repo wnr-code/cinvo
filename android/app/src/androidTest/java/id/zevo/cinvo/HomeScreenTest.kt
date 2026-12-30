@@ -205,8 +205,8 @@ class HomeScreenTest {
         compose.onNodeWithText("FLICKREELS  ·  Episode 1").assertIsDisplayed()
     }
 
-    @Test fun serealAutoTranslatedCaptionsAppearInPlayer() = verifyAutoCaption("Sereal+", "My L.A. Fireman", "SEREAL+ · SHORT DRAMA", "Inggris → Indonesia")
-    @Test fun moboreelsAutoTranslatedCaptionsAppearInPlayer() = verifyAutoCaption("MoboReels", "Menantu Terkuat Keluarga Milyarder", "MOBOREELS · SHORT DRAMA", "Mandarin → Indonesia")
+    @Test fun serealAutoTranslatedCaptionsAppearInPlayer() = verifyAutoCaption("Sereal+", "My L.A. Fireman", "SEREAL+ · SHORT DRAMA", "Inggris")
+    @Test fun moboreelsAutoTranslatedCaptionsAppearInPlayer() = verifyAutoCaption("MoboReels", "Menantu Terkuat Keluarga Milyarder", "MOBOREELS · SHORT DRAMA", "Mandarin")
     private fun verifyAutoCaption(provider: String, title: String, category: String, spokenLanguage: String) {
         openNetshort()
         compose.onNodeWithText("NetShort · ",substring=true).performClick()
@@ -220,8 +220,9 @@ class HomeScreenTest {
         compose.onNodeWithText("Episode 1",substring=false).performClick()
         compose.waitUntil(timeoutMillis=45000) { compose.onAllNodesWithText("CC",substring=false).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("CC",substring=false).performClick()
-        compose.onNodeWithText("Terjemahkan suara → Indonesia").performClick()
-        compose.onNodeWithText(spokenLanguage).performClick()
+        compose.onNodeWithText("Terjemahkan suara").performClick()
+        if (spokenLanguage == "Inggris") compose.onNodeWithText("Inggris", substring=true).performClick()
+        compose.onNodeWithText("Mulai").performClick()
 
         fun findPlayer(view: View): PlayerView? {
             if (view is PlayerView) return view

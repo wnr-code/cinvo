@@ -32,7 +32,8 @@ internal class CaptionService : Service() {
         val data = message.data
         val url = data.getString("url").orEmpty()
         val language = SpeechLanguage.entries.firstOrNull { it.name == data.getString("language") }
-        if (language == null || !url.startsWith("https://")) { send(receiver, ERROR); return@Handler true }
+        val targetLanguage = data.getString("targetLanguage").orEmpty()
+        if (language == null || targetLanguage !in com.google.mlkit.nl.translate.TranslateLanguage.getAllLanguages() || !url.startsWith("https://")) { send(receiver, ERROR); return@Handler true }
         downloadReceiver = receiver
         val previous = job
         previous?.cancel()
@@ -42,7 +43,7 @@ internal class CaptionService : Service() {
                 send(receiver, PREPARING)
                 val modelDir = modelDownload(language).await()
                 send(receiver, TRANSLATION_MODEL)
-                val translator = LocalCaptionTranslator(if (language == SpeechLanguage.CHINESE) "zh" else "en")
+                val translator = LocalCaptionTranslator(if (language == SpeechLanguage.CHINESE) "zh" else "en", targetLanguage)
                 try {
                     translator.prepare(wifiOnly = false)
                     send(receiver, PROCESSING)

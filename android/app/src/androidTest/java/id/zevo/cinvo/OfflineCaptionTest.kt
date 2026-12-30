@@ -68,6 +68,21 @@ class OfflineCaptionTest {
     @Test fun moboreelsPlaybackAndMandarinSpeechTranslation() = runLive("moboreels", "/drama/menantu-terkuat-keluarga-milyarder-23129414", SpeechLanguage.CHINESE, "zh")
     @Test fun serealPlaybackAndEnglishSpeechTranslation() = runLive("sereal", "/reel-shorts/256817544709808128/1/", SpeechLanguage.ENGLISH, "en")
 
+    @Test fun translatesToAnotherTargetAndKeepsSameLanguageText() = runBlocking {
+        val japanese = LocalCaptionTranslator("en", "ja")
+        try {
+            japanese.prepare(wifiOnly = false)
+            val result = japanese.translate("Good morning")
+            assertTrue(result.isNotBlank())
+            assertNotEquals("Good morning", result)
+        } finally { japanese.close() }
+        val same = LocalCaptionTranslator("en", "en")
+        try {
+            same.prepare(wifiOnly = false)
+            assertEquals("Good morning", same.translate("Good morning"))
+        } finally { same.close() }
+    }
+
     @Test fun decodesAndTranscribesActualSpeechThenTranslatesOnDevice() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
