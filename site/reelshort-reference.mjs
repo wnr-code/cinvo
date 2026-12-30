@@ -23,7 +23,7 @@ export function parseReelshortDetail(html, bookId) {
   for (const ep of d.online_base) {
     if (!CHAPTER.test(ep?.chapter_id ?? '') || !Number.isSafeInteger(ep.serial_number) || ep.serial_number < 1 || seen.has(ep.chapter_id)) continue;
     seen.add(ep.chapter_id);
-      const access = ep.is_lock === 1 ? 'paid' : chapterAccess(d, ep.serial_number);
+    const access = ep.is_lock === 1 ? 'paid' : chapterAccess(d, ep.serial_number);
     episodes.push({number:ep.serial_number, chapterId:ep.chapter_id, locked:access === 'paid' ? true : access === 'free' ? false : null});
   }
   if (!episodes.length) return {error:'provider_empty_or_changed'};
