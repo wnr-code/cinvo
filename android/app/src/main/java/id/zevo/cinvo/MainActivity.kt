@@ -265,7 +265,7 @@ private suspend fun loadDetail(title: SourceTitle, preferIndonesian: Boolean): D
         val id = episodeIdentity(title.provider, rawId, n) ?: return@mapNotNull null
         if (!seen.add(n)) return@mapNotNull null
         val locked = if (e.isNull("locked")) null else (e.opt("locked") as? Boolean)
-        Episode(id, n, locked, e.optString("url").takeIf { title.provider == "wetv" && it.startsWith("https://wetv.vip/") })
+        Episode(id, n, locked, e.optString("url").takeIf { candidate ->\n            val uri = Uri.parse(candidate)\n            title.provider == "wetv" && uri.scheme == "https" && uri.host == "wetv.vip" && uri.userInfo == null && uri.port == -1 && uri.path.orEmpty().startsWith("/id/fullplay/") || title.provider == "wetv" && uri.scheme == "https" && uri.host == "wetv.vip" && uri.userInfo == null && uri.port == -1 && uri.path.orEmpty().startsWith("/fullplay/")\n        })
     }
     if (episodes.isEmpty()) return DetailState.Unavailable
     return DetailState.Ready(SeriesDetail(source, json.optString("title", title.title), json.optString("synopsis", ""), episodes, localized))
@@ -744,7 +744,7 @@ class MainActivity : ComponentActivity() {
 @Composable private fun WeTVPlayer(url: String, language: AppLanguage, onBack: () -> Unit) {
     val safeUrl = remember(url) {
         val uri = Uri.parse(url)
-        url.takeIf { uri.scheme == "https" && uri.host == "wetv.vip" && uri.userInfo == null && uri.port == -1 && uri.path.orEmpty().startsWith("/") }
+        url.takeIf { uri.scheme == "https" && uri.host == "wetv.vip" && uri.userInfo == null && uri.port == -1 && (uri.path.orEmpty().startsWith("/id/fullplay/") || uri.path.orEmpty().startsWith("/fullplay/")) }
     }
     BackHandler { onBack() }
     Surface(Modifier.fillMaxSize(), color=Background) {
