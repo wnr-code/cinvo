@@ -62,6 +62,8 @@ import androidx.media3.common.C
 import kotlinx.coroutines.CancellationException
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.text.CueGroup
+import kotlinx.coroutines.flow.collectLatest
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.TrackSelectionOverride
@@ -894,6 +896,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private data class AutoCaptionConfig(val source: SpeechLanguage, val target: String)
+private data class SubtitleTranslationConfig(val source: String, val target: String)
 
 @Composable private fun ReelEpisode(detail: SeriesDetail, episode: Episode, language: AppLanguage, autoLanguage: AutoCaptionConfig?, onAutoLanguage: (AutoCaptionConfig?) -> Unit, onVideoAspect: (Float) -> Unit) {
     val context=LocalContext.current
@@ -910,6 +913,11 @@ private data class AutoCaptionConfig(val source: SpeechLanguage, val target: Str
     var tracks by remember(detail.source.key,episode.id) { mutableStateOf<Tracks?>(null) }
     var retry by remember(detail.source.key,episode.id) { mutableIntStateOf(0) }
     var showAutoCaptionConsent by remember(detail.source.key,episode.id) { mutableStateOf(false) }
+    var showTrackTranslation by remember(detail.source.key,episode.id) { mutableStateOf(false) }
+    var trackTranslation by remember(detail.source.key,episode.id) { mutableStateOf<SubtitleTranslationConfig?>(null) }
+    var trackCue by remember(detail.source.key,episode.id) { mutableStateOf("") }
+    var trackTranslated by remember(detail.source.key,episode.id) { mutableStateOf("") }
+    var trackStatus by remember(detail.source.key,episode.id) { mutableStateOf("") }
     var autoCaptionStatus by remember(detail.source.key,episode.id,retry) { mutableStateOf("") }
     var autoCaptionText by remember(detail.source.key,episode.id,retry) { mutableStateOf("") }
     val autoTimeline = remember(detail.source.key,episode.id,retry) { CaptionTimeline() }
@@ -949,6 +957,38 @@ private data class AutoCaptionConfig(val source: SpeechLanguage, val target: Str
             if(source.provider in listOf("shortmax","flickreels")||(source.provider=="reelshort"&&source.playbackUrl.orEmpty().endsWith(".m3u8")))builder.setMimeType(MimeTypes.APPLICATION_M3U8)
             setMediaItem(builder.build());prepare();playWhenReady=true
         } }
+    }
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onCues(cueGroup: CueGroup) {
+                trackCue = cueGroup.cues.mapNotNull { it.text?.toString()?.trim()?.takeIf(String::isNotEmpty) }.joinToString("\n").take(1000)
+            }
+        }
+        player?.addListener(listener)
+        trackCue = player?.currentCues?.cues?.mapNotNull { it.text?.toString()?.trim()?.takeIf(String::isNotEmpty) }?.joinToString("\n")?.take(1000).orEmpty()
+        onDispose { player?.removeListener(listener); trackCue = "" }
+    }
+    LaunchedEffect(player, trackTranslation) {
+        val config = trackTranslation
+        trackTranslated = ""
+        trackStatus = ""
+        if (player != null && config != null) {
+            val translator = LocalCaptionTranslator(config.source, config.target)
+            try {
+                trackStatus = tr(language,"Menyiapkan model terjemahan subtitle…","Preparing subtitle translation models…")
+                translator.prepare(wifiOnly=false)
+                trackStatus = ""
+                snapshotFlow { trackCue }.collectLatest { text ->
+                    trackTranslated = ""
+                    if (text.isNotBlank()) {
+                        val translated = translator.translate(text).trim()
+                        if (trackCue == text) trackTranslated = translated
+                    }
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+              catch (_: Exception) { trackStatus = tr(language,"Terjemahan subtitle gagal. Subtitle asli tetap tersedia.","Subtitle translation failed. Original subtitles remain available.") }
+            finally { translator.close() }
+        }
     }
     LaunchedEffect(player, autoLanguage) {
         val config = autoLanguage
@@ -999,9 +1039,29 @@ private data class AutoCaptionConfig(val source: SpeechLanguage, val target: Str
                 }
                 Text(tr(language,"Model suara dan bahasa diunduh jika diperlukan. Suara diproses di perangkat. Bahasa otomatis dan pembacaan teks di layar belum tersedia; hasil bisa terlambat atau kurang akurat.","Speech and language models download when needed. Audio is processed on device. Automatic language detection and on-screen text reading are not yet available; results may be delayed or inaccurate."),fontSize=12.sp)
             } },
-            confirmButton = { TextButton(onClick={onAutoLanguage(AutoCaptionConfig(speech,target));showAutoCaptionConsent=false}) { Text(tr(language,"Mulai","Start")) } },
+            confirmButton = { TextButton(onClick={trackTranslation=null;onAutoLanguage(AutoCaptionConfig(speech,target));showAutoCaptionConsent=false}) { Text(tr(language,"Mulai","Start")) } },
             dismissButton = { TextButton(onClick={showAutoCaptionConsent=false}) { Text(tr(language,"Batal","Cancel")) } }
         )
+    }
+    if (showTrackTranslation) {
+        val locale = if (language == AppLanguage.ID) java.util.Locale.forLanguageTag("id") else java.util.Locale.ENGLISH
+        val options = remember(locale) { com.google.mlkit.nl.translate.TranslateLanguage.getAllLanguages().sortedBy { java.util.Locale.forLanguageTag(it).getDisplayLanguage(locale) } }
+        val selectedLanguage = tracks?.groups.orEmpty().filter { it.type==C.TRACK_TYPE_TEXT }.flatMap { group -> (0 until group.length).filter { group.isTrackSelected(it) }.mapNotNull { group.getTrackFormat(it).language } }.firstOrNull()?.substringBefore('-')
+        var source by remember { mutableStateOf(selectedLanguage?.takeIf { it in options } ?: "en") }
+        var target by remember { mutableStateOf("id") }
+        var sourceMenu by remember { mutableStateOf(false) }
+        var targetMenu by remember { mutableStateOf(false) }
+        AlertDialog(onDismissRequest={showTrackTranslation=false}, title={Text(tr(language,"Terjemahkan track subtitle","Translate subtitle track"))}, text={Column {
+            Text(tr(language,"Bahasa subtitle sumber","Source subtitle language"))
+            Box { TextButton(onClick={sourceMenu=true},modifier=Modifier.testTag("subtitle-source")) { Text(java.util.Locale.forLanguageTag(source).getDisplayLanguage(locale)) }
+                DropdownMenu(expanded=sourceMenu,onDismissRequest={sourceMenu=false}) { options.forEach { code -> DropdownMenuItem(text={Text(java.util.Locale.forLanguageTag(code).getDisplayLanguage(locale))},onClick={source=code;sourceMenu=false}) } }
+            }
+            Text(tr(language,"Bahasa tujuan","Target language"))
+            Box { TextButton(onClick={targetMenu=true},modifier=Modifier.testTag("subtitle-target")) { Text(java.util.Locale.forLanguageTag(target).getDisplayLanguage(locale)) }
+                DropdownMenu(expanded=targetMenu,onDismissRequest={targetMenu=false}) { options.forEach { code -> DropdownMenuItem(text={Text(java.util.Locale.forLanguageTag(code).getDisplayLanguage(locale))},onClick={target=code;targetMenu=false}) } }
+            }
+            Text(tr(language,"Pilih track subtitle yang aktif dan pastikan bahasa sumber benar. Model bahasa diunduh jika diperlukan.","Select an active subtitle track and confirm its source language. Language models download when needed."),fontSize=12.sp)
+        }},confirmButton={TextButton(onClick={onAutoLanguage(null);trackTranslation=SubtitleTranslationConfig(source,target);showTrackTranslation=false}){Text(tr(language,"Mulai","Start"))}},dismissButton={TextButton(onClick={showTrackTranslation=false}){Text(tr(language,"Batal","Cancel"))}})
     }
     LaunchedEffect(player, detail.source.key, episode.id) {
         if(player!=null && episode.locked==false) {
@@ -1051,6 +1111,8 @@ private data class AutoCaptionConfig(val source: SpeechLanguage, val target: Str
                     val groups=tracks?.groups.orEmpty().filter { it.type==C.TRACK_TYPE_TEXT }
                     DropdownMenuItem(text={Text(tr(language,"Terjemahkan suara","Translate speech"))},onClick={subtitleMenu=false;showAutoCaptionConsent=true})
                     if (autoLanguage != null) DropdownMenuItem(text={Text(tr(language,"Matikan terjemahan otomatis","Turn off automatic translation"))},onClick={onAutoLanguage(null);autoCaptionText="";subtitleMenu=false})
+                    if(groups.isNotEmpty()) DropdownMenuItem(text={Text(tr(language,"Terjemahkan subtitle bawaan","Translate embedded subtitles"))},onClick={subtitleMenu=false;showTrackTranslation=true})
+                    if(trackTranslation != null) DropdownMenuItem(text={Text(tr(language,"Matikan terjemahan subtitle","Turn off subtitle translation"))},onClick={trackTranslation=null;trackTranslated="";subtitleMenu=false})
                     if(groups.isEmpty()) DropdownMenuItem(text={Text(tr(language,"Subtitle tidak tersedia","Subtitles unavailable"))},onClick={subtitleMenu=false},enabled=false)
                     else {
                         DropdownMenuItem(text={Text(tr(language,"Matikan subtitle","Subtitles off"))},onClick={player.trackSelectionParameters=player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT,true).build();subtitleMenu=false})
@@ -1061,6 +1123,8 @@ private data class AutoCaptionConfig(val source: SpeechLanguage, val target: Str
                     }
                 }
             }
+            if(trackTranslated.isNotEmpty()) Text(trackTranslated, modifier=Modifier.align(Alignment.BottomCenter).padding(start=24.dp,end=24.dp,bottom=165.dp).background(Color.Black.copy(alpha=.72f),RoundedCornerShape(6.dp)).padding(horizontal=10.dp,vertical=5.dp).testTag("translated-track"),color=Color.White,fontSize=18.sp)
+            if(trackStatus.isNotEmpty()) Text(trackStatus,modifier=Modifier.align(Alignment.TopCenter).padding(start=12.dp,end=12.dp,top=130.dp).background(Color.Black.copy(alpha=.72f),RoundedCornerShape(6.dp)).padding(8.dp),color=Color.White,fontSize=11.sp)
             if(autoCaptionText.isNotEmpty()) Text(autoCaptionText, modifier=Modifier.align(Alignment.BottomCenter).padding(start=24.dp,end=24.dp,bottom=125.dp).background(Color.Black.copy(alpha=.72f),RoundedCornerShape(6.dp)).padding(horizontal=10.dp,vertical=5.dp).testTag("generated-caption"),color=Color.White,fontSize=18.sp)
             if(autoCaptionStatus.isNotEmpty()) Text(autoCaptionStatus,modifier=Modifier.align(Alignment.TopCenter).padding(start=12.dp,end=12.dp,top=105.dp).background(Color.Black.copy(alpha=.72f),RoundedCornerShape(6.dp)).padding(8.dp).testTag(autoTimeline.first()?.let { "caption-cue-${it.startMs}-${it.endMs}" } ?: "caption-status"),color=Color.White,fontSize=11.sp)
             if(isPlaying) Text(tr(language,"Memutar","Playing"),modifier=Modifier.align(Alignment.BottomEnd).padding(end=18.dp,bottom=85.dp).background(Color.Black.copy(alpha=.62f),RoundedCornerShape(8.dp)).padding(horizontal=8.dp,vertical=4.dp),color=Color.White,fontSize=10.sp)
