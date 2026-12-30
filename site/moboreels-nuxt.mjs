@@ -1,7 +1,7 @@
-// Minimal reader for MoboReels' Nuxt 2 payload:
-//   window.__NUXT__=(function(a,b,...){...body...})("arg1","arg2",...)
-// Only the parameter/argument mapping is resolved by tokenizing; no script is
-// evaluated. Unresolvable structures are skipped, never guessed.
+
+
+
+
 const MAX_HTML = 2_000_000;
 const ANCHOR = 'window.__NUXT__=(function(';
 
@@ -9,7 +9,7 @@ export function unescapeNuxt(text) {
   return text.replace(/\\u([0-9a-fA-F]{4})/g, (_m, hex) => String.fromCharCode(parseInt(hex, 16)))
     .replace(/\\n/g, '\n').replace(/\\t/g, '\t').replace(/\\r/g, '\r');
 }
-// A comma-separated list of primitive literals. Returns null on anything else.
+
 function tokenizeArgs(src, expected) {
   const args = []; let i = 0; const n = src.length;
   while (i < n) {
@@ -42,13 +42,13 @@ function tokenizeArgs(src, expected) {
       if (!Number.isFinite(v)) return null;
       args.push(v); i = j;
     } else if (src.startsWith('Array(', i)) {
-      // Nuxt emits Array(N) for pre-sized arrays; carried as an opaque marker.
+
       let j = i + 6;
       while (j < n && src[j] >= '0' && src[j] <= '9') j++;
       if (j > i + 6 && src[j] === ')') { args.push({complex:true}); i = j + 1; }
       else return null;
     } else if (c === '[' || c === '{') {
-      // A complex argument is carried as an opaque marker; its contents are never read.
+
       let depth = 0, j = i, instr = false;
       while (j < n) {
         const ch = src[j];
@@ -77,11 +77,11 @@ export function parseNuxtPayload(html) {
   const seg = html.slice(start, scriptEnd).trim();
   if (!seg.endsWith('));')) return null;
   const inner = seg.slice(0, -2);
-  // inner ends with the call's closing ')' before the stripped '));' remainder.
+
   if (!inner.endsWith(')')) return null;
   const argSource = inner.slice(0, -1);
-  // The real call site is a '}(' whose argument list tokenizes exactly; a '}('
-  // inside a string argument does not, so it is skipped.
+
+
   let pos = argSource.length, args = null, callAt = -1;
   while ((pos = argSource.lastIndexOf('}(', pos - 1)) >= 0 && callAt < 0 && args === null) {
     const candidate = tokenizeArgs(argSource.slice(pos + 2), params.length);
@@ -95,7 +95,7 @@ export function parseNuxtPayload(html) {
   return { values, body: inner.slice(bodyStart, callAt + 1) };
 }
 const TOKEN = /^[a-zA-Z_$][\w$]*$|^"[^"]*"$|^!0$|^!1$|^true$|^false$|^-?\d+\.?\d*$/;
-// Resolve one body-side value token: a literal, or a parameter reference.
+
 export function payloadValue(values, token) {
   const t = (token ?? '').trim();
   if (!TOKEN.test(t)) return undefined;

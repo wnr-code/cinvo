@@ -1,7 +1,7 @@
-// Relay for MoboReels media. The source CDN authorizes requests by Referer
-// (the signed URL's whref allowlist includes www.moboreels.com), which browsers
-// and ExoPlayer cannot send cross-origin — the worker sends it and streams the
-// bytes through untouched. Only episodes the source marks free are relayed.
+
+
+
+
 import { getMoboreelsPlayback } from './moboreels-detail.mjs';
 
 const REFERER = 'https://www.moboreels.com/';

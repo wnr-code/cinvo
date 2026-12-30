@@ -1,4 +1,4 @@
-// Read public ShortMax page metadata; no media extraction and no arbitrary upstream URL.
+
 import { decodeEntities } from './netshort-catalog.mjs';
 const ORIGIN='https://www.shorttv.live', MAX=2_000_000;
 function safePath(value, type) {

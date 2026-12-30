@@ -71,7 +71,7 @@ export default { async fetch(request, env, ctx) {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
     const language=url.searchParams.get('lang')==='id'?'id':'en';
     const live = await getReelshortCatalog(fetch, globalThis.HTMLRewriter, language);
-    // Fallback contains title metadata only; it is not a promise of playback.
+
     const result = live.error ? {provider:'reelshort',items:language==='id'?reelshortSnapshotId:reelshortSnapshotEn,catalogSource:'snapshot',fallbackReason:live.error,...(live.upstreamStatus?{upstreamStatus:live.upstreamStatus}:{}),notice:language==='id'?'Katalog cadangan; detail dan video dapat belum tersedia.':'Fallback catalog; details and video may be unavailable.'} : {...live,catalogSource:'live'};
     return Response.json(result, {headers:{"Cache-Control":live.error ? "no-store" : "public, max-age=120"}});
   }
@@ -107,8 +107,8 @@ export default { async fetch(request, env, ctx) {
     const path=url.searchParams.get('path');
     const result=await getMoboreelsPlayback(path,number);
     if (!result.error) {
-      // The signed CDN URL is only playable with a Referer the client cannot
-      // send; clients receive the worker relay instead.
+
+
       const relay=new URL(request.url).origin+'/api/v1/providers/moboreels/media?path='+encodeURIComponent(path)+'&episode='+number;
       result.url=relay;
     }

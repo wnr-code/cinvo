@@ -8,7 +8,7 @@ function index(language){
   for(const item of shortmaxSnapshotFor(language)){
     try {const url=new URL(item.sourceUrl);const path=decodeURIComponent(url.pathname).replace(/\/$/,'');const eps=numbers.get(item.originalId);
       if(Array.isArray(eps)&&eps.length&&eps.length<=1000)entries.set(path,{item,eps});
-    } catch { /* Ignore malformed archive metadata. */ }
+    } catch {                                          }
   }
   cache.set(language,entries);return entries;
 }

@@ -28,7 +28,7 @@ test('serves a free episode and keeps the restated paid boundary',async()=>{
  const media=await ok.json();
  assert.deepEqual({provider:media.provider,originalId:media.originalId,episodeId:media.episodeId,number:media.number,url:media.url,format:media.format,duration:media.duration},
   {provider:'reelshort',originalId:bookId,episodeId:chapter1,number:1,url:'https://v-mps.crazymaplestudios.com/vod-1/a-b-c.m3u8',format:'hls',duration:99});
- // The episode page restates the paid boundary; a leaked stream URL is not entitlement.
+
  const paid=await worker.fetch(post({kind:'episode',path:episodePath,html:episodePage({is_paid:1,paid_start:1})}),{},{});
  assert.equal(paid.status,403);assert.equal((await paid.json()).error,'source_locked');
  const foreign=await worker.fetch(post({kind:'episode',path:episodePath,html:episodePage({book_id:'ffffffffffffffffffffffff'})}),{},{});

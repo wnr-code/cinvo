@@ -13,7 +13,7 @@ export function classifyMedia({url, contentType = '', status = 200} = {}) {
   const mime = typeof contentType === 'string' ? contentType.split(';', 1)[0].trim().toLowerCase() : '';
   const direct = MIME.get(mime);
   if (direct) return {kind:direct, basis:'content_type'};
-  // An error page or explicit non-media MIME must not become playable because its URL ends in .mp4.
+
   if (!GENERIC.has(mime)) return {kind:'unknown', basis:'content_type'};
   try {
     const parsed = new URL(url);
@@ -21,6 +21,6 @@ export function classifyMedia({url, contentType = '', status = 200} = {}) {
     const match = /\.([a-z0-9]+)$/i.exec(parsed.pathname);
     const kind = match && EXT.get(match[1].toLowerCase());
     if (kind) return {kind, basis:'extension'};
-  } catch { /* Invalid or missing URL: leave unknown. */ }
+  } catch {                                              }
   return {kind:'unknown', basis:'none'};
 }

@@ -1,5 +1,5 @@
-// Curated real film. Links only; CINVO does not store or proxy this video.
-// Internet Archive item states CC0; film is a 1934 Chinese silent drama.
+
+
 export const archiveCatalog = Object.freeze({
   provider: 'internet_archive',
   items: [{

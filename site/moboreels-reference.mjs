@@ -16,7 +16,7 @@ function metaContent(html, key) {
   const m = html.match(new RegExp(`<meta\\s+property="${key}"\\s+content="([^"]*)"`, 'i')) || html.match(new RegExp(`<meta\\s+content="([^"]*)"\\s+property="${key}"`, 'i'));
   return m ? decodeEntities(m[1]).replace(/\s+/g, ' ').trim() : null;
 }
-// Use only the provider's declared language relations; never match translated titles by name.
+
 export function parseMoboreelsLanguagePaths(html) {
   const paths = {};
   for (const tag of html.match(/<link\b[^>]*>/gi) || []) {
@@ -37,7 +37,7 @@ export function episodeAccess(isFree, isLock) {
   return 'unknown';
 }
 function bracketMatched(body, openIndex) {
-  // openIndex points at '[' or '{'; returns the index just past its match, or -1.
+
   let depth = 0, instr = false;
   for (let i = openIndex; i < body.length; i++) {
     const ch = body[i];
@@ -101,9 +101,9 @@ export function parseMoboreelsDrama(html) {
   result.episodes = list.episodes.map(({episodeId, number, isFree, isLock}) => ({originalId:episodeId, number, locked: episodeAccess(isFree, isLock) === 'paid' ? true : episodeAccess(isFree, isLock) === 'free' ? false : null}));
   return result;
 }
-// The episode page detail object. mediaUrl is the source-signed MP4; the m3u8
-// variant is ignored because its playlist would reference segments the relay
-// cannot authorize.
+
+
+
 export function parseMoboreelsEpisode(html, expected) {
   if (typeof html !== 'string' || !expected || typeof expected.episodeId !== 'string' || !ID_PATTERN.test(expected.episodeId) || !Number.isSafeInteger(expected.number) || expected.number < 1 || expected.number > 10000) return {error:'invalid_episode'};
   const payload = parseNuxtPayload(html);

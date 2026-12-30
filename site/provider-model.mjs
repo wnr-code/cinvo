@@ -1,4 +1,4 @@
-// Provider-scoped identities prevent collisions between unrelated titles and episodes.
+
 export const PROVIDERS = Object.freeze([
   'dramabox', 'dramanova', 'flickreels', 'freereels', 'goodshort',
   'melolo', 'moboreels', 'netshort', 'pinedrama', 'reelshort',

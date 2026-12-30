@@ -1,5 +1,5 @@
-// Only server-defined diagnostics may be relayed. Never forward client messages,
-// video URLs, credentials, account IDs, payment info, or stack traces.
+
+
 const REPORTS = Object.freeze({
   android_crash: {title:'Android: aplikasi berhenti',description:'Aplikasi CINVO melaporkan penghentian tak terduga pada sesi sebelumnya.'},
   android_shortmax_video_failure: {title:'Android: video ShortMax gagal diputar',description:'Pemutar CINVO melaporkan kegagalan memuat atau memutar video ShortMax.'},
@@ -17,8 +17,8 @@ const INTERVAL_MS = 60 * 60 * 1000;
 export async function reportServerFailure(kind, env, now = Date.now(), fetcher = fetch, timeoutMs = 8000) {
   const report = REPORTS[kind];
   if (!report || !env?.LAPORAN_APP_KEY) return {sent:false,reason:'not_configured'};
-  // Same category/time bucket has the same relay idempotency key. The relay
-  // is responsible for durable deduplication. No secrets are sent to clients.
+
+
   const bucket = Math.floor(now / INTERVAL_MS);
   try {
     const response = await fetcher('https://bug.zevo.biz.id/api/v1/report', {

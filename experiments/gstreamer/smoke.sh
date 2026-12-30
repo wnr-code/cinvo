@@ -1,5 +1,5 @@
 #!/bin/sh
-# Offline smoke test on synthetic media only. Does not access provider streams.
+
 set -eu
 for tool in gst-launch-1.0 gst-inspect-1.0; do
   command -v "$tool" >/dev/null 2>&1 || { echo "Missing $tool" >&2; exit 1; }

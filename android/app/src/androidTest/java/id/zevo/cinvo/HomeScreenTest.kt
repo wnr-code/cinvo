@@ -222,7 +222,7 @@ class HomeScreenTest {
         compose.onNodeWithText("CC",substring=false).performClick()
         compose.onNodeWithText("Terjemahkan suara → Indonesia").performClick()
         compose.onNodeWithText(spokenLanguage).performClick()
-        // Only the test pauses and seeks: production playback controls are unchanged.
+
         fun findPlayer(view: View): PlayerView? {
             if (view is PlayerView) return view
             if (view is ViewGroup) for (i in 0 until view.childCount) { val found=findPlayer(view.getChildAt(i));if(found!=null)return found }

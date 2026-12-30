@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { createAnchorHandler, getMoboreelsCatalog } from '../moboreels-catalog.mjs';
 
 const dramaHref = '/drama/alphas-hidden-heir-293860322';
-// Mirrors the homepage markup: a cover anchor (img + alt, no text) followed by
-// a title anchor (h3 text), plus foreign links that must be ignored.
+
+
 const home = (prefix='') => new Response(`<html><body><a href="/"><img src="/_nuxt/img/logo.png" alt="MoboReels"></a><a href="${prefix}/dramas">All</a><a href="${prefix}${dramaHref}" class="home-list-item-img"><img src="https://video-cdn3.cdreader.com//backend/2242721798455246007.webp?imageMogr2/thumbnail/!30p" alt="Alpha's Hidden Heir"> <!----></a><div><a href="${prefix}${dramaHref}"><h3>Alpha's Hidden Heir</h3></a></div><a href="/episode/alphas-hidden-heir-293860322-01"><img src="https://video-cdn3.cdreader.com//backend/x.webp" alt="Episode 1"></a><a href="${prefix}/drama/short-one-12"><h3>Short One</h3></a></body></html>`);
 class FakeRewriter {
   constructor() { this.handlers = new Map(); }

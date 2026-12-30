@@ -1,7 +1,7 @@
-// Restricted, byte-for-byte relay for source-marked open ShortMax episodes only.
+
 import {getShortmaxDetail} from './shortmax-detail.mjs';
 const ORIGIN='https://www.shorttv.live', CDN='akamai-static.shorttv.live', MAX=2_000_000, TTL=60_000;
-// Resolved playlists, per fetcher, so each segment does not re-read four source pages.
+
 const caches=new WeakMap();
 const NO_STORE={'Cache-Control':'no-store'};
 const fail=(status,message,reason)=>{if(reason)console.warn('shortmax_proxy',reason);return new Response(message,{status,headers:NO_STORE})};
@@ -11,7 +11,7 @@ async function textResponse(fetcher,url,limit,signal){
  for(let hop=0;;hop++){
   r=await fetcher(url,{redirect:'manual',signal});
   if(![301,302,303,307,308].includes(r.status))break;
-  // Same rule as the detail reader: follow only redirects that stay on the source site.
+
   const location=r.headers.get('location'),next=location?new URL(location,url):null;
   if(hop===3||!next||next.origin!==ORIGIN||new URL(url).origin!==ORIGIN||next.username||next.password)throw Error('redirect_refused');
   url=next.href;
@@ -47,7 +47,7 @@ export async function handleShortmaxProxy(request,fetcher=fetch,Rewriter=globalT
    const page=await textResponse(fetcher,ORIGIN+encodeURI(spec.episodePath+'-'+n),MAX,controller.signal),media=parseOpenMedia(page,spec.id,n);
    if(!media)return fail(503,'Video unavailable','media_not_found');
    const playlist=await textResponse(fetcher,media,131072,controller.signal);
-   // Log tag names only, never URLs.
+
    if(!playlist.startsWith('#EXTM3U')||/URI\s*=/.test(playlist))return fail(503,'Unsupported playlist','playlist_tags '+[...new Set(playlist.match(/^#EXT[A-Z0-9-]*/gm))].join(','));
    const entries=[],lines=playlist.split(/\r?\n/);
    for(const line of lines){const t=line.trim();if(!t||t.startsWith('#'))continue;const u=new URL(t,media);if(u.protocol!=='https:'||u.hostname!==CDN||u.username||u.password||u.port)throw Error('invalid_entry');entries.push(u.href);if(entries.length>2000)throw Error('large')}

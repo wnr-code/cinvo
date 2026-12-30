@@ -32,7 +32,7 @@ export function parseNetshortDetail(html, expectedId) {
       }
       if (!episodes.length || typeof obj.shortPlayName !== 'string') return null;
       const result = {provider:'netshort', originalId:expectedId, title:obj.shortPlayName.slice(0,240), synopsis:typeof obj.shotIntroduce === 'string' ? obj.shotIntroduce.slice(0,4000) : '', episodes};
-      // Language variants are separate source identities, linked only when the source provides the mapping.
+
       const indonesian=obj.languageDetail?.id_ID?.value1;
       if(typeof indonesian==='string' && /^\/id\/episode\/[a-z0-9-]{1,200}-[0-9]{1,30}$/i.test(indonesian)) result.indonesianPath=indonesian;
       const marker2 = '"initialCurrentEpisodeInfo":', start = text.indexOf(marker2);

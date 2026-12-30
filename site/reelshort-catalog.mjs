@@ -1,4 +1,4 @@
-// ReelShort public homepage metadata only. This adapter does not extract playback data.
+
 const ORIGIN = 'https://www.reelshort.com';
 const MAX_BYTES = 2_000_000;
 const SKIP = new Set(['start_play','video','stream','play_url','token','chapters','episode_list']);
@@ -24,7 +24,7 @@ export function parseReelshortHome(raw) {
   }
   return items.size ? {provider:'reelshort',items:[...items.values()]} : {error:'provider_empty_or_changed'};
 }
-// The localized homepages (/ and /id/) each carry their own public shelf data.
+
 export async function getReelshortCatalog(fetcher=fetch, Rewriter=globalThis.HTMLRewriter, language='en') {
   const prefix = language === 'id' ? '/id' : '';
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
@@ -50,7 +50,7 @@ export async function getReelshortCatalog(fetcher=fetch, Rewriter=globalThis.HTM
     await transformed.arrayBuffer();
     const parsed=parseReelshortHome(json);
     if (parsed.error) return parsed;
-    // Clients open a title through its source page path; keep the locale segment.
+
     parsed.items=parsed.items.map(item=>({...item,sourceUrl:ORIGIN+prefix+'/movie/'+item.originalId}));
     return parsed;
   } catch { return {error:'provider_unavailable'}; } finally { clearTimeout(timer); }

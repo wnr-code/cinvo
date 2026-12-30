@@ -1,4 +1,4 @@
-// Zevo Pay callbacks: verified and reconciled against CINVO donation attempts.
+
 import { processDonationPaid } from "./donation.mjs";
 const MAX_BYTES = 65536;
 const response = (body, status) => new Response(body, {status, headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}});

@@ -35,7 +35,7 @@ export async function getReelshortDetail(path, fetcher=fetch) {
     if (page.error) return page;
     const result = parseReelshortDetail(page.text, target.bookId);
     if (result.error) return result;
-    // The source chapter id is the episode identity clients already validate.
+
     result.episodes = result.episodes.map(({number, chapterId, locked}) => ({originalId:chapterId, number, locked}));
     return result;
   } catch { return {error:'provider_unavailable'}; } finally { clearTimeout(timer); }

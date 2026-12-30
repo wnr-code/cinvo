@@ -18,7 +18,7 @@ export function shortmaxSnapshotFor(language) {
 }
 export function mergeShortmaxCatalog(live,snapshot,language='id') {
   const result=new Map();
-  // Live entries come first; they can add current details to a snapshot item.
+
   for(const source of [live?.provider==='shortmax'&&Array.isArray(live.items)?live.items:[],snapshot]) {
     for(const raw of source) {
       if(!validItem(raw,language))continue;

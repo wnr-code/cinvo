@@ -49,8 +49,8 @@ async function fetchEpisode(path,number,fetcher){
 }
 export async function getFlickreelsDetail(path,fetcher=fetch){return fetchEpisode(path,1,fetcher)}
 export async function getFlickreelsPlayback(path,number,fetcher=fetch){
- // The requested public episode page contains its chapter list and its own media.
- // Fetch it fresh, once per request; do not persist expiring media URLs.
+
+
  const page=await fetchEpisode(path,number,fetcher);if(page.error)return page;
  const ep=page.episodes.find(e=>e.number===number);if(!ep)return {error:'episode_not_found'};
  if(ep.locked===true)return {error:'source_locked'};if(ep.locked!==false)return {error:'access_unknown'};

@@ -1,4 +1,4 @@
-// Parser for ReelShort's public Next.js page data. No account, paywall or DRM handling.
+
 import { decodeEntities } from './netshort-catalog.mjs';
 const MAX_HTML = 2_000_000;
 const BOOK = /^[0-9a-f]{24}$/i;

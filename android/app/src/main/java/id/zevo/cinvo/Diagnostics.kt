@@ -5,7 +5,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
 
-// Only fixed category names are sent. No URL, title, device ID, exception or stack trace leaves the app.
+
 internal object Diagnostics {
     private val executor = Executors.newSingleThreadExecutor()
     private val allowed = setOf("android_crash", "android_video_failure", "android_shortmax_video_failure", "android_netshort_video_failure", "android_flickreels_video_failure", "android_reelshort_video_failure", "android_reelshort_client_fetch_failure", "android_moboreels_video_failure", "android_sereal_video_failure", "android_image_failure")
@@ -63,7 +63,7 @@ internal object Diagnostics {
                     if (event == "android_crash") edit.remove("pending_crash")
                     edit.apply()
                 }
-            } catch (_: Exception) { /* Nonfatal; retry a pending crash next launch. */ }
+            } catch (_: Exception) {                                                    }
             finally { connection?.disconnect() }
         }
     }

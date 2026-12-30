@@ -11,7 +11,7 @@ import java.io.File
 import java.nio.ByteOrder
 import kotlin.coroutines.coroutineContext
 
-/** Decodes the already-authorized, free MP4 independently; it never changes the player's audio path. */
+
 internal suspend fun transcribeEpisodeAudio(
     mediaUrl: String,
     modelDir: File,

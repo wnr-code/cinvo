@@ -1,9 +1,9 @@
 package id.zevo.cinvo
 
-/** A generated caption is bound to a particular playback session, never just an episode number. */
+
 internal data class GeneratedCaption(val startMs: Long, val endMs: Long, val text: String)
 
-/** Small, bounded timeline; stale inference results are rejected when a new session begins. */
+
 internal class CaptionTimeline(private val limit: Int = 500) {
     init { require(limit > 0) }
     private var generation = 0L
@@ -27,7 +27,7 @@ internal class CaptionTimeline(private val limit: Int = 500) {
 
     @Synchronized fun first(): GeneratedCaption? = cues.firstOrNull()
 
-    /** Start inclusive, end exclusive. Most recently starting overlapping cue takes precedence. */
+
     @Synchronized fun at(positionMs: Long): GeneratedCaption? =
         cues.asReversed().firstOrNull { positionMs >= it.startMs && positionMs < it.endMs }
 }
