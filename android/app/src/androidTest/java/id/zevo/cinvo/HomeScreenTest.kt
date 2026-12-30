@@ -83,6 +83,16 @@ class HomeScreenTest {
             }
         }
     }
+    @Test fun reelshortLiveTitleLoadsEpisodesInApp() {
+        openNetshort()
+        compose.onNodeWithText("NetShort · ", substring=true).performClick()
+        compose.onNodeWithText("ReelShort", substring=false).performClick()
+        compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("ReelShort · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("REELSHORT · SHORT DRAMA"))
+        compose.onAllNodesWithText("REELSHORT · SHORT DRAMA")[0].performClick()
+        compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("Episode 1", substring=false).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Episode 1", substring=false).assertIsDisplayed()
+    }
     @Test fun liveCatalogOpensAnInAppDetailNotExternalBrowser() {
         openNetshort()
         compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("NETSHORT · SHORT DRAMA"))
