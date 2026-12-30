@@ -26,6 +26,7 @@ import { getPublicCatalog } from "./public-catalog.mjs";
 import { mergeFlickreelsCatalog, flickreelsSnapshotFor } from "./flickreels-catalog.mjs";
 import { mergeShortmaxCatalog, shortmaxSnapshotFor } from "./shortmax-catalog.mjs";
 import { shortmaxSnapshotDetail } from "./shortmax-snapshot-detail.mjs";
+import { getWeTVCatalog, getWeTVDetail } from "./wetv-catalog.mjs";
 export default { async fetch(request, env, ctx) {
   const url = new URL(request.url);
   if (url.pathname === "/api/v1/client-report") return clientReport(request, env, ctx);
@@ -33,6 +34,17 @@ export default { async fetch(request, env, ctx) {
   if (url.pathname === "/api/donasi/metode") return donationMethods(request, env);
   if (url.pathname === "/api/donasi/buat") return createDonation(request, env);
   if (url.pathname === "/api/donasi/status") return donationStatus(request, env);
+  if (url.pathname === "/api/v1/providers/wetv/catalog") {
+    if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
+    const language=url.searchParams.get('lang')==='en'?'en':'id';
+    const result=await getWeTVCatalog(fetch,globalThis.HTMLRewriter,language);
+    return Response.json(result,{status:result.error?503:200,headers:{"Cache-Control":result.error?"no-store":"public, max-age=120"}});
+  }
+  if (url.pathname === "/api/v1/providers/wetv/detail") {
+    if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
+    const result=await getWeTVDetail(url.searchParams.get('path'));
+    return Response.json(result,{status:result.error==='invalid_path'?400:result.error?503:200,headers:{"Cache-Control":result.error?"no-store":"public, max-age=120"}});
+  }
   if (url.pathname === "/api/v1/providers/internet-archive/catalog") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
     return Response.json(archiveCatalog,{headers:{"Cache-Control":"public, max-age=300"}});
