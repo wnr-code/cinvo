@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -588,7 +589,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             when (state) {
-                CatalogState.Loading -> item { Row(Modifier.padding(22.dp),verticalAlignment=Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp);Spacer(Modifier.width(12.dp));Text(tr(language,"Memuat katalog...","Loading catalog..."),color=Muted) } }
+                CatalogState.Loading -> item { LazyRow(contentPadding=PaddingValues(horizontal=18.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)) { items(4) { PosterLoadingCard() } } }
                 CatalogState.Unavailable -> item { Column(Modifier.padding(20.dp)) { Text(tr(language,"Katalog belum dapat dimuat.","The catalog is unavailable."),color=Color.White);Spacer(Modifier.height(6.dp));Text(tr(language,"Periksa koneksi dan coba lagi.","Check your connection and try again."),color=Muted,fontSize=12.sp);TextButton(onClick={reload++}){Text(tr(language,"Coba lagi","Try again"),color=Cyan)} } }
                 is CatalogState.Ready -> {
                     if(titles.isEmpty()) item { Text(tr(language,"Tidak ada judul yang cocok.","No matching titles."),color=Muted,modifier=Modifier.padding(20.dp)) }
@@ -601,6 +602,78 @@ class MainActivity : ComponentActivity() {
                 }
             }
             item { Spacer(Modifier.height(16.dp));Text(tr(language,"Katalog dari platform terpilih. Ketersediaan video dan subtitle mengikuti sumber.","Catalog from the selected platform. Video and subtitle availability depends on the source."),color=Muted,fontSize=11.sp,lineHeight=17.sp,modifier=Modifier.padding(horizontal=20.dp)) }
+        }
+    }
+}
+
+@Composable private fun PosterShimmer(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label="poster-shimmer")
+    val shift by transition.animateFloat(
+        initialValue=-1f,
+        targetValue=2f,
+        animationSpec=infiniteRepeatable(tween(1100,easing=LinearEasing)),
+        label="poster-shimmer-shift"
+    )
+    Box(
+        modifier.background(
+            Brush.linearGradient(
+                colors=listOf(Color(0xFF20232D),Color(0xFF3A3E4B),Color(0xFF20232D)),
+                start=Offset(shift*420f,0f),
+                end=Offset((shift+1f)*420f,420f)
+            )
+        )
+    )
+}
+
+@Composable private fun CinvoPosterImage(
+    model: String?,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+    onError: (() -> Unit)? = null
+) {
+    var loading by remember(model) { mutableStateOf(!model.isNullOrBlank()) }
+    Box(modifier.background(Panel)) {
+        AsyncImage(
+            model=model,
+            contentDescription=null,
+            contentScale=contentScale,
+            placeholder=painterResource(R.drawable.cinvo_poster_fallback),
+            error=painterResource(R.drawable.cinvo_poster_fallback),
+            fallback=painterResource(R.drawable.cinvo_poster_fallback),
+            onLoading={ loading=true },
+            onSuccess={ loading=false },
+            onError={ loading=false;onError?.invoke() },
+            modifier=Modifier.fillMaxSize()
+        )
+        if(loading) PosterShimmer(Modifier.fillMaxSize())
+    }
+}
+
+@Composable private fun PosterLoadingCard(modifier: Modifier = Modifier) {
+    Column(modifier.width(114.dp).clip(RoundedCornerShape(14.dp)).background(Panel)) {
+        PosterShimmer(Modifier.fillMaxWidth().height(147.dp))
+        Spacer(Modifier.height(8.dp))
+        PosterShimmer(Modifier.fillMaxWidth(.78f).padding(horizontal=8.dp).height(9.dp))
+        Spacer(Modifier.height(6.dp))
+        PosterShimmer(Modifier.fillMaxWidth(.58f).padding(horizontal=8.dp).height(9.dp))
+        Spacer(Modifier.height(10.dp))
+    }
+}
+
+@Composable private fun EpisodeLoadingRows() {
+    Column(Modifier.fillMaxWidth().padding(horizontal=20.dp)) {
+        repeat(5) {
+            Row(
+                Modifier.fillMaxWidth().padding(vertical=5.dp).clip(RoundedCornerShape(14.dp)).background(Panel).padding(14.dp),
+                verticalAlignment=Alignment.CenterVertically
+            ) {
+                PosterShimmer(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)))
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(7.dp)) {
+                    PosterShimmer(Modifier.fillMaxWidth(.46f).height(12.dp).clip(RoundedCornerShape(6.dp)))
+                    PosterShimmer(Modifier.fillMaxWidth(.72f).height(9.dp).clip(RoundedCornerShape(6.dp)))
+                }
+            }
         }
     }
 }
@@ -640,7 +713,7 @@ class MainActivity : ComponentActivity() {
                 Box(Modifier.fillMaxWidth().padding(horizontal=14.dp).height(320.dp).clip(RoundedCornerShape(24.dp)).background(Panel).testTag("home-hero")) {
                     Crossfade(targetState=hero,label="hero-transition",animationSpec=tween(550)) { item ->
                         Box(Modifier.fillMaxSize()) {
-                            AsyncImage(model=item?.coverUrl,contentDescription=null,contentScale=ContentScale.Crop,placeholder=painterResource(R.drawable.cinvo_poster_fallback),error=painterResource(R.drawable.cinvo_poster_fallback),fallback=painterResource(R.drawable.cinvo_poster_fallback),modifier=Modifier.fillMaxSize())
+                            CinvoPosterImage(item?.coverUrl,modifier=Modifier.fillMaxSize())
                             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x22100D1A),Color(0x66100D1A),Color(0xF5100D1A)))))
                             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xAA100D1A),Color.Transparent))))
                             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(18.dp)) {
@@ -687,7 +760,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         CatalogState.Unavailable -> Text(tr(language,"Katalog belum dapat dimuat.","Catalog unavailable."),color=Muted,fontSize=12.sp,modifier=Modifier.padding(horizontal=20.dp,vertical=10.dp))
-                        else -> Row(Modifier.padding(horizontal=20.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){CircularProgressIndicator(Modifier.size(17.dp),strokeWidth=2.dp,color=Pink);Spacer(Modifier.width(10.dp));Text(tr(language,"Memuat katalog…","Loading catalog…"),color=Muted,fontSize=11.sp)}
+                        else -> LazyRow(contentPadding=PaddingValues(horizontal=18.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){items(3){PosterLoadingCard()}}
                     }
                 }
             }
@@ -720,7 +793,7 @@ class MainActivity : ComponentActivity() {
     val context=LocalContext.current
     Column(Modifier.width(114.dp).clip(RoundedCornerShape(14.dp)).background(Panel).clickable(onClick=onOpen)) {
         Box(Modifier.fillMaxWidth().height(147.dp)) {
-            AsyncImage(model=title.coverUrl,contentDescription=null,contentScale=ContentScale.Crop,placeholder=painterResource(R.drawable.cinvo_poster_fallback),error=painterResource(R.drawable.cinvo_poster_fallback),fallback=painterResource(R.drawable.cinvo_poster_fallback),onError={ if(title.coverUrl!=null) Diagnostics.send(context,"android_image_failure") },modifier=Modifier.fillMaxSize())
+            CinvoPosterImage(title.coverUrl,modifier=Modifier.fillMaxSize(),onError={ if(title.coverUrl!=null) Diagnostics.send(context,"android_image_failure") })
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0xAA0D0B13)))))
             Text(title.provider.uppercase(),modifier=Modifier.align(Alignment.BottomStart).padding(7.dp),color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Black)
         }
@@ -732,7 +805,7 @@ class MainActivity : ComponentActivity() {
     val context=LocalContext.current
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Panel).clickable(onClick=onOpen)) {
         Box(Modifier.fillMaxWidth().height(210.dp).background(Brush.linearGradient(listOf(Color(0xFF322352),Color(0xFF692E5D))))) {
-            AsyncImage(model=title.coverUrl,contentDescription=null,contentScale=ContentScale.Crop,placeholder=painterResource(R.drawable.cinvo_poster_fallback),error=painterResource(R.drawable.cinvo_poster_fallback),fallback=painterResource(R.drawable.cinvo_poster_fallback),onError={ if(title.coverUrl!=null) Diagnostics.send(context,"android_image_failure") },modifier=Modifier.fillMaxSize())
+            CinvoPosterImage(title.coverUrl,modifier=Modifier.fillMaxSize(),onError={ if(title.coverUrl!=null) Diagnostics.send(context,"android_image_failure") })
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0xB80D0B13)))))
             Text((platforms.firstOrNull { it.id==title.provider }?.display ?: title.provider).uppercase()+" · SHORT DRAMA",modifier=Modifier.align(Alignment.BottomStart).padding(10.dp),fontSize=8.sp,color=Color.White,letterSpacing=.4.sp,fontWeight=FontWeight.Bold)
         }
@@ -753,7 +826,7 @@ class MainActivity : ComponentActivity() {
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal=20.dp, vertical=12.dp),horizontalArrangement=Arrangement.spacedBy(18.dp)) {
                     Box(Modifier.width(115.dp).height(170.dp).clip(RoundedCornerShape(18.dp)).background(Panel)) {
-                        if (title.coverUrl != null) AsyncImage(model=title.coverUrl,contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
+                        CinvoPosterImage(title.coverUrl,modifier=Modifier.fillMaxSize())
                     }
                     Column(Modifier.weight(1f)) {
                         Text("CINVO  ·  SHORT DRAMA",color=Pink,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=.8.sp)
@@ -768,7 +841,7 @@ class MainActivity : ComponentActivity() {
                 Spacer(Modifier.height(10.dp))
             }
             when(val detail=state) {
-                DetailState.Loading -> item { CircularProgressIndicator(Modifier.padding(20.dp).size(24.dp),strokeWidth=2.dp) }
+                DetailState.Loading -> item { EpisodeLoadingRows() }
                 DetailState.Unavailable -> item { Column(Modifier.padding(20.dp)) { Text(tr(language,"Daftar episode belum dapat dimuat.","Episodes could not be loaded."),color=Muted);TextButton(onClick={retry++}){Text(tr(language,"Coba lagi","Try again"))} } }
                 is DetailState.Ready -> items(detail.value.episodes, key={it.id+":"+it.number}) { episode ->
                     val canPlay = episode.locked == false || title.provider == "wetv"
