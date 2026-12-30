@@ -88,7 +88,11 @@ export default { async fetch(request, env, ctx) {
     if(result.playback)delete result.playback;
     return Response.json(result,{status:result.error==='invalid_path'?400:result.error?503:200,headers:{"Cache-Control":result.error?"no-store":"public, max-age=120"}});
   }
-  if (url.pathname === "/api/v1/providers/shortmax/proxy-v1.m3u8" || url.pathname === "/api/v1/providers/shortmax/segment") return handleShortmaxProxy(request);
+  if (url.pathname === "/api/v1/providers/shortmax/proxy-v1.m3u8" || url.pathname === "/api/v1/providers/shortmax/segment") {
+    const response = await handleShortmaxProxy(request);
+    if (!response.ok) queueProviderFailure(ctx,env,"shortmax","playback",{error:`upstream_http_${response.status}`,upstreamStatus:response.status});
+    return response;
+  }
   if (url.pathname === "/api/v1/providers/shortmax/detail") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
     const path=url.searchParams.get('path');
@@ -192,7 +196,7 @@ export default { async fetch(request, env, ctx) {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
     const language=url.searchParams.get('lang')==='en'?'en':'id';
     const result = await getNetshortCatalog(fetch,globalThis.HTMLRewriter,language);
-    if (result.error && env?.LAPORAN_APP_KEY && ctx?.waitUntil) ctx.waitUntil(reportServerFailure("netshort_catalog_failure", env));
+    queueProviderFailure(ctx,env,"netshort","catalog",result);
     return Response.json(result, {status:result.error ? 503 : 200, headers:{"Cache-Control":result.error ? "no-store" : "public, max-age=120"}});
   }
   if (!["GET", "HEAD"].includes(request.method)) return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET, HEAD"}});
