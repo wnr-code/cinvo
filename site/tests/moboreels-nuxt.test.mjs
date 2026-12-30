@@ -38,7 +38,7 @@ test('a } ( inside a string argument is not mistaken for the call site', () => {
 test('rejects missing anchor, mismatched argument count and broken payloads', () => {
   assert.equal(parseNuxtPayload('<html>no payload</html>'), null);
   assert.equal(parseNuxtPayload(page('a,b', 'x=a;', '"only-one"')), null);
-  assert.equal(parseNuxtPayload(page('a,b', 'x=a;', '"one",', null)), null);
+  assert.equal(parseNuxtPayload(page('a,b', 'x=a;', '"one",')), null);
   assert.equal(parseNuxtPayload(page('a,bad-name$', 'x=a;', '"one","two"')), null);
   assert.equal(parseNuxtPayload(page('a', 'x=a;', '"unterminated')), null);
 });
