@@ -21,6 +21,9 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -362,7 +365,7 @@ class MainActivity : ComponentActivity() {
     BackHandler { showHome=true;query="" }
     if (pickerOpen) {
         AlertDialog(onDismissRequest={pickerOpen=false}, title={Text(tr(language,"Pilih platform","Choose platform"))},
-            text={ Column { platforms.forEach { platform ->
+            text={ Column(Modifier.verticalScroll(rememberScrollState()).testTag("platform-picker-list")) { platforms.forEach { platform ->
                 TextButton(onClick={if(provider != platform){state=CatalogState.Loading;provider=platform;query=""};pickerOpen=false},enabled=platform.ready,modifier=Modifier.fillMaxWidth()) {
                     Text(if(platform.id=="shortmax") tr(language,"Arsip","Archive") else platform.display,modifier=Modifier.weight(1f),color=if(platform.ready)Color.White else Muted)
 
@@ -396,10 +399,10 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 Spacer(Modifier.height(16.dp))
-                Row(Modifier.fillMaxWidth().padding(horizontal=18.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=18.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     platforms.filter { it.ready && it.id != "shortmax" }.forEach { source ->
                         val active = provider.id == source.id
-                        Row(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if(active) Pink.copy(alpha=.25f) else Panel).clickable { if(provider != source){state=CatalogState.Loading;provider=source;query=""} }.semantics { contentDescription="Platform ${source.display}" }.padding(horizontal=8.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {
+                        Row(Modifier.clip(RoundedCornerShape(50)).background(if(active) Pink.copy(alpha=.25f) else Panel).clickable { if(provider != source){state=CatalogState.Loading;provider=source;query=""} }.semantics { contentDescription="Platform ${source.display}" }.padding(horizontal=8.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {
                             Text(if(active) "●  " else "○  ",color=if(active) Pink else Muted,fontSize=9.sp)
                             Text(source.display,modifier=Modifier.clearAndSetSemantics { },color=if(active) Color.White else Muted,fontSize=10.sp,fontWeight=FontWeight.Bold,maxLines=1)
                         }

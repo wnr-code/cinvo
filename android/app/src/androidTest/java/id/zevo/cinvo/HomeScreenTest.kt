@@ -83,6 +83,22 @@ class HomeScreenTest {
             }
         }
     }
+    @Test fun moboreelsAndSerealCatalogsAppearAndOpenDetails() {
+        openNetshort()
+        var selectedProvider = "NetShort"
+        for ((provider, label) in listOf("MoboReels" to "MOBOREELS · SHORT DRAMA", "Sereal+" to "SEREAL+ · SHORT DRAMA")) {
+            compose.onNodeWithText(selectedProvider + " · ", substring=true).performClick()
+            compose.onNodeWithTag("platform-picker-list").performScrollToNode(hasText(provider, substring=false))
+            compose.onNodeWithText(provider, substring=false).performClick()
+            compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText(provider + " · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("catalog-list").performScrollToNode(hasText(label))
+            compose.onAllNodesWithText(label)[0].performClick()
+            compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("Episode 1", substring=false).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Episode 1", substring=false).assertIsDisplayed()
+            compose.onNodeWithText("‹  Kembali").performClick()
+            selectedProvider = provider
+        }
+    }
     @Test fun liveCatalogOpensAnInAppDetailNotExternalBrowser() {
         openNetshort()
         compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("NETSHORT · SHORT DRAMA"))
