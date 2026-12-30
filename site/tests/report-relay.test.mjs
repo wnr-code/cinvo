@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import {reportServerFailure} from '../report-relay.mjs';
 test('no secret or unknown event never sends',async()=>{
  let calls=0;const f=async()=>{calls++;return new Response('',{status:200})};
- assert.equal((await reportServerFailure('netshort_catalog_failure',{},0,f)).sent,false);
- assert.equal((await reportServerFailure('arbitrary-user-text',{LAPORAN_APP_KEY:'test'},0,f)).sent,false);
+ assert.equal((await reportServerFailure('netshort_catalog_failure',{},f)).sent,false);
+ assert.equal((await reportServerFailure('arbitrary-user-text',{LAPORAN_APP_KEY:'test'},f)).sent,false);
  assert.equal(calls,0);
 });
 test('fixed sanitized payload and stable category idempotency key',async()=>{
  const calls=[];const f=async(url,opts)=>{calls.push({url,opts});return new Response('',{status:200})};
  const env={LAPORAN_APP_KEY:'test-only'};
- await reportServerFailure('netshort_catalog_failure',env,5000,f);
- await reportServerFailure('netshort_catalog_failure',env,10000,f);
+ await reportServerFailure('netshort_catalog_failure',env,f);
+ await reportServerFailure('netshort_catalog_failure',env,f);
  assert.equal(calls[0].url,'https://bug.zevo.biz.id/api/v1/report');
  assert.equal(calls[0].opts.redirect,'manual');
  assert.equal(calls[0].opts.headers['idempotency-key'],calls[1].opts.headers['idempotency-key']);
