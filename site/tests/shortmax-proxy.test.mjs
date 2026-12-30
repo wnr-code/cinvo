@@ -24,3 +24,40 @@ test('rechecks access before using a cached playlist',async()=>{
  assert.equal((await handleShortmaxProxy(new Request(url),f,FakeRewriter)).status,200);assert.equal(playlistLoads,1);
  locked=true;assert.equal((await handleShortmaxProxy(new Request(url),f,FakeRewriter)).status,403);assert.equal(playlistLoads,1);
 });
+
+
+test('selects the highest-bandwidth variant before exposing media segments',async()=>{
+ const media=html([{shortPlayId:1,episodeList:2},123,[3],{episodeNum:4,encryptedVideoUrl:5},1,JSON.stringify({video_720:'https://akamai-static.shorttv.live/master.m3u8'})]);
+ const seen=[];
+ const f=async u=>{
+  seen.push(String(u));
+  if(String(u)==='https://www.shorttv.live/id/drama/test-123-1')return new Response(media);
+  if(String(u)==='https://akamai-static.shorttv.live/master.m3u8')return new Response('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1800000\nhigh/index.m3u8\n');
+  if(String(u)==='https://akamai-static.shorttv.live/high/index.m3u8')return new Response('#EXTM3U\n#EXTINF:4,\nseg-1.ts\n#EXTINF:4,\nseg-2.ts\n');
+  if(String(u)==='https://akamai-static.shorttv.live/seg-1.ts'||String(u)==='https://akamai-static.shorttv.live/seg-2.ts')return new Response(new Uint8Array([0x47,0x40,0,0]));
+  return new Response('missing',{status:404});
+ };
+ class FakeRewriter{
+  constructor(){this.h={}}
+  on(selector,handler){this.h[selector]=handler;return this}
+  transform(){
+   const elem=o=>({getAttribute:k=>o[k]??null});
+   if(this.h['a.episode[href]']){
+    this.h['meta[property]'].element(elem({property:'og:title',content:'Test'}));
+    this.h['meta[property]'].element(elem({property:'og:url',content:'https://www.shorttv.live/id/drama/test-123'}));
+    this.h['a.episode[href]'].element(elem({href:'/id/episode/test-123-1'}));
+   }else{
+    this.h['meta[property]'].element(elem({property:'og:url',content:'https://www.shorttv.live/id/episode/test-123-1'}));
+    this.h['a.all-episodes-list-item[href]'].element(elem({href:'/id/episode/test-123-1',class:'all-episodes-list-item'}));
+   }
+   return new Response('ok');
+  }
+ }
+ const url='https://cinvo.test/api/v1/providers/shortmax/proxy-v1.m3u8?path=%2Fid%2Fdrama%2Ftest-123&episode=1';
+ const response=await handleShortmaxProxy(new Request(url),f,FakeRewriter);
+ assert.equal(response.status,200);
+ const body=await response.text();
+ assert.match(body,/segment\?path=/);
+ assert.ok(seen.includes('https://akamai-static.shorttv.live/high/index.m3u8'));
+ assert.ok(!seen.includes('https://akamai-static.shorttv.live/low/index.m3u8'));
+});
