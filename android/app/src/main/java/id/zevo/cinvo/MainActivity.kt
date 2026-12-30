@@ -327,7 +327,7 @@ class MainActivity : ComponentActivity() {
         AlertDialog(onDismissRequest={pickerOpen=false}, title={Text(tr(language,"Pilih platform","Choose platform"))},
             text={ Column { platforms.forEach { platform ->
                 TextButton(onClick={if(provider != platform){state=CatalogState.Loading;provider=platform;query=""};pickerOpen=false},enabled=platform.ready,modifier=Modifier.fillMaxWidth()) {
-                    Text(platform.display,modifier=Modifier.weight(1f),color=if(platform.ready)Color.White else Muted)
+                    Text(platform.display + if(platform.id=="shortmax") tr(language," · Arsip"," · Archived") else "",modifier=Modifier.weight(1f),color=if(platform.ready)Color.White else Muted)
                     if(!platform.ready) Text(tr(language,"Belum tersedia","Not available"),fontSize=10.sp,color=Muted)
                     else if(platform.id==provider.id) Text("✓",color=Cyan)
                 }
@@ -472,7 +472,7 @@ class MainActivity : ComponentActivity() {
                 Column(Modifier.fillMaxWidth().padding(top=14.dp,bottom=8.dp)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal=20.dp),verticalAlignment=Alignment.CenterVertically) {
                         Box(Modifier.width(3.dp).height(34.dp).clip(RoundedCornerShape(4.dp)).background(Brush.verticalGradient(listOf(Pink,Purple))))
-                        Spacer(Modifier.width(10.dp));Column(Modifier.weight(1f)) {Text(source.display,fontSize=19.sp,fontWeight=FontWeight.Black,color=Color.White);Text(tr(language,"KOLEKSI PLATFORM","PLATFORM COLLECTION"),fontSize=9.sp,color=Muted,letterSpacing=.8.sp)}
+                        Spacer(Modifier.width(10.dp));Column(Modifier.weight(1f)) {Text(source.display + if(source.id=="shortmax") tr(language," · Arsip"," · Archived") else "",fontSize=19.sp,fontWeight=FontWeight.Black,color=Color.White);Text(tr(language,"KOLEKSI PLATFORM","PLATFORM COLLECTION"),fontSize=9.sp,color=Muted,letterSpacing=.8.sp)}
                         TextButton(onClick={onBrowse(source.id)},contentPadding=PaddingValues(horizontal=8.dp)) {Text(tr(language,"Lihat semua ›","View all ›"),fontSize=11.sp,color=Cyan,fontWeight=FontWeight.Bold)}
                     }
                     Spacer(Modifier.height(10.dp))
