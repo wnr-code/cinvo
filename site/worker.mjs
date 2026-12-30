@@ -8,6 +8,11 @@ import { getNetshortCatalog } from "./netshort-catalog.mjs";
 import { getNetshortDetail, getNetshortPlayback } from "./netshort-detail.mjs";
 import { getReelshortCatalog } from "./reelshort-catalog.mjs";
 import { getReelshortDetail, getReelshortPlayback } from "./reelshort-detail.mjs";
+import { getMoboreelsCatalog } from "./moboreels-catalog.mjs";
+import { getMoboreelsDetail, getMoboreelsPlayback } from "./moboreels-detail.mjs";
+import { handleMoboreelsMedia } from "./moboreels-proxy.mjs";
+import { getSerealCatalog } from "./sereal-catalog.mjs";
+import { getSerealDetail, getSerealPlayback } from "./sereal-detail.mjs";
 import { getShortmaxDetail } from "./shortmax-detail.mjs";
 import { handleShortmaxProxy } from "./shortmax-proxy.mjs";
 import { getFlickreelsDetail, getFlickreelsPlayback } from "./flickreels-detail.mjs";
@@ -77,6 +82,51 @@ export default { async fetch(request, env, ctx) {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
     const result=await getReelshortDetail(url.searchParams.get('path'));
     return Response.json(result,{status:result.error === 'invalid_path' ? 400 : result.error ? 503 : 200,headers:{"Cache-Control":result.error?"no-store":"public, max-age=120"}});
+  }
+  if (url.pathname === "/api/v1/providers/moboreels/catalog") {
+    if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
+    const language=url.searchParams.get('lang')==='id'?'id':'en';
+    const result = await getMoboreelsCatalog(fetch, globalThis.HTMLRewriter, language);
+    return Response.json(result, {status:result.error ? 503 : 200, headers:{"Cache-Control":result.error ? "no-store" : "public, max-age=120"}});
+  }
+  if (url.pathname === "/api/v1/providers/moboreels/detail") {
+    if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
+    const result=await getMoboreelsDetail(url.searchParams.get('path'));
+    return Response.json(result,{status:result.error === 'invalid_path' ? 400 : result.error ? 503 : 200,headers:{"Cache-Control":result.error?"no-store":"public, max-age=120"}});
+  }
+  if (url.pathname === "/api/v1/providers/moboreels/playback") {
+    if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
+    const raw=url.searchParams.get('episode');
+    const number=typeof raw==='string' && /^[1-9][0-9]{0,4}$/.test(raw) ? Number(raw) : NaN;
+    const path=url.searchParams.get('path');
+    const result=await getMoboreelsPlayback(path,number);
+    if (!result.error) {
+      // The signed CDN URL is only playable with a Referer the client cannot
+      // send; clients receive the worker relay instead.
+      const relay=new URL(request.url).origin+'/api/v1/providers/moboreels/media?path='+encodeURIComponent(path)+'&episode='+number;
+      result.url=relay;
+    }
+    const status=result.error==='invalid_path'||result.error==='invalid_episode'?400:result.error==='episode_not_found'?404:result.error==='source_locked'||result.error==='access_unknown'?403:result.error?503:200;
+    return Response.json(result,{status,headers:{"Cache-Control":"no-store"}});
+  }
+  if (url.pathname === "/api/v1/providers/moboreels/media") return handleMoboreelsMedia(request);
+  if (url.pathname === "/api/v1/providers/sereal/catalog") {
+    if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
+    const result = await getSerealCatalog(fetch);
+    return Response.json(result, {status:result.error ? 503 : 200, headers:{"Cache-Control":result.error ? "no-store" : "public, max-age=120"}});
+  }
+  if (url.pathname === "/api/v1/providers/sereal/detail") {
+    if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
+    const result=await getSerealDetail(url.searchParams.get('path'));
+    return Response.json(result,{status:result.error === 'invalid_path' ? 400 : result.error ? 503 : 200,headers:{"Cache-Control":result.error?"no-store":"public, max-age=120"}});
+  }
+  if (url.pathname === "/api/v1/providers/sereal/playback") {
+    if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
+    const raw=url.searchParams.get('episode');
+    const number=typeof raw==='string' && /^[1-9][0-9]{0,4}$/.test(raw) ? Number(raw) : NaN;
+    const result=await getSerealPlayback(url.searchParams.get('path'),number);
+    const status=result.error==='invalid_path'||result.error==='invalid_episode'?400:result.error==='episode_not_found'?404:result.error==='source_locked'||result.error==='access_unknown'?403:result.error?503:200;
+    return Response.json(result,{status,headers:{"Cache-Control":"no-store"}});
   }
   if (url.pathname === "/api/v1/providers/netshort/playback") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
