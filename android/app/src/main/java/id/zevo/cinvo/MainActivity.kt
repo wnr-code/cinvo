@@ -327,7 +327,8 @@ class MainActivity : ComponentActivity() {
         AlertDialog(onDismissRequest={pickerOpen=false}, title={Text(tr(language,"Pilih platform","Choose platform"))},
             text={ Column { platforms.forEach { platform ->
                 TextButton(onClick={if(provider != platform){state=CatalogState.Loading;provider=platform;query=""};pickerOpen=false},enabled=platform.ready,modifier=Modifier.fillMaxWidth()) {
-                    Text(platform.display + if(platform.id=="shortmax") tr(language," · Arsip"," · Archived") else "",modifier=Modifier.weight(1f),color=if(platform.ready)Color.White else Muted)
+                    Text(platform.display,modifier=Modifier.weight(1f),color=if(platform.ready)Color.White else Muted)
+                    if(platform.id=="shortmax") Text(tr(language,"Arsip","Archived"),fontSize=10.sp,color=Muted)
                     if(!platform.ready) Text(tr(language,"Belum tersedia","Not available"),fontSize=10.sp,color=Muted)
                     else if(platform.id==provider.id) Text("✓",color=Cyan)
                 }
