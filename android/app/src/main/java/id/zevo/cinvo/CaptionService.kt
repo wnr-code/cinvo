@@ -45,7 +45,7 @@ internal class CaptionService : Service() {
                     transcribeEpisodeAudio(url, modelDir) { speech ->
                         stage = "translation_inference"
                         val text = translator.translate(speech.text).trim()
-                        if (text.isBlank()) Diagnostics.send(applicationContext, "android_caption_translation_empty_result")
+                        if (text.isBlank()) Diagnostics.send(applicationContext, "android_caption_translation_empty_result", mapOf("phase" to "translation_output", "source_language" to language.name))
                         if (text.isNotBlank() && text.length <= 1000) send(receiver, CUE, Bundle().apply {
                             putLong("start", speech.startMs); putLong("end", speech.endMs); putString("text", text)
                         })
@@ -61,7 +61,7 @@ internal class CaptionService : Service() {
                       "translation_inference" -> "android_caption_translation_inference_failure"
                       else -> "android_caption_speech_recognition_failure"
                   }
-                  Diagnostics.send(applicationContext, event)
+                  Diagnostics.send(applicationContext, event, mapOf("phase" to stage, "source_language" to language.name))
                   send(receiver, ERROR)
               }
         }
