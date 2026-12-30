@@ -26,3 +26,10 @@ test('fixed sanitized payload and stable category idempotency key',async()=>{
  assert.deepEqual(body.metadata,{category:'netshort_catalog_failure'});
  assert.ok(!calls[0].opts.body.includes('test-only'));
 });
+
+test('includes sanitized diagnostic metadata in the relay payload',async()=>{
+ let sent;const f=async(url,opts)=>{sent=JSON.parse(opts.body);return new Response('',{status:200})};
+ await reportServerFailure('android_video_failure',{LAPORAN_APP_KEY:'test-only'},f,4000,{app_version:'0.2.0',provider:'shortmax',phase:'player_error',error_code:'ERROR_CODE_IO_BAD_HTTP_STATUS'});
+ assert.equal(sent.app_version,'0.2.0');
+ assert.deepEqual(sent.metadata,{category:'android_video_failure',diagnostic:{app_version:'0.2.0',provider:'shortmax',phase:'player_error',error_code:'ERROR_CODE_IO_BAD_HTTP_STATUS'}});
+});
