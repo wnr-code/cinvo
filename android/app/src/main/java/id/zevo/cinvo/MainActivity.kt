@@ -822,7 +822,7 @@ class MainActivity : ComponentActivity() {
                     autoCaptionStatus = tr(language,"Memproses suara di perangkat; teks bisa terlambat.","Processing audio on device; captions may be delayed.")
                     val pipeline = GeneratedCaptionTranslator(autoTimeline) { translator.translate(it) }
                     transcribeEpisodeAudio(source.playbackUrl, modelDir) { speech -> pipeline.accept(session, speech.startMs, speech.endMs, speech.text) }
-                    autoCaptionStatus = tr(language,"Terjemahan otomatis siap. Jika terlewat, ulangi episode.","Auto translation ready. Replay if captions were missed.")
+                    autoCaptionStatus = if (autoTimeline.first() != null) tr(language,"Terjemahan otomatis siap. Jika terlewat, ulangi episode.","Auto translation ready. Replay if captions were missed.") else tr(language,"Tidak ada ucapan yang dikenali.","No speech was recognized.")
                 } finally { translator.close() }
             } catch (cancelled: CancellationException) { throw cancelled }
               catch (_: Exception) { autoCaptionStatus = tr(language,"Terjemahan otomatis gagal disiapkan.","Could not prepare automatic translation.") }
@@ -890,7 +890,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             if(autoCaptionText.isNotEmpty()) Text(autoCaptionText, modifier=Modifier.align(Alignment.BottomCenter).padding(start=24.dp,end=24.dp,bottom=125.dp).background(Color.Black.copy(alpha=.72f),RoundedCornerShape(6.dp)).padding(horizontal=10.dp,vertical=5.dp).testTag("generated-caption"),color=Color.White,fontSize=18.sp)
-            if(autoCaptionStatus.isNotEmpty()) Text(autoCaptionStatus,modifier=Modifier.align(Alignment.TopCenter).padding(start=12.dp,end=12.dp,top=105.dp).background(Color.Black.copy(alpha=.72f),RoundedCornerShape(6.dp)).padding(8.dp),color=Color.White,fontSize=11.sp)
+            if(autoCaptionStatus.isNotEmpty()) Text(autoCaptionStatus,modifier=Modifier.align(Alignment.TopCenter).padding(start=12.dp,end=12.dp,top=105.dp).background(Color.Black.copy(alpha=.72f),RoundedCornerShape(6.dp)).padding(8.dp).testTag(autoTimeline.first()?.let { "caption-cue-${it.startMs}-${it.endMs}" } ?: "caption-status"),color=Color.White,fontSize=11.sp)
             if(isPlaying) Text(tr(language,"Memutar","Playing"),modifier=Modifier.align(Alignment.BottomEnd).padding(end=18.dp,bottom=85.dp).background(Color.Black.copy(alpha=.62f),RoundedCornerShape(8.dp)).padding(horizontal=8.dp,vertical=4.dp),color=Color.White,fontSize=10.sp)
             Text(if(subtitleSelected) (if(activeLabel=="Bahasa Indonesia") tr(language,"Subtitle Bahasa Indonesia aktif","Indonesian subtitles active") else "Subtitle: $activeLabel") else tr(language,"Subtitle belum aktif / tidak tersedia","Subtitles off or unavailable"),modifier=Modifier.align(Alignment.BottomStart).padding(start=18.dp,bottom=85.dp).background(Color.Black.copy(alpha=.62f),RoundedCornerShape(8.dp)).padding(horizontal=8.dp,vertical=4.dp),color=Color.White,fontSize=10.sp)
         }

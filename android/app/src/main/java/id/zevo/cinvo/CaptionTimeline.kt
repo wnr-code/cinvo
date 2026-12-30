@@ -25,6 +25,8 @@ internal class CaptionTimeline(private val limit: Int = 500) {
         return true
     }
 
+    @Synchronized fun first(): GeneratedCaption? = cues.firstOrNull()
+
     /** Start inclusive, end exclusive. Most recently starting overlapping cue takes precedence. */
     @Synchronized fun at(positionMs: Long): GeneratedCaption? =
         cues.asReversed().firstOrNull { positionMs >= it.startMs && positionMs < it.endMs }

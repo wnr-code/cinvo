@@ -229,17 +229,16 @@ class HomeScreenTest {
         compose.runOnIdle { findPlayer(compose.activity.window.decorView)?.player?.pause() }
         compose.waitUntil(timeoutMillis=900000) {
             val ready=compose.onAllNodesWithText("Terjemahan otomatis siap.",substring=true).fetchSemanticsNodes().isNotEmpty()
-            val failed=compose.onAllNodesWithText("Terjemahan otomatis gagal disiapkan.",substring=true).fetchSemanticsNodes().isNotEmpty()
+            val failed=compose.onAllNodesWithText("Terjemahan otomatis gagal disiapkan.",substring=true).fetchSemanticsNodes().isNotEmpty() || compose.onAllNodesWithText("Tidak ada ucapan yang dikenali.",substring=true).fetchSemanticsNodes().isNotEmpty()
             ready || failed
         }
         compose.onNodeWithText("Terjemahan otomatis siap.",substring=true).assertIsDisplayed()
-        var found=false
-        for (second in 0..120) {
-            compose.runOnIdle { findPlayer(compose.activity.window.decorView)?.player?.seekTo(second * 1000L) }
-            Thread.sleep(250)
-            if (compose.onAllNodesWithTag("generated-caption").fetchSemanticsNodes().isNotEmpty()) { found=true; break }
-        }
-        assertTrue("Teks hasil terjemahan tidak terlihat pada player",found)
+        val tag = compose.onNodeWithText("Terjemahan otomatis siap.",substring=true).fetchSemanticsNode().config.getOrNull(SemanticsProperties.TestTag).orEmpty()
+        val parts=tag.removePrefix("caption-cue-").split("-")
+        assertTrue("Tidak ada waktu subtitle yang valid: $tag", parts.size==2 && parts.all { it.toLongOrNull()!=null })
+        val target=(parts[0].toLong()+parts[1].toLong())/2
+        compose.runOnIdle { findPlayer(compose.activity.window.decorView)?.player?.seekTo(target) }
+        compose.waitUntil(timeoutMillis=30000) { compose.onAllNodesWithTag("generated-caption").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("generated-caption").assertIsDisplayed()
     }
 
