@@ -93,11 +93,33 @@ internal object OfflineSpeechModel {
 }
 
 /** Consumes sequential 16-bit mono PCM frames; callers must serialize access and close it. */
-internal class OfflineSpeechRecognizer(modelDir: File, sampleRate: Int = 16000) : AutoCloseable {
+internal class OfflineSpeechRecognizer(modelDir: File, private val sampleRate: Int = 16000) : AutoCloseable {
     private val model = Model(modelDir.absolutePath)
-    private val recognizer = try { Recognizer(model, sampleRate.toFloat()).also { it.setWords(true) } } catch (e: Exception) { model.close(); throw e }
+    private fun newRecognizer() = Recognizer(model, sampleRate.toFloat()).also { it.setWords(true) }
+    private var recognizer = try { newRecognizer() } catch (e: Exception) { model.close(); throw e }
+    private var totalFrames = 0L
+    private var segmentStart = 0L
+    private val segmentFrames = sampleRate * 3
 
-    fun accept(pcm: ShortArray): SpeechResult? = if (recognizer.acceptWaveForm(pcm, pcm.size)) parse(recognizer.result) else null
+    /** Short independent windows bound native recognizer state. Captions can split at window boundaries. */
+    fun accept(pcm: ShortArray): List<SpeechResult> {
+        val result = mutableListOf<SpeechResult>()
+        var offset = 0
+        while (offset < pcm.size) {
+            val remaining = segmentFrames - (totalFrames - segmentStart).toInt()
+            val count = minOf(remaining, pcm.size - offset)
+            val chunk = pcm.copyOfRange(offset, offset + count)
+            if (recognizer.acceptWaveForm(chunk, chunk.size)) parse(recognizer.result)?.let(result::add)
+            offset += count; totalFrames += count
+            if (totalFrames - segmentStart == segmentFrames.toLong()) {
+                parse(recognizer.finalResult)?.let(result::add)
+                recognizer.close()
+                segmentStart = totalFrames
+                recognizer = newRecognizer()
+            }
+        }
+        return result
+    }
     fun finish(): SpeechResult? = parse(recognizer.finalResult)
     override fun close() { try { recognizer.close() } finally { model.close() } }
 
@@ -110,7 +132,8 @@ internal class OfflineSpeechRecognizer(modelDir: File, sampleRate: Int = 16000) 
         val last = words.optJSONObject(words.length() - 1) ?: return null
         val start = first.optDouble("start", -1.0); val end = last.optDouble("end", -1.0)
         if (!start.isFinite() || !end.isFinite() || start < 0 || end <= start || end > 36000) return null
-        return SpeechResult((start * 1000).toLong(), (end * 1000).toLong(), text)
+        val base = segmentStart * 1000 / sampleRate
+        return SpeechResult(base + (start * 1000).toLong(), base + (end * 1000).toLong(), text)
     }
 }
 internal data class SpeechResult(val startMs: Long, val endMs: Long, val text: String)

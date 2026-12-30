@@ -79,7 +79,7 @@ internal suspend fun transcribeEpisodeAudio(
                                 mono[frame] = (sum / channels).toInt().coerceIn(-32768, 32767).toShort()
                             }
                             if (originMs == null) originMs = (info.presentationTimeUs / 1000).coerceAtLeast(0)
-                            audio.accept(mono)?.let { onSpeech(it.copy(startMs = it.startMs + originMs!!, endMs = it.endMs + originMs!!)) }
+                            audio.accept(mono).forEach { onSpeech(it.copy(startMs = it.startMs + originMs!!, endMs = it.endMs + originMs!!)) }
                         }
                         outputDone = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
                     } finally { decoder.releaseOutputBuffer(outId, false) }

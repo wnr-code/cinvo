@@ -813,19 +813,15 @@ class MainActivity : ComponentActivity() {
         val session = autoTimeline.reset()
         autoCaptionText = ""
         if (player != null && sourceLanguage != null && source?.playbackUrl != null) {
-            try {
-                autoCaptionStatus = tr(language,"Mengunduh atau menyiapkan model di perangkat…","Preparing on-device models…")
-                val modelDir = OfflineSpeechModel.prepare(context, sourceLanguage)
-                val translator = LocalCaptionTranslator(if(sourceLanguage == SpeechLanguage.CHINESE) "zh" else "en")
-                try {
-                    translator.prepare(wifiOnly = false)
-                    autoCaptionStatus = tr(language,"Memproses suara di perangkat; teks bisa terlambat.","Processing audio on device; captions may be delayed.")
-                    val pipeline = GeneratedCaptionTranslator(autoTimeline) { translator.translate(it) }
-                    transcribeEpisodeAudio(source.playbackUrl, modelDir) { speech -> pipeline.accept(session, speech.startMs, speech.endMs, speech.text) }
-                    autoCaptionStatus = if (autoTimeline.first() != null) tr(language,"Terjemahan otomatis siap. Jika terlewat, ulangi episode.","Auto translation ready. Replay if captions were missed.") else tr(language,"Tidak ada ucapan yang dikenali.","No speech was recognized.")
-                } finally { translator.close() }
-            } catch (cancelled: CancellationException) { throw cancelled }
-              catch (_: Exception) { autoCaptionStatus = tr(language,"Terjemahan otomatis gagal disiapkan.","Could not prepare automatic translation.") }
+            captionsFromService(context, source.playbackUrl, sourceLanguage).collect { event ->
+                when(event) {
+                    CaptionEvent.Preparing -> autoCaptionStatus = tr(language,"Mengunduh atau menyiapkan model di perangkat…","Preparing on-device models…")
+                    CaptionEvent.Processing -> autoCaptionStatus = tr(language,"Memproses suara di perangkat; teks bisa terlambat.","Processing audio on device; captions may be delayed.")
+                    is CaptionEvent.Cue -> autoTimeline.add(session,event.value)
+                    CaptionEvent.Done -> autoCaptionStatus = if (autoTimeline.first() != null) tr(language,"Terjemahan otomatis siap. Jika terlewat, ulangi episode.","Auto translation ready. Replay if captions were missed.") else tr(language,"Tidak ada ucapan yang dikenali.","No speech was recognized.")
+                    CaptionEvent.Error -> autoCaptionStatus = tr(language,"Terjemahan otomatis gagal disiapkan.","Could not prepare automatic translation.")
+                }
+            }
         } else autoCaptionStatus = ""
     }
     LaunchedEffect(player, autoLanguage) {

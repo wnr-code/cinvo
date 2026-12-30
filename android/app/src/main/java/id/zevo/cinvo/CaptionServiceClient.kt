@@ -1,0 +1,52 @@
+package id.zevo.cinvo
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.Bundle
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.Message
+import android.os.Messenger
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
+
+internal sealed interface CaptionEvent {
+    data object Preparing : CaptionEvent
+    data object Processing : CaptionEvent
+    data class Cue(val value: GeneratedCaption) : CaptionEvent
+    data object Done : CaptionEvent
+    data object Error : CaptionEvent
+}
+
+internal fun captionsFromService(context: Context, url: String, language: SpeechLanguage) = callbackFlow {
+    val receiver = Messenger(Handler(Looper.getMainLooper()) { message ->
+        when (message.what) {
+            CaptionService.PREPARING -> trySend(CaptionEvent.Preparing)
+            CaptionService.PROCESSING -> trySend(CaptionEvent.Processing)
+            CaptionService.CUE -> trySend(CaptionEvent.Cue(GeneratedCaption(message.data.getLong("start"),message.data.getLong("end"),message.data.getString("text").orEmpty())))
+            CaptionService.DONE -> { trySend(CaptionEvent.Done); close() }
+            CaptionService.ERROR -> { trySend(CaptionEvent.Error); close() }
+        }
+        true
+    })
+    val connection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            if (binder == null) { trySend(CaptionEvent.Error); close(); return }
+            try {
+                Messenger(binder).send(Message.obtain(null, CaptionService.START).apply {
+                    replyTo = receiver
+                    data = Bundle().apply { putString("url", url); putString("language", language.name) }
+                })
+            } catch (_: Exception) { trySend(CaptionEvent.Error); close() }
+        }
+        override fun onServiceDisconnected(name: ComponentName?) { trySend(CaptionEvent.Error); close() }
+        override fun onBindingDied(name: ComponentName?) { trySend(CaptionEvent.Error); close() }
+        override fun onNullBinding(name: ComponentName?) { trySend(CaptionEvent.Error); close() }
+    }
+    val bound = try { context.bindService(Intent(context, CaptionService::class.java), connection, Context.BIND_AUTO_CREATE) } catch (_: Exception) { false }
+    if (!bound) { trySend(CaptionEvent.Error); close() }
+    awaitClose { if (bound) try { context.unbindService(connection) } catch (_: IllegalArgumentException) { } }
+}
