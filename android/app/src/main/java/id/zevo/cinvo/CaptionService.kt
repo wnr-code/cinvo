@@ -52,6 +52,11 @@ internal class CaptionService : Service() {
         }
         true
     })
+    override fun onCreate() {
+        super.onCreate()
+        // ML Kit's automatic initializer runs only in the main app process.
+        com.google.mlkit.common.sdkinternal.MlKitContext.initializeIfNeeded(applicationContext)
+    }
     override fun onBind(intent: Intent?): IBinder = messenger.binder
     override fun onUnbind(intent: Intent?): Boolean { job?.cancel(); return super.onUnbind(intent) }
     override fun onDestroy() { scope.cancel(); super.onDestroy() }
