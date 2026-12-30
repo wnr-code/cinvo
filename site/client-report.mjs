@@ -2,7 +2,7 @@ import {reportServerFailure} from './report-relay.mjs';
 
 
 
-const EVENTS = new Set(['android_crash','android_video_failure','android_shortmax_video_failure','android_netshort_video_failure','android_flickreels_video_failure','android_reelshort_video_failure','android_reelshort_client_fetch_failure','android_moboreels_video_failure','android_sereal_video_failure','android_image_failure','android_caption_speech_model_failure','android_caption_speech_recognition_failure','android_caption_translation_model_failure','android_caption_translation_inference_failure','android_caption_translation_empty_result']);
+const EVENTS = new Set(['android_crash','android_video_failure','android_shortmax_video_failure','android_netshort_video_failure','android_flickreels_video_failure','android_reelshort_video_failure','android_reelshort_client_fetch_failure','android_moboreels_video_failure','android_sereal_video_failure','android_image_failure','android_caption_speech_model_failure','android_caption_speech_recognition_failure','android_caption_translation_model_failure','android_caption_translation_inference_failure','android_caption_translation_empty_result','android_subtitle_track_failure']);
 const MAX_BODY = 128;
 export async function clientReport(request, env, ctx, cache = globalThis.caches?.default) {
   const headers = {'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
