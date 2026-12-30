@@ -4,6 +4,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -67,6 +68,16 @@ class OfflineCaptionTest {
     }
     @Test fun moboreelsPlaybackAndMandarinSpeechTranslation() = runLive("moboreels", "/drama/menantu-terkuat-keluarga-milyarder-23129414", SpeechLanguage.CHINESE, "zh")
     @Test fun serealPlaybackAndEnglishSpeechTranslation() = runLive("sereal", "/reel-shorts/256817544709808128/1/", SpeechLanguage.ENGLISH, "en")
+
+    @Test fun modelManagerRemovesSpeechFilesThroughIsolatedService() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.filesDir, "speech-models").apply { mkdirs() }
+        val partial = File(root, SpeechLanguage.ENGLISH.archive + ".partial.zip")
+        partial.writeText("incomplete")
+        assertTrue(kotlinx.coroutines.withTimeout(60000) { removeSpeechModel(context, SpeechLanguage.ENGLISH).first() })
+        assertFalse(partial.exists())
+        assertFalse(File(root, SpeechLanguage.ENGLISH.archive).exists())
+    }
 
     @Test fun selectedSubtitleTrackProducesTextForLocalTranslation() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
