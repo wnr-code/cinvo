@@ -95,6 +95,9 @@ class HomeScreenTest {
             compose.onAllNodesWithText(label)[0].performClick()
             compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("Episode 1", substring=false).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("Episode 1", substring=false).assertIsDisplayed()
+            if (provider == "MoboReels") {
+                compose.onNodeWithText("Versi Indonesia dari MoboReels").assertIsDisplayed()
+            }
             compose.onNodeWithText("‹  Kembali").performClick()
             selectedProvider = provider
         }

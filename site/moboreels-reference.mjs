@@ -20,6 +20,21 @@ function metaContent(html, key) {
   const m = html.match(new RegExp(`<meta\\s+property="${key}"\\s+content="([^"]*)"`, 'i')) || html.match(new RegExp(`<meta\\s+content="([^"]*)"\\s+property="${key}"`, 'i'));
   return m ? decodeEntities(m[1]).replace(/\s+/g, ' ').trim() : null;
 }
+// Use only the provider's declared language relations; never match translated titles by name.
+export function parseMoboreelsLanguagePaths(html) {
+  const paths = {};
+  for (const tag of html.match(/<link\b[^>]*>/gi) || []) {
+    const attrs = Object.fromEntries([...tag.matchAll(/\b(rel|href|hreflang)\s*=\s*["']([^"']*)["']/gi)].map(m => [m[1].toLowerCase(), decodeEntities(m[2])]));
+    const lang = (attrs.hreflang || '').toLowerCase();
+    if (!['id','en'].includes(lang) || !(attrs.rel || '').toLowerCase().split(/\s+/).includes('alternate') || paths[lang]) continue;
+    try {
+      const url = new URL(attrs.href);
+      if (url.origin !== 'https://www.moboreels.com' || url.username || url.password || url.port || url.search || url.hash || !/^\/(?:id\/)?drama\/[a-z0-9-]{1,150}-[0-9]{6,21}\/?$/i.test(url.pathname)) continue;
+      paths[lang] = url.pathname;
+    } catch {}
+  }
+  return paths;
+}
 // Lock decision: only the source's explicit flags. Absent flags are unknown.
 export function episodeAccess(isFree, isLock) {
   if (isLock === true) return 'paid';
@@ -83,6 +98,8 @@ export function parseMoboreelsDrama(html) {
   if (!title) return {error:'provider_empty_or_changed'};
   const cleaned = title.replace(/\s*-\s*MoboReels\s*$/i, '').replace(/\s*-\s*\d+\s+Episodes?\s*$/i, '').replace(/\s*Full Movie$/i, '').replace(/\s*Manga Drama Semua Episode$/i, '').replace(/\s*Semua Episode$/i, '').trim();
   const result = {title: cleaned};
+  const languagePaths = parseMoboreelsLanguagePaths(html);
+  if (Object.keys(languagePaths).length) result.languagePaths = languagePaths;
   const description = metaContent(html, 'og:description');
   if (description && description.length <= 2000) result.synopsis = description;
   const image = metaContent(html, 'og:image');

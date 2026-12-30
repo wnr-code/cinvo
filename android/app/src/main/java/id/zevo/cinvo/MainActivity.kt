@@ -151,6 +151,24 @@ private suspend fun loadDetail(title: SourceTitle, preferIndonesian: Boolean): D
             }
         } else if (path == Uri.parse(title.sourceUrl).path && path.startsWith("/id/episode/")) localized = true
     }
+    if (title.provider == "moboreels") {
+        // Follow only the exact language relation declared by MoboReels itself.
+        val lang = if (preferIndonesian) "id" else "en"
+        val alternatePath = original.optJSONObject("languagePaths")?.optString(lang).orEmpty()
+        val match = Regex("^/(?:id/)?drama/[a-z0-9-]{1,150}-([0-9]{6,21})/?$", RegexOption.IGNORE_CASE).matchEntire(alternatePath)
+        val currentPath = Uri.parse(title.sourceUrl).path.orEmpty()
+        if (match != null && alternatePath != currentPath) {
+            val alternateId = match.groupValues[1]
+            val alternate = readApi("moboreels", "detail", alternatePath)
+            val declaredBack = alternate?.optJSONObject("languagePaths")
+            val relationMatches = declaredBack != null && listOf("id", "en").any { declaredBack.optString(it) == currentPath }
+            if (relationMatches && alternate?.optString("provider") == "moboreels" && alternate.optString("originalId") == alternateId && alternate.optJSONArray("episodes")?.length()?.let { it > 0 } == true) {
+                json = alternate
+                source = title.copy(sourceId = alternateId, title = alternate.optString("title", title.title), sourceUrl = "https://www.moboreels.com$alternatePath")
+            }
+        }
+        localized = preferIndonesian && original.optJSONObject("languagePaths")?.optString("id") == Uri.parse(source.sourceUrl).path
+    }
     val arr = json.optJSONArray("episodes") ?: return DetailState.Unavailable
     val seen = mutableSetOf<Int>()
     val episodes = (0 until minOf(arr.length(), 1000)).mapNotNull { i ->
@@ -602,7 +620,7 @@ class MainActivity : ComponentActivity() {
                     Column(Modifier.weight(1f)) {
                         Text("CINVO  ·  SHORT DRAMA",color=Pink,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=.8.sp)
                         Spacer(Modifier.height(10.dp)); Text((state as? DetailState.Ready)?.value?.title ?: title.title,fontSize=22.sp,lineHeight=27.sp,fontWeight=FontWeight.Black)
-                        Spacer(Modifier.height(12.dp)); Text(if ((state as? DetailState.Ready)?.value?.localized == true) tr(language,"Versi Indonesia dari NetShort","Indonesian version from NetShort") else tr(language,"Episode dan akses mengikuti sumber.","Episodes and access follow the source."),fontSize=12.sp,lineHeight=17.sp,color=Muted)
+                        Spacer(Modifier.height(12.dp)); Text(if ((state as? DetailState.Ready)?.value?.localized == true) tr(language,"Versi Indonesia dari "+(platforms.firstOrNull { it.id==title.provider }?.display ?: title.provider),"Indonesian version from "+(platforms.firstOrNull { it.id==title.provider }?.display ?: title.provider)) else tr(language,"Episode dan akses mengikuti sumber.","Episodes and access follow the source."),fontSize=12.sp,lineHeight=17.sp,color=Muted)
                     }
                 }
                 val synopsis=(state as? DetailState.Ready)?.value?.synopsis.orEmpty()

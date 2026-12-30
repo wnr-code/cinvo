@@ -69,3 +69,11 @@ test('access is decided only by explicit source flags', () => {
   assert.equal(episodeAccess(undefined, undefined), 'unknown');
   assert.equal(episodeAccess(null, false), 'unknown');
 });
+
+test('only explicit same-origin provider language links are accepted', () => {
+  const html = dramaPage().replace('</head>', `<link rel="alternate" hreflang="id" href="https://www.moboreels.com/drama/suami-286495414"><link href="https://www.moboreels.com/drama/husband-257885322" rel="alternate" hreflang="en"><link rel="alternate" hreflang="id" href="https://evil.example/drama/hijack-123456789"></head>`);
+  const paths = parseMoboreelsDrama(html).languagePaths;
+  assert.deepEqual(paths, {id:'/drama/suami-286495414',en:'/drama/husband-257885322'});
+  const malicious = dramaPage().replace('</head>', `<link rel="alternate" hreflang="id" href="https://evil.example/drama/hijack-123456789"></head>`);
+  assert.equal(parseMoboreelsDrama(malicious).languagePaths, undefined);
+});
