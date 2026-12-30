@@ -20,7 +20,8 @@ async function fetchPage(target, fetcher, signal) {
     if (dest.origin !== ORIGIN || dest.username || dest.password) return {error:'provider_redirect_external'};
     next = dest.href;
   }
-  if (!r.ok || !r.body) return {error:'provider_unavailable'};
+  if (!r.ok) return [401,403,429].includes(r.status) ? {error:'source_refused',upstreamStatus:r.status} : {error:'provider_unavailable'};
+  if (!r.body) return {error:'provider_unavailable'};
   if (Number(r.headers.get('content-length') || 0) > MAX) return {error:'provider_response_too_large'};
   const reader = r.body.getReader(), chunks = []; let size = 0;
   for (;;) { const {done,value} = await reader.read(); if (done) break; size += value.byteLength; if (size > MAX) { await reader.cancel(); return {error:'provider_response_too_large'}; } chunks.push(value); }

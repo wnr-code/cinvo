@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {parseReelshortHome,getReelshortCatalog} from '../reelshort-catalog.mjs';
+import worker from '../worker.mjs';
 const id='6b100def3a48d7acc1079888';
 const wrap=value=>JSON.stringify({props:{pageProps:{fallback:{'/api/ms/hall/webInfo':value}}}});
 test('maps public records and keeps provider identity separate',()=>{
@@ -38,4 +39,25 @@ test('fallback snapshots contain only validated title metadata, not stream or lo
   assert.ok(rows.length>0);assert.equal(new Set(rows.map(x=>x.originalId)).size,rows.length);
   for(const item of rows){assert.equal(item.provider,'reelshort');assert.match(item.originalId,/^[0-9a-f]{24}$/i);assert.match(item.sourceUrl,/^https:\/\/www\.reelshort\.com\/(id\/)?movie\/[0-9a-f]{24}$/i);assert.equal('url' in item,false);assert.equal('locked' in item,false)}
  }
+});
+test('a blocked source is named as such, not treated as an outage',async()=>{
+ const blocked=await getReelshortCatalog(async()=>new Response('Request blocked',{status:403}),FakeRewriter,'en');
+ assert.deepEqual({error:blocked.error,upstreamStatus:blocked.upstreamStatus},{error:'source_refused',upstreamStatus:403});
+ const down=await getReelshortCatalog(async()=>new Response(null,{status:503}),FakeRewriter,'en');
+ assert.equal(down.error,'provider_unavailable');assert.equal('upstreamStatus' in down,false);
+ const throttled=await getReelshortCatalog(async()=>new Response(null,{status:429}),FakeRewriter,'en');
+ assert.equal(throttled.error,'source_refused');assert.equal(throttled.upstreamStatus,429);
+});
+test('worker catalog names the refusal when falling back to the snapshot',async()=>{
+ const old=globalThis.fetch;
+ globalThis.fetch=async()=>new Response('Request blocked',{status:403});
+ try{
+  const response=await worker.fetch(new Request('https://cinvo.example/api/v1/providers/reelshort/catalog?lang=en'),{},{});
+  assert.equal(response.status,200);
+  const body=await response.json();
+  assert.equal(body.catalogSource,'snapshot');
+  assert.equal(body.fallbackReason,'source_refused');
+  assert.equal(body.upstreamStatus,403);
+  assert.ok(body.items.length>0);
+ }finally{globalThis.fetch=old}
 });

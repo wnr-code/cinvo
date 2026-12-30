@@ -38,7 +38,8 @@ export async function getReelshortCatalog(fetcher=fetch, Rewriter=globalThis.HTM
       if (target.origin!==ORIGIN || target.username || target.password) return {error:'provider_redirect_external'};
       next=target.href;
     }
-    if (!response.ok || !response.body || !Rewriter) return {error:'provider_unavailable'};
+    if (!response.ok) return [401,403,429].includes(response.status) ? {error:'source_refused',upstreamStatus:response.status} : {error:'provider_unavailable'};
+    if (!response.body || !Rewriter) return {error:'provider_unavailable'};
     if (Number(response.headers.get('content-length')||0)>MAX_BYTES) return {error:'provider_response_too_large'};
     const reader=response.body.getReader(),chunks=[];let size=0;
     for (;;) {const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>MAX_BYTES){await reader.cancel();return {error:'provider_response_too_large'}}chunks.push(value)}
