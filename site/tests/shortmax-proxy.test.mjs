@@ -31,8 +31,8 @@ test('selects the highest-bandwidth variant before exposing media segments',asyn
  const seen=[];
  const f=async u=>{
   seen.push(String(u));
-  if(String(u)==='https://www.shorttv.live/id/drama/test-123')return new Response('<html></html>');
   if(String(u)==='https://www.shorttv.live/id/episode/test-123-1')return new Response(media);
+  if(String(u).startsWith('https://www.shorttv.live/'))return new Response('<html></html>');
   if(String(u)==='https://akamai-static.shorttv.live/master.m3u8')return new Response('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000\nlow/index.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1800000\nhigh/index.m3u8\n');
   if(String(u)==='https://akamai-static.shorttv.live/high/index.m3u8')return new Response('#EXTM3U\n#EXTINF:4,\nseg-1.ts\n#EXTINF:4,\nseg-2.ts\n');
   if(String(u)==='https://akamai-static.shorttv.live/seg-1.ts'||String(u)==='https://akamai-static.shorttv.live/seg-2.ts')return new Response(new Uint8Array([0x47,0x40,0,0]));
