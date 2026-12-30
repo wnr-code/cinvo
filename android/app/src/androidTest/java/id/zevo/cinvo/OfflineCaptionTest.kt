@@ -30,6 +30,9 @@ class OfflineCaptionTest {
             translator.prepare(wifiOnly = false)
             val frame = java.util.concurrent.CountDownLatch(1)
             val fatal = java.util.concurrent.atomic.AtomicReference<androidx.media3.common.PlaybackException?>(null)
+            // A real output surface is required: ExoPlayer cannot render a first frame headlessly.
+            val reader = android.media.ImageReader.newInstance(720, 1280, android.graphics.ImageFormat.YUV_420_888, 3)
+            reader.setOnImageAvailableListener({ sourceReader -> sourceReader.acquireLatestImage()?.close() }, android.os.Handler(android.os.Looper.getMainLooper()))
             lateinit var player: androidx.media3.exoplayer.ExoPlayer
             instrumentation.runOnMainSync {
                 player = androidx.media3.exoplayer.ExoPlayer.Builder(context).build()
@@ -37,6 +40,7 @@ class OfflineCaptionTest {
                     override fun onRenderedFirstFrame() { frame.countDown() }
                     override fun onPlayerError(error: androidx.media3.common.PlaybackException) { fatal.set(error) }
                 })
+                player.setVideoSurface(reader.surface)
                 player.setMediaItem(androidx.media3.common.MediaItem.fromUri(uri)); player.prepare(); player.playWhenReady=true
             }
             try {
@@ -58,7 +62,7 @@ class OfflineCaptionTest {
                 val output = kotlinx.coroutines.withTimeout(600000) { caption.await() }
                 assertNotNull("No speech detected",output.first)
                 assertTrue("No translated text",output.second.isNotBlank())
-            } finally { instrumentation.runOnMainSync { player.release() } }
+            } finally { instrumentation.runOnMainSync { player.release(); reader.close() } }
         } finally { translator.close() }
     }
     @Test fun moboreelsPlaybackAndMandarinSpeechTranslation() = runLive("moboreels", "/drama/menantu-terkuat-keluarga-milyarder-23129414", SpeechLanguage.CHINESE, "zh")
