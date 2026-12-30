@@ -33,3 +33,12 @@ test('includes sanitized diagnostic metadata in the relay payload',async()=>{
  assert.equal(sent.app_version,'0.2.0');
  assert.deepEqual(sent.metadata,{category:'android_video_failure',diagnostic:{app_version:'0.2.0',provider:'shortmax',phase:'player_error',error_code:'ERROR_CODE_IO_BAD_HTTP_STATUS'}});
 });
+
+test('maps provider backend failures to distinct safe categories',async()=>{
+ const calls=[];const f=async(url,opts)=>{calls.push(JSON.parse(opts.body));return new Response('',{status:200})};
+ for(const provider of ['wetv','shortmax','flickreels','reelshort','moboreels','sereal','netshort']) {
+  await reportServerFailure('provider_'+provider+'_playback_failure',{LAPORAN_APP_KEY:'test-only'},f,4000,{provider,phase:'playback',error_code:'upstream_http_403',http_status:'403'});
+ }
+ assert.equal(calls.length,7);
+ assert.deepEqual(calls.map(x=>x.metadata.category),['provider_wetv_playback_failure','provider_shortmax_playback_failure','provider_flickreels_playback_failure','provider_reelshort_playback_failure','provider_moboreels_playback_failure','provider_sereal_playback_failure','provider_netshort_playback_failure']);
+});
