@@ -777,6 +777,11 @@ class MainActivity : ComponentActivity() {
     var activeLabel by remember(detail.source.key,episode.id) { mutableStateOf("") }
     var tracks by remember(detail.source.key,episode.id) { mutableStateOf<Tracks?>(null) }
     var retry by remember(detail.source.key,episode.id) { mutableIntStateOf(0) }
+    var showAutoCaptionConsent by remember(detail.source.key,episode.id) { mutableStateOf(false) }
+    var autoLanguage by remember(detail.source.key,episode.id,retry) { mutableStateOf<SpeechLanguage?>(null) }
+    var autoCaptionStatus by remember(detail.source.key,episode.id,retry) { mutableStateOf("") }
+    var autoCaptionText by remember(detail.source.key,episode.id,retry) { mutableStateOf("") }
+    val autoTimeline = remember(detail.source.key,episode.id,retry) { CaptionTimeline() }
     LaunchedEffect(detail.source.key,episode.id,retry) {
         media=null;error=false;frameRendered=false;noFrameWarning=false
         if(episode.locked==false) { loading=true;media=loadPlayback(detail.source,episode);loading=false;if(media==null){error=true;Diagnostics.videoFailure(context,detail.source.provider)} } else loading=false
@@ -802,6 +807,40 @@ class MainActivity : ComponentActivity() {
             setMediaItem(builder.build());prepare();playWhenReady=true
         } }
     }
+    LaunchedEffect(player, autoLanguage) {
+        val sourceLanguage = autoLanguage
+        val source = media
+        val session = autoTimeline.reset()
+        autoCaptionText = ""
+        if (player != null && sourceLanguage != null && source?.playbackUrl != null) {
+            try {
+                autoCaptionStatus = tr(language,"Mengunduh atau menyiapkan model di perangkat…","Preparing on-device models…")
+                val modelDir = OfflineSpeechModel.prepare(context, sourceLanguage)
+                val translator = LocalCaptionTranslator(if(sourceLanguage == SpeechLanguage.CHINESE) "zh" else "en")
+                try {
+                    translator.prepare(wifiOnly = false)
+                    autoCaptionStatus = tr(language,"Memproses suara di perangkat; teks bisa terlambat.","Processing audio on device; captions may be delayed.")
+                    val pipeline = GeneratedCaptionTranslator(autoTimeline) { translator.translate(it) }
+                    transcribeEpisodeAudio(source.playbackUrl, modelDir) { speech -> pipeline.accept(session, speech.startMs, speech.endMs, speech.text) }
+                    autoCaptionStatus = tr(language,"Terjemahan otomatis siap. Jika terlewat, ulangi episode.","Auto translation ready. Replay if captions were missed.")
+                } finally { translator.close() }
+            } catch (cancelled: CancellationException) { throw cancelled }
+              catch (_: Exception) { autoCaptionStatus = tr(language,"Terjemahan otomatis gagal disiapkan.","Could not prepare automatic translation.") }
+        } else autoCaptionStatus = ""
+    }
+    LaunchedEffect(player, autoLanguage) {
+        while (player != null && autoLanguage != null) {
+            autoCaptionText = autoTimeline.at(player.currentPosition)?.text.orEmpty()
+            delay(200)
+        }
+    }
+    if (showAutoCaptionConsent) AlertDialog(
+        onDismissRequest = { showAutoCaptionConsent = false },
+        title = { Text(tr(language,"Terjemahan otomatis Indonesia","Automatic Indonesian translation")) },
+        text = { Text(tr(language,"Pilih bahasa yang diucapkan dalam video. Model suara sekitar 40–45 MB dan model terjemahan perlu diunduh. Pemrosesan suara dilakukan di perangkat; hasil bisa terlambat atau kurang akurat.","Choose the language spoken in the video. A roughly 40–45 MB speech model and translation models must be downloaded. Audio is processed on device; captions may be delayed or inaccurate.")) },
+        confirmButton = { TextButton(onClick={ autoLanguage=SpeechLanguage.CHINESE;showAutoCaptionConsent=false }) { Text(tr(language,"Mandarin → Indonesia","Mandarin → Indonesian")) } },
+        dismissButton = { Row { TextButton(onClick={autoLanguage=SpeechLanguage.ENGLISH;showAutoCaptionConsent=false}) { Text(tr(language,"Inggris → Indonesia","English → Indonesian")) }; TextButton(onClick={showAutoCaptionConsent=false}) { Text(tr(language,"Batal","Cancel")) } } }
+    )
     LaunchedEffect(player, detail.source.provider) {
         if(player != null && detail.source.provider == "shortmax") {
             val watchdog=FrameWatchdog()
@@ -836,6 +875,10 @@ class MainActivity : ComponentActivity() {
                 TextButton(onClick={subtitleMenu=true},modifier=Modifier.background(Color.Black.copy(alpha=.58f),RoundedCornerShape(50))) { Text("CC",color=Color.White,fontWeight=FontWeight.Bold) }
                 DropdownMenu(expanded=subtitleMenu,onDismissRequest={subtitleMenu=false}) {
                     val groups=tracks?.groups.orEmpty().filter { it.type==C.TRACK_TYPE_TEXT }
+                    if (detail.source.provider in listOf("moboreels", "sereal")) {
+                        DropdownMenuItem(text={Text(tr(language,"Terjemahkan suara → Indonesia","Translate speech → Indonesian"))},onClick={subtitleMenu=false;showAutoCaptionConsent=true})
+                        if (autoLanguage != null) DropdownMenuItem(text={Text(tr(language,"Matikan terjemahan otomatis","Turn off automatic translation"))},onClick={autoLanguage=null;autoCaptionText="";subtitleMenu=false})
+                    }
                     if(groups.isEmpty()) DropdownMenuItem(text={Text(tr(language,"Subtitle tidak tersedia","Subtitles unavailable"))},onClick={subtitleMenu=false},enabled=false)
                     else {
                         DropdownMenuItem(text={Text(tr(language,"Matikan subtitle","Subtitles off"))},onClick={player.trackSelectionParameters=player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT,true).build();subtitleMenu=false})
@@ -846,6 +889,8 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+            if(autoCaptionText.isNotEmpty()) Text(autoCaptionText, modifier=Modifier.align(Alignment.BottomCenter).padding(start=24.dp,end=24.dp,bottom=125.dp).background(Color.Black.copy(alpha=.72f),RoundedCornerShape(6.dp)).padding(horizontal=10.dp,vertical=5.dp).testTag("generated-caption"),color=Color.White,fontSize=18.sp)
+            if(autoCaptionStatus.isNotEmpty()) Text(autoCaptionStatus,modifier=Modifier.align(Alignment.TopCenter).padding(start=12.dp,end=12.dp,top=105.dp).background(Color.Black.copy(alpha=.72f),RoundedCornerShape(6.dp)).padding(8.dp),color=Color.White,fontSize=11.sp)
             if(isPlaying) Text(tr(language,"Memutar","Playing"),modifier=Modifier.align(Alignment.BottomEnd).padding(end=18.dp,bottom=85.dp).background(Color.Black.copy(alpha=.62f),RoundedCornerShape(8.dp)).padding(horizontal=8.dp,vertical=4.dp),color=Color.White,fontSize=10.sp)
             Text(if(subtitleSelected) (if(activeLabel=="Bahasa Indonesia") tr(language,"Subtitle Bahasa Indonesia aktif","Indonesian subtitles active") else "Subtitle: $activeLabel") else tr(language,"Subtitle belum aktif / tidak tersedia","Subtitles off or unavailable"),modifier=Modifier.align(Alignment.BottomStart).padding(start=18.dp,bottom=85.dp).background(Color.Black.copy(alpha=.62f),RoundedCornerShape(8.dp)).padding(horizontal=8.dp,vertical=4.dp),color=Color.White,fontSize=10.sp)
         }
