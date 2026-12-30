@@ -1038,7 +1038,9 @@ class MainActivity : ComponentActivity() {
                 override fun onIsPlayingChanged(value:Boolean) { isPlaying=value }
                 override fun onTracksChanged(value:Tracks) {
                     tracks=value
-                    val selected=value.groups.filter { it.type==C.TRACK_TYPE_TEXT }.flatMap { group -> (0 until group.length).filter { group.isTrackSelected(it) }.map { group.getTrackFormat(it).label.orEmpty() } }
+                    val textGroups=value.groups.filter { it.type==C.TRACK_TYPE_TEXT }
+                    if (media?.subtitles?.isNotEmpty() == true && textGroups.isEmpty()) Diagnostics.send(context, "android_subtitle_track_failure")
+                    val selected=textGroups.flatMap { group -> (0 until group.length).filter { group.isTrackSelected(it) }.map { group.getTrackFormat(it).label.orEmpty() } }
                     activeLabel=selected.firstOrNull().orEmpty();subtitleSelected=activeLabel.isNotEmpty()
                 }
             })
