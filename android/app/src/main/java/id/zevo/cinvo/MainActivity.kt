@@ -572,7 +572,7 @@ class MainActivity : ComponentActivity() {
     shortLoading:Boolean,
     onShort:(SourceTitle)->Unit
 ) {
-    val sources= remember { platforms.filter { it.ready && it.id != "shortmax" } }
+    val sources=remember { platforms.filter { it.ready && it.id != "shortmax" } }
     val catalogs=remember(language) { mutableStateMapOf<String,CatalogState>() }
     LaunchedEffect(language) {
         sources.forEach { catalogs[it.id]=CatalogState.Loading }
