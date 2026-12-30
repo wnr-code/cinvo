@@ -53,14 +53,15 @@ class WhisperPlaybackTest {
         try {
             val translation = async(Dispatchers.IO) {
                 var output = ""
-                val translator = LocalCaptionTranslator("en","id")
-                try {
-                    translator.prepare(wifiOnly=false)
-                    try { transcribeEpisodeAudio(url,model,SpeechLanguage.AUTO) { speech ->
-                        if (speech.language == "en") { output=translator.translate(speech.text);throw FirstSpeech() }
-                    } } catch (_: FirstSpeech) { }
-                    output
-                } finally { translator.close() }
+                try { transcribeEpisodeAudio(url,model,SpeechLanguage.AUTO) { speech ->
+                    val source = speech.language.orEmpty()
+                    if (source in com.google.mlkit.nl.translate.TranslateLanguage.getAllLanguages()) {
+                        val translator = LocalCaptionTranslator(source,"id")
+                        try { translator.prepare(wifiOnly=false);output=translator.translate(speech.text) } finally { translator.close() }
+                        throw FirstSpeech()
+                    }
+                } } catch (_: FirstSpeech) { }
+                output
             }
             assertTrue("No first video frame",frame.await(45,TimeUnit.SECONDS))
             Thread.sleep(30000)

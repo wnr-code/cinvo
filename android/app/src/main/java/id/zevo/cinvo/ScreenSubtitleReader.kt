@@ -38,22 +38,30 @@ internal class ScreenSubtitleReader(sourceLanguage: String) : AutoCloseable {
     suspend fun prepare(context: android.content.Context, onProgress: (Int?) -> Unit = {}) {
         val client = ModuleInstall.getClient(context)
         if (client.areModulesAvailable(recognizer).await().areModulesAvailable()) return
-        val completed = CompletableDeferred<Unit>()
-        val listener = InstallStatusListener { update ->
-            val progress = update.progressInfo
-            onProgress(if (progress != null && progress.totalBytesToDownload > 0) (progress.bytesDownloaded * 100 / progress.totalBytesToDownload).toInt().coerceIn(0, 100) else null)
-            when (update.installState) {
-                ModuleInstallStatusUpdate.InstallState.STATE_COMPLETED -> completed.complete(Unit)
-                ModuleInstallStatusUpdate.InstallState.STATE_FAILED, ModuleInstallStatusUpdate.InstallState.STATE_CANCELED -> completed.completeExceptionally(IllegalStateException("ocr_model_install_failed_${update.errorCode}"))
+        var lastError: Exception? = null
+        repeat(3) { attempt ->
+            val completed = CompletableDeferred<Unit>()
+            val listener = InstallStatusListener { update ->
+                val progress = update.progressInfo
+                onProgress(if (progress != null && progress.totalBytesToDownload > 0) (progress.bytesDownloaded * 100 / progress.totalBytesToDownload).toInt().coerceIn(0, 100) else null)
+                when (update.installState) {
+                    ModuleInstallStatusUpdate.InstallState.STATE_COMPLETED -> completed.complete(Unit)
+                    ModuleInstallStatusUpdate.InstallState.STATE_FAILED, ModuleInstallStatusUpdate.InstallState.STATE_CANCELED -> completed.completeExceptionally(IllegalStateException("ocr_model_install_failed_${update.errorCode}"))
+                }
             }
+            try {
+                val request = ModuleInstallRequest.newBuilder().addApi(recognizer).setListener(listener).build()
+                val response = client.installModules(request).await()
+                if (response.areModulesAlreadyInstalled()) completed.complete(Unit)
+                try { withTimeout(120000) { completed.await() } }
+                catch (_: kotlinx.coroutines.TimeoutCancellationException) { error("ocr_model_install_timeout") }
+                return
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+              catch (e: Exception) { lastError = e }
+            finally { client.unregisterListener(listener) }
+            if (attempt < 2) kotlinx.coroutines.delay((attempt + 1) * 5000L)
         }
-        try {
-            val request = ModuleInstallRequest.newBuilder().addApi(recognizer).setListener(listener).build()
-            val response = client.installModules(request).await()
-            if (response.areModulesAlreadyInstalled()) completed.complete(Unit)
-            try { withTimeout(180000) { completed.await() } }
-            catch (_: kotlinx.coroutines.TimeoutCancellationException) { error("ocr_model_install_timeout") }
-        } finally { client.unregisterListener(listener) }
+        throw lastError ?: IllegalStateException("ocr_model_install_failed")
     }
     suspend fun read(surface: SurfaceView): String {
         val frame = copyVideoFrame(surface) ?: error("video_frame_unavailable")
