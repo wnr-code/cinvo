@@ -1015,7 +1015,7 @@ class MainActivity : ComponentActivity() {
     val autoTimeline = remember(detail.source.key,episode.id,retry) { CaptionTimeline() }
     LaunchedEffect(detail.source.key,episode.id,retry) {
         media=null;error=false;frameRendered=false;noFrameWarning=false
-        if(episode.locked==false) { loading=true;media=loadPlayback(detail.source,episode);loading=false;if(media==null){error=true;Diagnostics.videoFailure(context,detail.source.provider)} } else loading=false
+        if(episode.locked==false) { loading=true;media=loadPlayback(detail.source,episode);loading=false;if(media==null){error=true;Diagnostics.videoFailure(context,detail.source.provider,"playback_source_unavailable","load_playback")} } else loading=false
     }
     val player = remember(media) {
         media?.let { source ->
@@ -1032,14 +1032,14 @@ class MainActivity : ComponentActivity() {
                 .setMediaSourceFactory(DefaultMediaSourceFactory(context).setDataSourceFactory(httpFactory))
                 .build().apply {
             addListener(object:Player.Listener {
-                override fun onPlayerError(playbackError:PlaybackException) { error=true;Diagnostics.videoFailure(context,detail.source.provider) }
+                override fun onPlayerError(playbackError:PlaybackException) { error=true;Diagnostics.videoFailure(context,detail.source.provider,playbackError.errorCodeName,"player_error") }
                 override fun onRenderedFirstFrame() { frameRendered=true;noFrameWarning=false }
                 override fun onVideoSizeChanged(videoSize:VideoSize) { if(videoSize.width>0 && videoSize.height>0) onVideoAspect(videoSize.width.toFloat()*videoSize.pixelWidthHeightRatio/videoSize.height) }
                 override fun onIsPlayingChanged(value:Boolean) { isPlaying=value }
                 override fun onTracksChanged(value:Tracks) {
                     tracks=value
                     val textGroups=value.groups.filter { it.type==C.TRACK_TYPE_TEXT }
-                    if (media?.subtitles?.isNotEmpty() == true && textGroups.isEmpty()) Diagnostics.send(context, "android_subtitle_track_failure")
+                    if (media?.subtitles?.isNotEmpty() == true && textGroups.isEmpty()) Diagnostics.send(context, "android_subtitle_track_failure", mapOf("provider" to detail.source.provider, "phase" to "track_selection", "track_count" to value.groups.size.toString(), "subtitle_count" to media?.subtitles?.size.toString()))
                     val selected=textGroups.flatMap { group -> (0 until group.length).filter { group.isTrackSelected(it) }.map { group.getTrackFormat(it).label.orEmpty() } }
                     activeLabel=selected.firstOrNull().orEmpty();subtitleSelected=activeLabel.isNotEmpty()
                 }
@@ -1088,7 +1088,7 @@ class MainActivity : ComponentActivity() {
             while(true) {
                 delay(1000)
                 val warn=watchdog.tick(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),player.playWhenReady && !error,frameRendered)
-                if(warn && !noFrameWarning) { noFrameWarning=true;Diagnostics.videoFailure(context,detail.source.provider) }
+                if(warn && !noFrameWarning) { noFrameWarning=true;Diagnostics.videoFailure(context,detail.source.provider,"no_first_frame","frame_watchdog") }
             }
         }
     }
