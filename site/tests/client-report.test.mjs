@@ -35,3 +35,16 @@ test('does not acknowledge or suppress retry when relay fails',async()=>{
  globalThis.fetch=async()=>{calls++;return new Response('',{status:503})};
  try {assert.equal((await clientReport(req('{"event":"android_crash"}'),env,ctx,c)).status,503);assert.equal((await clientReport(req('{"event":"android_crash"}'),env,ctx,c)).status,503);assert.equal(calls,2)} finally {globalThis.fetch=old}
 });
+
+test('accepts bounded diagnostic fields and rejects sensitive values',async()=>{
+ const ctx={waitUntil:()=>{}},c=cache();let sent;const prior=globalThis.fetch;
+ globalThis.fetch=async(url,options)=>{sent=JSON.parse(options.body);return new Response('',{status:200})};
+ try {
+  const response=await clientReport(req(JSON.stringify({event:'android_video_failure',diagnostic:{app_version:'0.2.0',android_api:'35',manufacturer:'Xiaomi',device_model:'Redmi Note 11',provider:'shortmax',phase:'player_error',error_code:'ERROR_CODE_IO_BAD_HTTP_STATUS'}})),env,ctx,c);
+  assert.equal(response.status,202);
+  assert.equal(sent.metadata.diagnostic.provider,'shortmax');
+  assert.equal(sent.metadata.diagnostic.error_code,'ERROR_CODE_IO_BAD_HTTP_STATUS');
+  assert.equal((await clientReport(req(JSON.stringify({event:'android_video_failure',diagnostic:{error_code:'https://example.com?token=secret'}})),env,ctx,cache())).status,400);
+  assert.equal((await clientReport(req(JSON.stringify({event:'android_video_failure',diagnostic:{unknown:'value'}})),env,ctx,cache())).status,400);
+ } finally {globalThis.fetch=prior}
+});
