@@ -1,21 +1,30 @@
 # WeTV provider
 
-CINVO registers WeTV as an isolated provider identity. The adapter in `site/wetv-provider.mjs` validates official WeTV URLs, normalizes title and episode metadata supplied by an approved integration, and creates an official-site playback target.
+WeTV is integrated through the same CINVO provider flow as the other sources:
 
-## Playback boundary
+1. The Worker reads the public WeTV catalogue page and returns validated series metadata.
+2. CINVO opens the series detail endpoint and displays the episode list.
+3. Selecting an episode opens that official WeTV episode page in an in-app WebView.
 
-The adapter intentionally returns `mode: official_external` and `mediaUri: null`. A WeTV browser login or VIP badge does not authorize CINVO to reuse browser cookies, extract protected media URLs, or move a protected session into Media3.
+## Official playback and account boundary
 
-Native Media3 playback remains disabled until Tencent/WeTV provides an approved playback SDK/API or a written integration method that explicitly permits third-party playback. Until then, the supported fallback is opening the official WeTV page or app.
+The WebView uses its own persistent Android WebView cookie store. A user signs in to WeTV inside CINVO; the official website handles account state, VIP entitlement, player authorization, and playback. CINVO does not export cookies, copy tokens, extract media URLs, or send protected streams to Media3.
 
-## Catalog boundary
+Media3 playback of WeTV VIP streams is not implemented. It requires an approved Tencent/WeTV SDK or documented partner API that explicitly permits third-party playback.
 
-No undocumented WeTV API, private endpoint, account token, or page-session data is assumed. Catalog ingestion must use an approved public feed or documented partner interface. The adapter accepts validated metadata from that future integration; it does not fabricate catalog entries.
+## Catalogue and detail boundary
+
+The Worker parses only public HTML metadata from `https://wetv.vip`. It accepts series and episode page links on the exact official host, applies response-size and redirect limits, and never returns media playlists, keys, or stream URLs. Unknown page layouts return an unavailable response rather than fabricated entries.
+
+## Routes
+
+- `GET /api/v1/providers/wetv/catalog?lang=id|en`
+- `GET /api/v1/providers/wetv/detail?path=/id/fullplay/...`
 
 ## Tests
 
 Run:
 
 ```sh
-node --test site/tests/provider-model.test.mjs site/tests/wetv-provider.test.mjs
+node --test site/tests/wetv-provider.test.mjs site/tests/wetv-catalog.test.mjs
 ```

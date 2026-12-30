@@ -5,11 +5,14 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.widget.Toast
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import java.io.ByteArrayInputStream
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.activity.ComponentActivity
@@ -99,6 +102,42 @@ private class QrDownloadBridge(private val save: (ByteArray) -> Unit) {
     }
 }
 
+private object ThirdPartyAdBlocker {
+    private val blockedDomains = setOf(
+        "doubleclick.net",
+        "googlesyndication.com",
+        "googleadservices.com",
+        "adservice.google.com",
+        "adservice.google.co.id",
+        "adnxs.com",
+        "adsrvr.org",
+        "adform.net",
+        "adcolony.com",
+        "applovin.com",
+        "ironsrc.com",
+        "unityads.unity3d.com",
+        "vungle.com",
+        "liftoff.io",
+        "pangle.io",
+        "pangleglobal.com",
+        "inmobi.com",
+        "startapp.com",
+        "chartboost.com",
+        "mintegral.com",
+        "tapjoy.com",
+        "mobvista.com",
+        "yandex.ru"
+    )
+
+    fun shouldBlock(host: String?): Boolean {
+        val normalized = host?.lowercase()?.trim('.') ?: return false
+        return blockedDomains.any { normalized == it || normalized.endsWith(".$it") }
+    }
+
+    fun emptyResponse(): WebResourceResponse =
+        WebResourceResponse("text/plain", "utf-8", 204, "No Content", mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(ByteArray(0)))
+}
+
 private val Background = Color(0xFF0D0B13)
 private val Panel = Color(0xFF1B1724)
 private val Muted = Color(0xFFADA5BA)
@@ -109,7 +148,7 @@ private data class SourceTitle(val provider: String, val sourceId: String, val t
     val key: String get() = "$provider:$sourceId"
 }
 private data class SourceSubtitle(val url: String, val language: String)
-private data class Episode(val id: String, val number: Int, val locked: Boolean?)
+private data class Episode(val id: String, val number: Int, val locked: Boolean?, val officialUrl: String? = null)
 private data class ReelSession(val detail: SeriesDetail, val initialPage: Int)
 private data class SeriesDetail(val source: SourceTitle, val title: String, val synopsis: String, val episodes: List<Episode>, val localized: Boolean)
 private sealed interface DetailState {
@@ -118,7 +157,7 @@ private sealed interface DetailState {
     data class Ready(val value: SeriesDetail) : DetailState
 }
 private suspend fun readApi(provider: String, endpoint: String, sourcePath: String, episode: Int? = null): JSONObject? = withContext(Dispatchers.IO) {
-    if (provider !in listOf("netshort", "shortmax", "flickreels", "reelshort", "moboreels", "sereal") || endpoint !in listOf("detail", "playback")) return@withContext null
+    if (provider !in listOf("netshort", "shortmax", "flickreels", "reelshort", "moboreels", "sereal", "wetv") || endpoint !in listOf("detail", "playback")) return@withContext null
     val query = Uri.Builder().appendQueryParameter("path", sourcePath).apply { if (episode != null) appendQueryParameter("episode", episode.toString()) }.build().encodedQuery
     var connection: HttpURLConnection? = null
     try {
@@ -264,7 +303,12 @@ private suspend fun loadDetail(title: SourceTitle, preferIndonesian: Boolean): D
         val id = episodeIdentity(title.provider, rawId, n) ?: return@mapNotNull null
         if (!seen.add(n)) return@mapNotNull null
         val locked = if (e.isNull("locked")) null else (e.opt("locked") as? Boolean)
-        Episode(id, n, locked)
+        Episode(id, n, locked, e.optString("url").takeIf { candidate ->
+            val uri = Uri.parse(candidate)
+            title.provider == "wetv" && uri.scheme == "https" && uri.host == "wetv.vip" &&
+                uri.userInfo == null && uri.port == -1 &&
+                (uri.path.orEmpty().startsWith("/id/fullplay/") || uri.path.orEmpty().startsWith("/fullplay/"))
+        })
     }
     if (episodes.isEmpty()) return DetailState.Unavailable
     return DetailState.Ready(SeriesDetail(source, json.optString("title", title.title), json.optString("synopsis", ""), episodes, localized))
@@ -329,7 +373,7 @@ private sealed interface CatalogState {
     data object Unavailable : CatalogState
 }
 private suspend fun loadProviderCatalog(provider: String, language: AppLanguage): CatalogState = withContext(Dispatchers.IO) {
-    val route = when(provider) { "netshort", "shortmax", "flickreels", "reelshort", "moboreels", "sereal" -> provider; else -> return@withContext CatalogState.Unavailable }
+    val route = when(provider) { "netshort", "shortmax", "flickreels", "reelshort", "moboreels", "sereal", "wetv" -> provider; else -> return@withContext CatalogState.Unavailable }
     var connection: HttpURLConnection? = null
     try {
         connection = (URL("https://cinvo.zevo.biz.id/api/v1/providers/$route/catalog?release=2&lang=${if(language==AppLanguage.ID) "id" else "en"}").openConnection() as HttpURLConnection).apply {
@@ -362,6 +406,7 @@ private suspend fun loadProviderCatalog(provider: String, language: AppLanguage)
                 "flickreels" -> id.matches(Regex("[0-9]+")) && uri.host == "www.flickreels.net" && (uri.path.orEmpty().startsWith("/movie/") || uri.path.orEmpty().startsWith("/playlist/") || uri.path.orEmpty().startsWith("/id/playlist/"))
                 "moboreels" -> id.matches(Regex("[0-9]{6,21}")) && uri.host == "www.moboreels.com" && (uri.path.orEmpty().startsWith("/drama/") || uri.path.orEmpty().startsWith("/id/drama/"))
                 "sereal" -> id.matches(Regex("[0-9]{9,21}")) && uri.host == "www.sereal.com" && uri.path.orEmpty().startsWith("/reel-shorts/")
+                "wetv" -> id.matches(Regex("[a-z0-9]{8,40}")) && uri.host == "wetv.vip" && (uri.path.orEmpty().startsWith("/id/fullplay/") || uri.path.orEmpty().startsWith("/fullplay/"))
                 else -> false
             }
             if (source != provider || !validSource || title.isBlank() || uri.scheme != "https") null
@@ -372,7 +417,7 @@ private suspend fun loadProviderCatalog(provider: String, language: AppLanguage)
                 val playback: String? = null
                 val cover = item.optString("coverUrl").takeIf { candidate ->
                     val image = Uri.parse(candidate)
-                    image.scheme == "https" && image.host in listOf("awscover.netshort.com", "akamai-static.shorttv.live", "shortweb-banner.shorttv.live", "zshipubcf.farsunpteltd.com", "v-img.crazymaplestudios.com", "video-cdn3.cdreader.com", "static.serealshort.com") && image.userInfo == null
+                    image.scheme == "https" && image.host in listOf("awscover.netshort.com", "akamai-static.shorttv.live", "shortweb-banner.shorttv.live", "zshipubcf.farsunpteltd.com", "v-img.crazymaplestudios.com", "video-cdn3.cdreader.com", "static.serealshort.com", "puui.wetvinfo.com", "puui.qpic.cn") && image.userInfo == null
                 }
                 SourceTitle(provider, id, title, link, playback, cover)
             }
@@ -395,7 +440,7 @@ private val platforms = listOf(
     Platform("reelshort","ReelShort",true), Platform("shortmax","ShortMax",true),
     Platform("netshort","NetShort",true), Platform("melolo","Melolo",false),
     Platform("freereels","FreeReels",false), Platform("flickreels","FlickReels",true),
-    Platform("moboreels","MoboReels",true), Platform("sereal","Sereal+",true)
+    Platform("moboreels","MoboReels",true), Platform("sereal","Sereal+",true), Platform("wetv","WeTV",true)
 )
 private enum class AppLanguage { ID, EN }
 private fun tr(language: AppLanguage, id: String, en: String) = if (language == AppLanguage.ID) id else en
@@ -453,10 +498,13 @@ class MainActivity : ComponentActivity() {
     LaunchedEffect(provider, reload, language, showHome) { if(!showHome) { state = CatalogState.Loading; state = loadProviderCatalog(provider.id, language) } }
     var selected by remember { mutableStateOf<SourceTitle?>(null) }
     var playing by remember { mutableStateOf<ReelSession?>(null) }
+    var playingWeTV by remember { mutableStateOf<String?>(null) }
+    BackHandler(enabled = playingWeTV != null) { playingWeTV = null }
+    if (playingWeTV != null) { WeTVPlayer(playingWeTV!!,language) { playingWeTV = null }; return }
     BackHandler(enabled = playing != null) { playing = null }
     if (playing != null) { ReelPlayer(playing!!,language) { playing = null }; return }
     BackHandler(enabled = selected != null) { selected = null }
-    if (selected != null) { SeriesScreen(selected!!, language, onBack = { selected = null }, onPlay = { detail, page -> playing = ReelSession(detail, page) }); return }
+    if (selected != null) { SeriesScreen(selected!!, language, onBack = { selected = null }, onPlay = { detail, page -> if (detail.source.provider == "wetv") playingWeTV = detail.episodes[page].officialUrl else playing = ReelSession(detail, page) }); return }
     if(showHome) {
         CinemaHome(language=language,onLanguage=onLanguage,onOpen={selected=it},onBrowse={source ->
             provider=platforms.first { it.id==source };query="";state=CatalogState.Loading;showHome=false
@@ -723,8 +771,8 @@ class MainActivity : ComponentActivity() {
                 DetailState.Loading -> item { CircularProgressIndicator(Modifier.padding(20.dp).size(24.dp),strokeWidth=2.dp) }
                 DetailState.Unavailable -> item { Column(Modifier.padding(20.dp)) { Text(tr(language,"Daftar episode belum dapat dimuat.","Episodes could not be loaded."),color=Muted);TextButton(onClick={retry++}){Text(tr(language,"Coba lagi","Try again"))} } }
                 is DetailState.Ready -> items(detail.value.episodes, key={it.id+":"+it.number}) { episode ->
-                    val canPlay = episode.locked == false
-                    val status = when { episode.locked == true -> tr(language,"Terkunci oleh sumber","Locked by source"); episode.locked == null -> tr(language,"Status akses belum diketahui","Access status unknown"); canPlay && title.provider == "netshort" -> tr(language,"Putar episode","Play episode"); canPlay -> tr(language,"Coba putar episode","Try playing episode"); else -> tr(language,"Video belum tersedia","Video not available yet") }
+                    val canPlay = episode.locked == false || title.provider == "wetv"
+                    val status = when { episode.locked == true -> tr(language,"Terkunci oleh sumber","Locked by source"); title.provider == "wetv" -> tr(language,"Buka pemutar resmi WeTV","Open official WeTV player"); episode.locked == null -> tr(language,"Status akses belum diketahui","Access status unknown"); canPlay && title.provider == "netshort" -> tr(language,"Putar episode","Play episode"); canPlay -> tr(language,"Coba putar episode","Try playing episode"); else -> tr(language,"Video belum tersedia","Video not available yet") }
                     Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=4.dp).clip(RoundedCornerShape(14.dp)).background(Panel).clickable { onPlay(detail.value, detail.value.episodes.indexOf(episode)) }.padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
                         Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Purple.copy(alpha=.18f)),contentAlignment=Alignment.Center) { Text(episode.number.toString(),color=Color.White,fontWeight=FontWeight.Bold) }
                         Spacer(Modifier.width(14.dp));Column(Modifier.weight(1f)) { Text("Episode ${episode.number}",fontWeight=FontWeight.Bold,fontSize=14.sp);Spacer(Modifier.height(3.dp));Text(status,color=if(canPlay) Cyan else Muted,fontSize=11.sp) }
@@ -732,6 +780,99 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable private fun WeTVPlayer(url: String, language: AppLanguage, onBack: () -> Unit) {
+    val activity = LocalContext.current as? ComponentActivity
+    val safeUrl = remember(url) {
+        val uri = Uri.parse(url)
+        url.takeIf { uri.scheme == "https" && uri.host == "wetv.vip" && uri.userInfo == null && uri.port == -1 && (uri.path.orEmpty().startsWith("/id/fullplay/") || uri.path.orEmpty().startsWith("/fullplay/")) }
+    }
+    DisposableEffect(activity) {
+        val controller = activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        val previousBehavior = controller?.systemBarsBehavior
+        controller?.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller?.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+            if (previousBehavior != null) controller.systemBarsBehavior = previousBehavior
+        }
+    }
+    BackHandler { onBack() }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (safeUrl == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment=Alignment.Center) {
+                Text(tr(language,"Tautan episode WeTV tidak valid.","The WeTV episode link is invalid."),color=Muted)
+            }
+        } else {
+            AndroidView(
+                modifier=Modifier.fillMaxSize(),
+                factory={ context ->
+                    WebView(context).apply {
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.mediaPlaybackRequiresUserGesture = false
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        CookieManager.getInstance().setAcceptCookie(true)
+                        CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                                if (ThirdPartyAdBlocker.shouldBlock(request.url.host)) return ThirdPartyAdBlocker.emptyResponse()
+                                return super.shouldInterceptRequest(view, request)
+                            }
+                            override fun onPageFinished(view: WebView, url: String) {
+                                super.onPageFinished(view, url)
+                                view.evaluateJavascript("""
+                                    (() => {
+                                      const styleId = 'cinvo-wetv-clean-style';
+                                      const css = 'html,body{background:#000!important;margin:0!important}header.newHeader__wrapper,.sidebar__download,.download__wrapper,footer{display:none!important;visibility:hidden!important}';
+                                      let style = document.getElementById(styleId);
+                                      if (!style) {
+                                        style = document.createElement('style');
+                                        style.id = styleId;
+                                        (document.head || document.documentElement).appendChild(style);
+                                      }
+                                      style.textContent = css;
+                                      const clean = () => {
+                                        document.querySelectorAll('header.newHeader__wrapper,.sidebar__download,.download__wrapper,footer').forEach(node => {
+                                          if (node.closest('#player-wrapper')) return;
+                                          node.style.setProperty('display','none','important');
+                                        });
+                                      };
+                                      clean();
+                                      if (!window.__cinvoWeTVCleanObserver) {
+                                        window.__cinvoWeTVCleanObserver = new MutationObserver(clean);
+                                        window.__cinvoWeTVCleanObserver.observe(document.documentElement,{childList:true,subtree:true});
+                                      }
+                                    })();
+                                """.trimIndent(), null)
+                            }
+                            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                                if (!request.isForMainFrame) return false
+                                val uri = request.url
+                                return uri.scheme != "https" || uri.host != "wetv.vip" || uri.userInfo != null
+                            }
+                        }
+                        loadUrl(safeUrl)
+                    }
+                },
+                onRelease={ view ->
+                    view.stopLoading()
+                    view.loadUrl("about:blank")
+                    view.clearHistory()
+                    view.removeAllViews()
+                    view.destroy()
+                }
+            )
+            TextButton(
+                onClick=onBack,
+                modifier=Modifier.align(Alignment.TopStart).padding(8.dp),
+                colors=ButtonDefaults.textButtonColors(contentColor=Color.White)
+            ) { Text("‹") }
         }
     }
 }
