@@ -7,24 +7,27 @@ const dramaHref = '/drama/alphas-hidden-heir-293860322';
 // a title anchor (h3 text), plus foreign links that must be ignored.
 const home = (prefix='') => new Response(`<html><body><a href="/"><img src="/_nuxt/img/logo.png" alt="MoboReels"></a><a href="${prefix}/dramas">All</a><a href="${prefix}${dramaHref}" class="home-list-item-img"><img src="https://video-cdn3.cdreader.com//backend/2242721798455246007.webp?imageMogr2/thumbnail/!30p" alt="Alpha's Hidden Heir"> <!----></a><div><a href="${prefix}${dramaHref}"><h3>Alpha's Hidden Heir</h3></a></div><a href="/episode/alphas-hidden-heir-293860322-01"><img src="https://video-cdn3.cdreader.com//backend/x.webp" alt="Episode 1"></a><a href="${prefix}/drama/short-one-12"><h3>Short One</h3></a></body></html>`);
 class FakeRewriter {
-  on(_selector, handler) { this.handler = handler; return this; }
+  constructor() { this.handlers = new Map(); }
+  on(selector, handler) { this.handlers.set(selector, handler); return this; }
   transform(response) {
     const done = (async () => {
       const page = await response.text();
       const seen = [];
+      const handler = this.handlers.get("a");
+      const imageHandler = this.handlers.get("a img");
       const anchor = /<a\s+href="([^"]*)"[^>]*>([\s\S]*?)<\/a>/gi;
       let match;
       while ((match = anchor.exec(page))) {
         const href = match[1], inner = match[2];
         let endTag = null;
-        this.handler.element({getAttribute:k=>k==='href'?href:null, onEndTag:fn=>{endTag=fn}});
+        handler.element({getAttribute:k=>k==='href'?href:null, onEndTag:fn=>{endTag=fn}});
         const img = /<img[^>]*>/i.exec(inner);
         if (img) {
           const src = /src="([^"]*)"/i.exec(img[0])?.[1] || '';
           const alt = /alt="([^"]*)"/i.exec(img[0])?.[1] || '';
-          this.handler.image({getAttribute:k=>k==='src'?src:k==='alt'?alt:null});
+          imageHandler?.element({getAttribute:k=>k==='src'?src:k==='alt'?alt:null});
         }
-        this.handler.text({text: inner.replace(/<[^>]*>/g, '')});
+        handler.text({text: inner.replace(/<[^>]*>/g, '')});
         if (endTag) endTag();
         seen.push(href);
       }

@@ -39,7 +39,7 @@ export async function getMoboreelsCatalog(fetcher=fetch, Rewriter=globalThis.HTM
     if (response.status >= 300 && response.status < 400) return {error:'provider_redirect_external'};
     if (!response.ok || !response.body) return {error:'provider_unavailable'};
     const handler = createAnchorHandler(language);
-    await new Rewriter().on('a', handler).transform(response).arrayBuffer();
+    await new Rewriter().on('a', handler).on('a img', {element: handler.image}).transform(response).arrayBuffer();
     if (!handler.items.size) return {error:'provider_empty_or_changed'};
     return {provider:'moboreels', language, items:[...handler.items.values()].slice(0, 120)};
   } catch { return {error:'provider_unavailable'}; }
