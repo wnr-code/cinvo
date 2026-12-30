@@ -144,7 +144,7 @@ export default { async fetch(request, env, ctx) {
   }
   if (url.pathname === "/api/v1/providers/netshort/detail") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
-    const result=await getNetshortDetail(url.searchParams.get('path'));
+    const result = await getNetshortDetail(url.searchParams.get('path'));
     return Response.json(result,{status:result.error === 'invalid_path' ? 400 : result.error ? 503 : 200,headers:{"Cache-Control":"no-store"}});
   }
   if (url.pathname === "/api/v1/providers/netshort/catalog") {
