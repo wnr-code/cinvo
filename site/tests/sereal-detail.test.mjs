@@ -23,7 +23,7 @@ test('chapter access follows the source fee flags and never guesses', () => {
   assert.equal(parseSerealChapters({code:'00000', data:{records:[{id:ch1, sequenceNo:1, feeType:0, lockStatus:2}]}}).episodes[0].locked, true);
   assert.equal(parseSerealChapters({code:'00000', data:{records:[{id:ch1, sequenceNo:1}]}}).episodes[0].locked, undefined);
   assert.equal(parseSerealChapters({code:'ERR', data:{records:[]}}).error, 'provider_empty_or_changed');
-  // Chapter ids exceed 2^53; only the string form is an identity.
+
   assert.equal(parseSerealChapters({code:'00000', data:{records:[{id:Number(ch1), sequenceNo:1, feeType:0}]}}).error, 'provider_empty_or_changed');
 });
 test('chapter detail binds its play url to its own identity and free state', () => {
@@ -31,7 +31,7 @@ test('chapter detail binds its play url to its own identity and free state', () 
   assert.deepEqual({access:media.access, format:media.format, duration:media.duration, url:media.url}, {access:'free', format:'mp4', duration:87, url:playUrl});
   assert.equal(parseSerealChapterDetail(chapterDetailJson(), {chapterId:ch13, number:1}).error, 'provider_identity_mismatch');
   assert.equal(parseSerealChapterDetail(chapterDetailJson({feeType:1, lockStatus:2}), {chapterId:ch1, number:1}).access, 'paid');
-  // A play url on a foreign host or a non-mp4 path is not a stream.
+
   assert.equal('url' in parseSerealChapterDetail(chapterDetailJson({playUrl:'https://evil.example/a.mp4'}), {chapterId:ch1, number:1}), false);
   assert.equal('url' in parseSerealChapterDetail(chapterDetailJson({playUrl:'https://new-media-video-sg.serealplus.com/path/index.m3u8'}), {chapterId:ch1, number:1}), false);
   assert.equal('url' in parseSerealChapterDetail(chapterDetailJson({playUrl:null}), {chapterId:ch1, number:1}), false);

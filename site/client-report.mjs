@@ -1,7 +1,7 @@
 import {reportServerFailure} from './report-relay.mjs';
 
-// Reports contain only a predefined event category; never accept URLs, stack traces,
-// device identifiers, user-entered messages, or playback credentials from clients.
+
+
 const EVENTS = new Set(['android_crash','android_caption_failure','android_video_failure','android_shortmax_video_failure','android_netshort_video_failure','android_flickreels_video_failure','android_reelshort_video_failure','android_reelshort_client_fetch_failure','android_moboreels_video_failure','android_sereal_video_failure','android_image_failure']);
 const MAX_BODY = 128;
 export async function clientReport(request, env, ctx, cache = globalThis.caches?.default) {
@@ -22,8 +22,8 @@ export async function clientReport(request, env, ctx, cache = globalThis.caches?
     body=JSON.parse(new TextDecoder().decode(data));
   } catch { return new Response(null,{status:400,headers}); }
   if(!body || typeof body!=='object' || Array.isArray(body) || Object.keys(body).some(k=>!['event','version'].includes(k)) || !EVENTS.has(body.event) || (body.version!==undefined && (typeof body.version!=='string' || !/^[0-9]{1,4}(?:\.[0-9]{1,4}){1,3}(?:[-+][A-Za-z0-9.-]{1,20})?$/.test(body.version)))) return new Response(null,{status:400,headers});
-  // Best-effort per-IP/category cooldown in Cloudflare cache. The reporting
-  // service additionally deduplicates globally by category and hourly bucket.
+
+
   const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(ip));
   const hash=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
   const key=new Request('https://cinvo.zevo.biz.id/_report-limit/'+body.event+'/'+hash);

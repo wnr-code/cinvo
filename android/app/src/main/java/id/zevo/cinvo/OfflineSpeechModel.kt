@@ -16,7 +16,7 @@ import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 import kotlin.coroutines.coroutineContext
 
-/** Fixed, hash-pinned official model archives. No video data is sent with these downloads. */
+
 internal enum class SpeechLanguage(val archive: String, val sha256: String) {
     ENGLISH("vosk-model-small-en-us-0.15", "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498"),
     CHINESE("vosk-model-small-cn-0.22", "3af8b0e7e0f835ae9d414ce5df580237a3cfb08d586c9fbbb0f7ff29ad5b14ba")
@@ -28,7 +28,7 @@ internal object OfflineSpeechModel {
     private const val MAX_EXPANDED_BYTES = 250_000_000L
     private const val MAX_FILES = 250
 
-    /** Must be called only after explicit user action; incomplete installs are never marked ready. */
+
     suspend fun prepare(context: Context, language: SpeechLanguage, onProgress: (Long, Long) -> Unit = { _, _ -> }): File = mutex.withLock {
         withContext(Dispatchers.IO) {
             val root = File(context.filesDir, "speech-models").apply { mkdirs() }
@@ -95,7 +95,7 @@ internal object OfflineSpeechModel {
     }
 }
 
-/** Consumes sequential 16-bit mono PCM frames; callers must serialize access and close it. */
+
 internal class OfflineSpeechRecognizer(modelDir: File, private val sampleRate: Int = 16000) : AutoCloseable {
     private val model = Model(modelDir.absolutePath)
     private fun newRecognizer() = Recognizer(model, sampleRate.toFloat()).also { it.setWords(true) }
@@ -104,7 +104,7 @@ internal class OfflineSpeechRecognizer(modelDir: File, private val sampleRate: I
     private var segmentStart = 0L
     private val segmentFrames = sampleRate * 3
 
-    /** Short independent windows bound native recognizer state. Captions can split at window boundaries. */
+
     fun accept(pcm: ShortArray): List<SpeechResult> {
         val result = mutableListOf<SpeechResult>()
         var offset = 0

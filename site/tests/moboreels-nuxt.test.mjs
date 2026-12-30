@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseNuxtPayload, payloadValue } from '../moboreels-nuxt.mjs';
 
-// Builds a page in the exact MoboReels shape (Nuxt 2's (function(){}(args))
-// IIFE style): anchor, statement body, argument literals, closing parens.
+
+
 function page(params, body, args) {
   return '<html><script>window.__NUXT__=(function(' + params + '){' + body + '}(' + args + '));</script></html>';
 }
@@ -28,8 +28,8 @@ test('unescapes unicode escapes exactly as the browser would', () => {
   assert.equal(parsed.values.u, 'https://overseas-video.cdreader.com/f0.mp4?t=1');
 });
 test('a } ( inside a string argument is not mistaken for the call site', () => {
-  // The first } ( candidate's argument list cannot tokenize (unexpected token),
-  // so the scan continues to the real call site.
+
+
   const body = 's.a="tricky } ( yes";x=1;';
   const parsed = parseNuxtPayload(page('a,b', body, '"one","two"'));
   assert.equal(parsed.values.a, 'one');

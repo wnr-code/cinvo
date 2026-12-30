@@ -13,8 +13,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.TimeUnit
 
-// Only fixed categories and the app version are sent. No URLs, titles, device IDs,
-// exception messages, audio, transcripts, or stack traces leave the app.
+
+
 internal object Diagnostics {
     internal val allowed = setOf("android_crash", "android_caption_failure", "android_video_failure", "android_shortmax_video_failure", "android_netshort_video_failure", "android_flickreels_video_failure", "android_reelshort_video_failure", "android_reelshort_client_fetch_failure", "android_moboreels_video_failure", "android_sereal_video_failure", "android_image_failure")
     @Volatile private var installed = false
@@ -75,11 +75,11 @@ internal object Diagnostics {
         val request=OneTimeWorkRequestBuilder<ReportRetryWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.SECONDS).build()
-        try { WorkManager.getInstance(context).enqueueUniqueWork("cinvo-categorized-reports",ExistingWorkPolicy.APPEND_OR_REPLACE,request) } catch (_:Exception) { /* Pending categories remain stored for next launch. */ }
+        try { WorkManager.getInstance(context).enqueueUniqueWork("cinvo-categorized-reports",ExistingWorkPolicy.APPEND_OR_REPLACE,request) } catch (_:Exception) {                                                         }
     }
 }
 
-/** Deferred reports survive app restarts and retry when a network is available. */
+
 class ReportRetryWorker(context:Context,params:WorkerParameters):Worker(context,params) {
     override fun doWork(): Result {
         var retry=false

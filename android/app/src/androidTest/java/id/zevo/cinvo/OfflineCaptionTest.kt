@@ -30,7 +30,7 @@ class OfflineCaptionTest {
             translator.prepare(wifiOnly = false)
             val frame = java.util.concurrent.CountDownLatch(1)
             val fatal = java.util.concurrent.atomic.AtomicReference<androidx.media3.common.PlaybackException?>(null)
-            // A real output surface is required: ExoPlayer cannot render a first frame headlessly.
+
             val reader = android.media.ImageReader.newInstance(720, 1280, android.graphics.ImageFormat.YUV_420_888, 3)
             reader.setOnImageAvailableListener({ sourceReader -> sourceReader.acquireLatestImage()?.close() }, android.os.Handler(android.os.Looper.getMainLooper()))
             lateinit var player: androidx.media3.exoplayer.ExoPlayer

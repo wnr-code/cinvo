@@ -1,5 +1,5 @@
-// Only server-defined diagnostics may be relayed. Never forward client messages,
-// video URLs, credentials, account IDs, payment info, or stack traces.
+
+
 const REPORTS = Object.freeze({
   android_crash: {title:'Android: aplikasi berhenti',description:'Aplikasi CINVO melaporkan penghentian tak terduga pada sesi sebelumnya.'},
   android_caption_failure: {title:'Android: terjemahan otomatis gagal',description:'Pemrosesan terjemahan otomatis CINVO gagal atau terhenti.'},
@@ -17,8 +17,8 @@ const REPORTS = Object.freeze({
 export async function reportServerFailure(kind, env, now = Date.now(), fetcher = fetch, timeoutMs = 8000, version = 'unknown') {
   const report = REPORTS[kind];
   if (!report || !env?.LAPORAN_APP_KEY) return {sent:false,reason:'not_configured'};
-  // One durable category key: the relay checks whether its GitHub issue is
-  // still open and reuses it; after closure a later occurrence may create one.
+
+
   const safeVersion = typeof version === 'string' && /^[0-9]{1,4}(?:\.[0-9]{1,4}){1,3}(?:[-+][A-Za-z0-9.-]{1,20})?$/.test(version) ? version : 'unknown';
   try {
     const response = await fetcher('https://bug.zevo.biz.id/api/v1/report', {

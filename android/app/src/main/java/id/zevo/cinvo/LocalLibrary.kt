@@ -4,7 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Private, device-only metadata. Never stores video URLs, audio, transcripts, or account data. */
+
 internal data class LibraryEntry(val provider:String, val id:String, val title:String, val sourceUrl:String, val coverUrl:String?, val episode:Int = 0)
 internal class LocalLibrary(context:Context) {
     private val prefs = context.applicationContext.getSharedPreferences("cinvo_library",Context.MODE_PRIVATE)

@@ -24,8 +24,8 @@ async function fetchPage(target, fetcher, signal) {
   const bytes = new Uint8Array(size); let pos = 0; for (const c of chunks) { bytes.set(c, pos); pos += c.byteLength; }
   return {text:new TextDecoder().decode(bytes)};
 }
-// The official episode link is taken from the drama page HTML, never constructed,
-// and must belong to the requested series.
+
+
 function episodeHref(dramaHtml, seriesId, number) {
   const wanted = String(number).padStart(2, '0');
   const pattern = new RegExp(`href="(/(?:id/)?episode/[a-z0-9%-]{1,150}?-${seriesId}-${wanted})"`, 'i');

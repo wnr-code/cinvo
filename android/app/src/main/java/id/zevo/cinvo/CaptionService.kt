@@ -19,7 +19,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
-/** Speech inference runs in :caption so a native recognizer failure cannot kill the player process. */
+
 internal class CaptionService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
@@ -61,7 +61,7 @@ internal class CaptionService : Service() {
     })
     override fun onCreate() {
         super.onCreate()
-        // ML Kit's automatic initializer runs only in the main app process.
+
         com.google.mlkit.common.sdkinternal.MlKitContext.initializeIfNeeded(applicationContext)
     }
     private fun modelDownload(language: SpeechLanguage): Deferred<java.io.File> {

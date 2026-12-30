@@ -28,7 +28,7 @@ export function parseSerealChapters(json) {
   const episodes = [];
   for (const r of records) {
     if (!r || typeof r !== 'object') continue;
-    // Chapter ids exceed 2^53; only their string form keeps full precision.
+
     const id = typeof r.id === 'string' ? r.id : null;
     const number = r.sequenceNo;
     if (!/^[0-9]{9,21}$/.test(id) || !Number.isSafeInteger(number) || number < 1 || number > 10000) continue;

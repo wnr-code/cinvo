@@ -18,7 +18,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import org.json.JSONObject
 
-// Synthetic fixture is packaged in androidTest only, never the release app.
+
 @RunWith(AndroidJUnit4::class)
 class PlayerPlaybackTest {
     @Test fun nativePlayerActuallyAdvances() {

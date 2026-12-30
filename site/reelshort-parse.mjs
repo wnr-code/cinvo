@@ -37,7 +37,7 @@ export async function handleReelshortParse(request) {
     if (!m) return reply({error:'invalid_path'}, 400);
     const parsed = parseReelshortDetail(html, m[2]);
     if (parsed.error) return reply(parsed);
-    // The source chapter id is the episode identity clients already validate.
+
     parsed.episodes = parsed.episodes.map(({number, chapterId}) => ({originalId:chapterId, number, locked:null}));
     return reply(parsed);
   }
@@ -47,7 +47,7 @@ export async function handleReelshortParse(request) {
   if (!match) return reply({error:'provider_empty_or_changed'});
   const parsed = parseReelshortHome(match[1]);
   if (parsed.error) return reply(parsed);
-  // Clients open a title through its source page path; keep the locale segment.
+
   const prefix = path.startsWith('/id') ? '/id' : '';
   parsed.items = parsed.items.map(item => ({...item, sourceUrl: ORIGIN + prefix + '/movie/' + item.originalId}));
   return reply(parsed);

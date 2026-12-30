@@ -4,7 +4,7 @@ import { parseMoboreelsDrama, parseMoboreelsEpisode, episodeAccess } from '../mo
 
 const ep1 = '238528961018880867', ep2 = '238528961018880869', ep9 = '238528961018880881';
 const signedUrl = 'https:\\u002F\\u002Foverseas-video.cdreader.com\\u002F008774d6vodsgp1490802114\\u002Ff0.mp4?t=6b34b784&us=15a2cb7fd1444494851b84989791c8db&whref=*.bestreels.net&sign=abc';
-// Drama pages list episodes in the payload body; values may be parameter refs.
+
 function dramaPage({ free = ep1, paid = ep9, withList = true } = {}) {
   const list = withList
     ? `list:[{episId:f,episNum:1,isFree:d,isLock:c,mediaUrl:"https:\\u002F\\u002Fdead.example\\u002Flist.mp4"},{episId:"${ep2}",episNum:2,isFree:d,isLock:c},{episId:g,episNum:9,isFree:c,isLock:d}],`
@@ -13,7 +13,7 @@ function dramaPage({ free = ep1, paid = ep9, withList = true } = {}) {
   const args = `293860322,"Alpha's Hidden Heir",!1,!0,"${free}","${paid}","${signedUrl.replace(/"/g, '\\"')}"`;
   return `<html><head><meta  property="og:title" content="Alpha&#x27;s Hidden Heir Full Movie - 60 Episodes - MoboReels"/><meta  property="og:description" content="A werewolf romance &amp; family saga"/><meta  property="og:image" content="https://video-cdn3.cdreader.com//backend/2242721798455246007.webp"/></head><body><script>window.__NUXT__=(function(a,e,c,d,f,g,h){${body}}(${args}));</script></body></html>`;
 }
-// Episode pages carry the flat detail object with their own media.
+
 function episodePage({ idStr = ep1, num = 1, isFree = '!0', isLock = '!1', media = signedUrl, m3u8 = null, duration = '112' } = {}) {
   const mediaField = media === null ? '' : `,mediaUrl:"${media}"`;
   const m3u8Field = m3u8 === null ? '' : `,m3u8Url:"${m3u8}"`;

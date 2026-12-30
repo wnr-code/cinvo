@@ -51,8 +51,8 @@ internal fun captionsFromService(context: Context, url: String, language: Speech
         override fun onNullBinding(name: ComponentName?) { trySend(CaptionEvent.Error); close() }
     }
     val intent=Intent(context, CaptionService::class.java)
-    // A started service can finish the current model download when the user
-    // changes episodes; Android may still stop it when background-limited.
+
+
     try { context.startService(intent) } catch (_: Exception) { }
     val bound = try { context.bindService(intent, connection, Context.BIND_AUTO_CREATE) } catch (_: Exception) { false }
     if (!bound) { try { context.stopService(intent) } catch (_: Exception) { };trySend(CaptionEvent.Error); close() }

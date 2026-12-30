@@ -1,6 +1,6 @@
-// Public MoboReels homepage metadata only. Not a stream extractor and not a
-// playback proxy. Titles and covers come from the homepage anchors; the link
-// path is the source of identity.
+
+
+
 const ORIGIN = 'https://www.moboreels.com';
 
 export function createAnchorHandler(language='en') {
@@ -11,8 +11,8 @@ export function createAnchorHandler(language='en') {
       const href = element.getAttribute('href') || '';
       const match = /^\/(id\/)?drama\/[a-z0-9%-]{1,150}?([0-9]{6,21})\/?$/i.exec(href);
       if (!match) return;
-      // Language comes from which homepage was fetched — the /id/ homepage links
-      // its Indonesian catalog through canonical /drama/ paths.
+
+
       const candidate = {id:match[2], href, text:'', coverUrl:null, alt:''};
       current = candidate;
       element.onEndTag(() => {

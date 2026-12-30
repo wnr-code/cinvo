@@ -86,7 +86,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-// The page is restricted to the CINVO origin; save only a bounded PNG selected by the user.
+
 private class QrDownloadBridge(private val save: (ByteArray) -> Unit) {
     @JavascriptInterface fun savePng(encoded: String) {
         if(encoded.length > 12_000_000 || encoded.length < 100) return
@@ -173,16 +173,16 @@ private object ReelshortClient {
         } catch (_: Exception) { null } finally { connection.disconnect() }
     }
 }
-// The gateway cannot reach the source from its network; the public book page is
-// fetched from the user's device and parsed by the gateway with the same rules.
+
+
 private suspend fun reelshortClientDetail(path: String): JSONObject? = withContext(Dispatchers.IO) {
     val html = ReelshortClient.fetchPage("https://www.reelshort.com" + path)
     if (html == null) { Diagnostics.reelshortClientFetchFailure(); return@withContext null }
     val parsed = ReelshortClient.parse("book", path, html) ?: return@withContext null
     if (parsed.optString("error").isNotEmpty()) null else parsed
 }
-// A live catalog from the device goes through the same gateway parsing and the
-// same per-item validation as the gateway-served catalog.
+
+
 private suspend fun reelshortClientCatalog(language: AppLanguage): JSONArray? = withContext(Dispatchers.IO) {
     val path = if (language == AppLanguage.ID) "/id/" else "/"
     val html = ReelshortClient.fetchPage("https://www.reelshort.com" + path)
@@ -193,15 +193,15 @@ private suspend fun reelshortClientCatalog(language: AppLanguage): JSONArray? = 
 private suspend fun loadDetail(title: SourceTitle, preferIndonesian: Boolean): DetailState {
     val sourcePath = Uri.parse(title.sourceUrl).path ?: return DetailState.Unavailable
     var json = readApi(title.provider, "detail", sourcePath)
-    // The source refuses datacenter egress; when the gateway cannot reach it, the
-    // public book page is fetched from the user's own network instead.
+
+
     if (json == null && title.provider == "reelshort") json = reelshortClientDetail(sourcePath)
     if (json == null) return DetailState.Unavailable
     if (json.optString("provider") != title.provider || json.optString("originalId") != title.sourceId) return DetailState.Unavailable
     var source = title
     var localized = preferIndonesian && title.provider == "netshort" && sourcePath.startsWith("/id/episode/")
     if (preferIndonesian && title.provider == "netshort") {
-        // Only follow the explicit Indonesian-version relation supplied by our NetShort adapter.
+
         val path = json.optString("indonesianPath")
         val match = Regex("^/id/episode/[a-z0-9-]{1,200}-([0-9]{1,30})$").matchEntire(path)
         if (match != null && path != sourcePath) {
@@ -215,7 +215,7 @@ private suspend fun loadDetail(title: SourceTitle, preferIndonesian: Boolean): D
         } else if (path == sourcePath && path.startsWith("/id/episode/")) localized = true
     }
     if (title.provider == "moboreels") {
-        // Follow only the exact language relation declared by MoboReels itself.
+
         val lang = if (preferIndonesian) "id" else "en"
         val alternatePath = json.optJSONObject("languagePaths")?.optString(lang).orEmpty()
         val match = Regex("^/(?:id/)?drama/[a-z0-9-]{1,150}-([0-9]{6,21})/?$", RegexOption.IGNORE_CASE).matchEntire(alternatePath)
@@ -319,8 +319,8 @@ private suspend fun loadProviderCatalog(provider: String, language: AppLanguage)
         val json = JSONObject(payload)
         if (json.optString("provider") != provider) return@withContext CatalogState.Unavailable
         var records = json.getJSONArray("items")
-        // A snapshot catalog means the gateway could not reach the source; the
-        // device fetches the public homepage so the list stays live.
+
+
         if (provider == "reelshort" && json.optString("catalogSource") == "snapshot" && json.optString("fallbackReason") == "source_refused") {
             reelshortClientCatalog(language)?.let { records = it }
         }
@@ -340,9 +340,9 @@ private suspend fun loadProviderCatalog(provider: String, language: AppLanguage)
             }
             if (source != provider || !validSource || title.isBlank() || uri.scheme != "https") null
             else {
-                // Only consume an explicit HTTPS playback URL marked available by our backend.
-                // A provider page URL is never treated as a stream.
-                // Current adapters expose metadata only; no source playback URL has been verified.
+
+
+
                 val playback: String? = null
                 val cover = item.optString("coverUrl").takeIf { candidate ->
                     val image = Uri.parse(candidate)
@@ -804,7 +804,7 @@ class MainActivity : ComponentActivity() {
             if (page == pager.settledPage) ReelEpisode(session.detail, session.detail.episodes[page],language,autoLanguage,{ autoLanguage=it }) { ratio -> if(page==pager.settledPage) videoAspect=ratio }
             else Box(Modifier.fillMaxSize().background(Color.Black))
         }
-        // Anchor both graphics to the actual FIT video rectangle, not the letterboxed player.
+
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val ratio=videoAspect.coerceIn(.2f,5f)
             val videoWidth = minOf(maxWidth, maxHeight * ratio)
@@ -818,7 +818,7 @@ class MainActivity : ComponentActivity() {
                 Image(painterResource(R.drawable.cinvo_donation),contentDescription=null,contentScale=ContentScale.Fit,modifier=Modifier.fillMaxSize())
             }
         }
-        // An explicit swipe zone coexists with the native player's own touch controls.
+
         var drag by remember { mutableFloatStateOf(0f) }
         Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight(.40f).width(48.dp).testTag("reel-swipe-zone").pointerInput(pager.settledPage, drawer) {
             detectVerticalDragGestures(onDragStart={drag=0f},onVerticalDrag={change,amount -> change.consume();drag+=amount},onDragEnd={

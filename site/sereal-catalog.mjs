@@ -1,9 +1,9 @@
-// Sereal+ catalog from the public content/video/list endpoint. The API caps
-// page size at 20 records, so a small fixed number of pages is collected per
-// call. English only — the source has no Indonesian catalog.
+
+
+
 const API = 'https://web-api.serealplus.com';
-const PAGES = 3;          // 60 titles per call
-const PAGE_SIZE = 20;     // API cap
+const PAGES = 3;
+const PAGE_SIZE = 20;
 const MAX_BODY = 2_000_000;
 
 function clean(text, limit) {
@@ -45,8 +45,8 @@ export async function getSerealCatalog(fetcher=fetch) {
       let json;
       try { json = JSON.parse(text); } catch { return {error:'provider_empty_or_changed'}; }
       pages.push(json);
-      // The API reports hasMore:false regardless of the 1447-record total; page
-      // count is the only reliable stop condition.
+
+
       const data = json && json.data;
       if (!data || !Array.isArray(data.records) || data.records.length < PAGE_SIZE) break;
     }

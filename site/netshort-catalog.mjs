@@ -1,5 +1,5 @@
-// Public homepage metadata only. Not a stream extractor and not a playback proxy.
-// Never accept an upstream URL from clients.
+
+
 const ORIGIN = 'https://netshort.com';
 const MAX_HTML_BYTES = 2_000_000;
 export function decodeEntities(text) {
@@ -11,7 +11,7 @@ export function decodeEntities(text) {
     return Number.isInteger(value) && value > 0 && value <= 0x10ffff && !(value >= 0xd800 && value <= 0xdfff) ? String.fromCodePoint(value) : original;
   });
 }
-// Handler collects text from each anchor in document order, including nested text nodes.
+
 export function createAnchorHandler(language='en') {
   const items = new Map(); let current = null;
   return {
@@ -61,7 +61,7 @@ export async function getNetshortCatalog(fetcher = fetch, Rewriter = globalThis.
     if (!upstream.ok) return {error:'provider_unavailable', upstreamStatus:upstream.status};
     const len = Number(upstream.headers.get('content-length') || 0);
     if (len > MAX_HTML_BYTES) return {error:'provider_response_too_large'};
-    // Bound the incoming stream before handing it to HTMLRewriter.
+
     if (!upstream.body || !Rewriter) return {error:'provider_unavailable'};
     phase = 'read';
     const reader = upstream.body.getReader(); const chunks = []; let size = 0;
