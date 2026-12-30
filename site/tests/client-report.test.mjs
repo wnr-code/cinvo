@@ -48,3 +48,14 @@ test('accepts bounded diagnostic fields and rejects sensitive values',async()=>{
   assert.equal((await clientReport(req(JSON.stringify({event:'android_video_failure',diagnostic:{unknown:'value'}})),env,ctx,cache())).status,400);
  } finally {globalThis.fetch=prior}
 });
+
+test('accepts bounded crash stack frames without accepting arbitrary fields',async()=>{
+ const ctx={waitUntil:()=>{}},c=cache();let sent;const prior=globalThis.fetch;
+ globalThis.fetch=async(url,options)=>{sent=JSON.parse(options.body);return new Response('',{status:200})};
+ try {
+  const response=await clientReport(req(JSON.stringify({event:'android_crash',diagnostic:{crash_type:'IllegalStateException',stack_trace:'MainActivity.onCreate:45;PlayerScreen.render:100'}})),env,ctx,c);
+  assert.equal(response.status,202);
+  assert.equal(sent.metadata.diagnostic.crash_type,'IllegalStateException');
+  assert.match(sent.metadata.diagnostic.stack_trace,/MainActivity/);
+ } finally {globalThis.fetch=prior}
+});
