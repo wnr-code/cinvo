@@ -55,7 +55,7 @@ export async function handleShortmaxProxy(request,fetcher=fetch,Rewriter=globalT
      if(!line.startsWith('#EXT-X-STREAM-INF:'))continue;
      const next=lines.slice(i+1).find(x=>x.trim()&&!x.trim().startsWith('#'));
      if(!next)continue;
-     const bandwidth=Number(/(?:^|,)BANDWIDTH=(\d+)/.exec(line)?.[1]||0),u=new URL(next.trim(),base);
+     const bandwidth=Number(/(?:^|[:,])BANDWIDTH=(\d+)/.exec(line)?.[1]||0),u=new URL(next.trim(),base);
      if(u.protocol==='https:'&&u.hostname===CDN&&!u.username&&!u.password&&!u.port&&u.pathname.toLowerCase().endsWith('.m3u8'))variants.push({url:u.href,bandwidth});
     }
     return variants;
