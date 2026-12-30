@@ -56,7 +56,7 @@ test('selects the highest-bandwidth variant before exposing media segments',asyn
  }
  const url='https://cinvo.test/api/v1/providers/shortmax/proxy-v1.m3u8?path=%2Fid%2Fdrama%2Ftest-123&episode=1';
  const response=await handleShortmaxProxy(new Request(url),f,FakeRewriter);
- assert.equal(response.status,200);
+ assert.equal(response.status,200,seen.join('\n'));
  const body=await response.text();
  assert.match(body,/segment\?path=/);
  assert.ok(seen.includes('https://akamai-static.shorttv.live/high/index.m3u8'));
