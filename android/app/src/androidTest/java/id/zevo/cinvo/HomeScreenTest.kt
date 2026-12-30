@@ -205,4 +205,41 @@ class HomeScreenTest {
         compose.onNodeWithText("FLICKREELS  ·  Episode 1").assertIsDisplayed()
     }
 
+    @Test fun serealAutoTranslatedCaptionsAppearInPlayer() {
+        openNetshort()
+        compose.onNodeWithText("NetShort · ",substring=true).performClick()
+        compose.onNodeWithText("Sereal+",substring=false).performClick()
+        compose.waitUntil(timeoutMillis=45000) { compose.onAllNodesWithText("Sereal+ · ",substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Cari judul...").performTextInput("My L.A. Fireman")
+        compose.waitUntil(timeoutMillis=45000) { compose.onAllNodesWithText("SEREAL+ · SHORT DRAMA").fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithText("SEREAL+ · SHORT DRAMA")[0].performClick()
+        compose.waitUntil(timeoutMillis=45000) { compose.onAllNodesWithText("Episode 1",substring=false).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Episode 1",substring=false).performClick()
+        compose.waitUntil(timeoutMillis=45000) { compose.onAllNodesWithText("CC",substring=false).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("CC",substring=false).performClick()
+        compose.onNodeWithText("Terjemahkan suara → Indonesia").performClick()
+        compose.onNodeWithText("Inggris → Indonesia").performClick()
+        // Only the test pauses and seeks: production playback controls are unchanged.
+        fun findPlayer(view: View): PlayerView? {
+            if (view is PlayerView) return view
+            if (view is ViewGroup) for (i in 0 until view.childCount) { val found=findPlayer(view.getChildAt(i));if(found!=null)return found }
+            return null
+        }
+        compose.runOnIdle { findPlayer(compose.activity.window.decorView)?.player?.pause() }
+        compose.waitUntil(timeoutMillis=900000) {
+            val ready=compose.onAllNodesWithText("Terjemahan otomatis siap.",substring=true).fetchSemanticsNodes().isNotEmpty()
+            val failed=compose.onAllNodesWithText("Terjemahan otomatis gagal disiapkan.",substring=true).fetchSemanticsNodes().isNotEmpty()
+            ready || failed
+        }
+        compose.onNodeWithText("Terjemahan otomatis siap.",substring=true).assertIsDisplayed()
+        var found=false
+        for (second in 0..120) {
+            compose.runOnIdle { findPlayer(compose.activity.window.decorView)?.player?.seekTo(second * 1000L) }
+            Thread.sleep(250)
+            if (compose.onAllNodesWithTag("generated-caption").fetchSemanticsNodes().isNotEmpty()) { found=true; break }
+        }
+        assertTrue("Teks hasil terjemahan tidak terlihat pada player",found)
+        compose.onNodeWithTag("generated-caption").assertIsDisplayed()
+    }
+
 }
