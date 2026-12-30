@@ -10,7 +10,7 @@ test('accepts only predefined event and throttles duplicate without client conte
  const c=cache(),pending=[],ctx={waitUntil:p=>pending.push(p)};
  const old=globalThis.fetch;let sent;globalThis.fetch=async (url,options)=>{sent={url,options};return new Response('',{status:200})};
  try {
-  assert.equal((await clientReport(req('{"event":"android_video_failure"}'),env,ctx,c)).status,202);
+  const accepted=await clientReport(req('{"event":"android_video_failure"}'),env,ctx,c);\n  assert.equal(accepted.status,202);\n  assert.match(accepted.headers.get('cache-control'),/max-age=300/);
   await Promise.all(pending);
   assert.equal(JSON.parse(sent.options.body).metadata.category,'android_video_failure');
   assert.equal((await clientReport(req('{"event":"android_video_failure"}'),env,ctx,c)).status,429);
