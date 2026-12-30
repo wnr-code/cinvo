@@ -86,8 +86,9 @@ jobs:
           arch: x86_64
           target: ${{ inputs.caption_smoke && 'google_apis_playstore' || 'google_apis' }}
           profile: pixel_2
+          ram-size: 3072M
           disable-animations: true
-          script: cd android && ./gradlew --no-daemon :app:connectedDebugAndroidTest ${{ inputs.caption_smoke && '-Pandroid.testInstrumentationRunnerArguments.class=id.zevo.cinvo.WhisperNativeTest,id.zevo.cinvo.ScreenSubtitleReaderTest' || '' }}
+          script: cd android && ./gradlew --no-daemon :app:connectedDebugAndroidTest ${{ inputs.caption_smoke && '-Pandroid.testInstrumentationRunnerArguments.class=id.zevo.cinvo.ScreenSubtitleReaderTest' || '' }} || { adb logcat -d -t 3000 | grep -E 'FATAL EXCEPTION|Fatal signal|AndroidRuntime|lowmemorykiller|OutOfMemoryError|ocr_model_install' || true; exit 1; }
       - name: Simpan laporan uji emulator
         if: always()
         uses: actions/upload-artifact@v4
