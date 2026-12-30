@@ -8,7 +8,7 @@ import java.util.concurrent.Executors
 
 internal object Diagnostics {
     private val executor = Executors.newSingleThreadExecutor()
-    private val allowed = setOf("android_crash", "android_video_failure", "android_shortmax_video_failure", "android_netshort_video_failure", "android_flickreels_video_failure", "android_reelshort_video_failure", "android_reelshort_client_fetch_failure", "android_moboreels_video_failure", "android_sereal_video_failure", "android_image_failure", "android_caption_speech_model_failure", "android_caption_speech_recognition_failure", "android_caption_translation_model_failure", "android_caption_translation_inference_failure", "android_caption_translation_empty_result")
+    private val allowed = setOf("android_crash", "android_video_failure", "android_shortmax_video_failure", "android_netshort_video_failure", "android_flickreels_video_failure", "android_reelshort_video_failure", "android_reelshort_client_fetch_failure", "android_moboreels_video_failure", "android_sereal_video_failure", "android_image_failure", "android_caption_speech_model_failure", "android_caption_speech_recognition_failure", "android_caption_translation_model_failure", "android_caption_translation_inference_failure", "android_caption_translation_empty_result", "android_subtitle_track_failure")
     @Volatile private var installed = false
     @Volatile private var appContext: Context? = null
 
