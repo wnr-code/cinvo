@@ -19,8 +19,16 @@ const REPORTS = Object.freeze({
   android_subtitle_track_failure: {title:'Android: subtitle provider gagal dimuat',description:'Provider menyediakan subtitle tetapi track subtitle tidak berhasil dimuat oleh pemutar CINVO.'},
   netshort_catalog_failure: {title:'NetShort: katalog tidak dapat dimuat',description:'Backend CINVO gagal mengambil atau memproses katalog publik NetShort.'},
 });
+function providerReport(kind) {
+  const match = /^provider_(wetv|shortmax|flickreels|reelshort|moboreels|sereal|netshort)_(catalog|detail|playback)_failure$/.exec(kind);
+  if (!match) return null;
+  const provider = match[1];
+  const operation = match[2];
+  const names = {wetv:'WeTV',shortmax:'ShortMax',flickreels:'FlickReels',reelshort:'ReelShort',moboreels:'MoboReels',sereal:'Sereal+',netshort:'NetShort'};
+  return {title:`Backend: ${names[provider]} ${operation} gagal`,description:`Backend CINVO mengalami kegagalan pada operasi ${operation} provider ${names[provider]}.`};
+}
 export async function reportServerFailure(kind, env, fetcher = fetch, timeoutMs = 8000, diagnostic = {}) {
-  const report = REPORTS[kind];
+  const report = REPORTS[kind] || providerReport(kind);
   if (!report || !env?.LAPORAN_APP_KEY) return {sent:false,reason:'not_configured'};
 
 
