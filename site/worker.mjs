@@ -142,7 +142,7 @@ export default { async fetch(request, env, ctx) {
   }
   if (url.pathname === "/api/v1/providers/netshort/detail") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
-    const result=await getNetshortDetail(url.searchParams.get('path'));
+    const result = await getNetshortDetail(url.searchParams.get('path'));
     return Response.json(result,{status:result.error === 'invalid_path' ? 400 : result.error ? 503 : 200,headers:{"Cache-Control":"no-store"}});
   }
   if (url.pathname === "/api/v1/providers/netshort/catalog") {
@@ -150,14 +150,14 @@ export default { async fetch(request, env, ctx) {
     const language=url.searchParams.get('lang')==='en'?'en':'id';
     const result = await getNetshortCatalog(fetch,globalThis.HTMLRewriter,language);
     if (result.error && env?.LAPORAN_APP_KEY && ctx?.waitUntil) ctx.waitUntil(reportServerFailure("netshort_catalog_failure", env));
-    return Response.json(result, {status:result.error ? 503 : 200, headers:{"Cache-Control":result.error ? "no-store" : "public, max-age=120"}});
+    return Response.json(result, {status:result.error ? 503 : 200, headers:{\"Cache-Control\":result.error ? \"no-store\" : \"public, max-age=120\"}});
   }
-  if (!["GET", "HEAD"].includes(request.method)) return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET, HEAD"}});
-  const headers={"X-Content-Type-Options":"nosniff", "Referrer-Policy":"strict-origin-when-cross-origin"};
-  if (url.pathname === "/donasi") return new Response(request.method === "HEAD" ? null : donationPage, {headers:{...headers,"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"}});
-  if (url.pathname === "/watch") return new Response(request.method === "HEAD" ? null : watchPage, {headers:{...headers,"Content-Type":"text/html; charset=utf-8","Cache-Control":"public, max-age=60"}});
-  if (url.pathname === "/player") return new Response(request.method === "HEAD" ? null : playerPage, {headers:{...headers,"Referrer-Policy":"no-referrer","Content-Type":"text/html; charset=utf-8","Cache-Control":"public, max-age=60"}});
-  if (url.pathname === "/api/v1/catalog") return new Response(request.method === "HEAD" ? null : JSON.stringify({error:"demo_catalog_retired"}), {status:410,headers:{...headers,"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
-  if (url.pathname !== "/") return new Response("Not Found", {status:404,headers});
-  return new Response(request.method === "HEAD" ? null : page, {headers:{...headers,"Content-Type":"text/html; charset=utf-8","Cache-Control":"public, max-age=60"}});
+  if (![\"GET\", \"HEAD\"].includes(request.method)) return new Response(\"Method Not Allowed\", {status:405,headers:{Allow:\"GET, HEAD\"}});
+  const headers={\"X-Content-Type-Options\":\"nosniff\", \"Referrer-Policy\":\"strict-origin-when-cross-origin\"};
+  if (url.pathname === \"/donasi\") return new Response(request.method === \"HEAD\" ? null : donationPage, {headers:{...headers,\"Content-Type\":\"text/html; charset=utf-8\",\"Cache-Control\":\"no-store\",\"Content-Security-Policy\":\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'\"}});
+  if (url.pathname === \"/watch\") return new Response(request.method === \"HEAD\" ? null : watchPage, {headers:{...headers,\"Content-Type\":\"text/html; charset=utf-8\",\"Cache-Control\":\"public, max-age=60\"}});
+  if (url.pathname === \"/player\") return new Response(request.method === \"HEAD\" ? null : playerPage, {headers:{...headers,\"Referrer-Policy\":\"no-referrer\",\"Content-Type\":\"text/html; charset=utf-8\",\"Cache-Control\":\"public, max-age=60\"}});
+  if (url.pathname === \"/api/v1/catalog\") return new Response(request.method === \"HEAD\" ? null : JSON.stringify({error:\"demo_catalog_retired\"}), {status:410,headers:{...headers,\"Content-Type\":\"application/json; charset=utf-8\",\"Cache-Control\":\"no-store\"}});
+  if (url.pathname !== \"/\") return new Response(\"Not Found\", {status:404,headers});
+  return new Response(request.method === \"HEAD\" ? null : page, {headers:{...headers,\"Content-Type\":\"text/html; charset=utf-8\",\"Cache-Control\":\"public, max-age=60\"}});
 } };
