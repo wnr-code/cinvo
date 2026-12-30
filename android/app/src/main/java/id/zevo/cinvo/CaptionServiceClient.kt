@@ -58,3 +58,28 @@ internal fun captionsFromService(context: Context, url: String, language: Speech
     if (!bound) { try { context.stopService(intent) } catch (_: Exception) { };trySend(CaptionEvent.Error); close() }
     awaitClose { if (bound) try { context.unbindService(connection) } catch (_: IllegalArgumentException) { } }
 }
+
+internal fun removeSpeechModel(context: Context, language: SpeechLanguage) = callbackFlow {
+    val receiver = Messenger(Handler(Looper.getMainLooper()) { message ->
+        when (message.what) {
+            CaptionService.DONE -> { trySend(true); close() }
+            CaptionService.ERROR -> { trySend(false); close() }
+        }
+        true
+    })
+    val connection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            if (binder == null) { trySend(false); close(); return }
+            try { Messenger(binder).send(Message.obtain(null, CaptionService.REMOVE_MODEL).apply {
+                replyTo = receiver; data = Bundle().apply { putString("language", language.name) }
+            }) } catch (_: Exception) { trySend(false); close() }
+        }
+        override fun onServiceDisconnected(name: ComponentName?) { trySend(false); close() }
+        override fun onBindingDied(name: ComponentName?) { trySend(false); close() }
+        override fun onNullBinding(name: ComponentName?) { trySend(false); close() }
+    }
+    val intent = Intent(context, CaptionService::class.java)
+    val bound = try { context.bindService(intent, connection, Context.BIND_AUTO_CREATE) } catch (_: Exception) { false }
+    if (!bound) { trySend(false); close() }
+    awaitClose { if (bound) try { context.unbindService(connection) } catch (_: IllegalArgumentException) { } }
+}

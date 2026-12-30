@@ -68,6 +68,45 @@ class OfflineCaptionTest {
     @Test fun moboreelsPlaybackAndMandarinSpeechTranslation() = runLive("moboreels", "/drama/menantu-terkuat-keluarga-milyarder-23129414", SpeechLanguage.CHINESE, "zh")
     @Test fun serealPlaybackAndEnglishSpeechTranslation() = runLive("sereal", "/reel-shorts/256817544709808128/1/", SpeechLanguage.ENGLISH, "en")
 
+    @Test fun selectedSubtitleTrackProducesTextForLocalTranslation() = runBlocking {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val audio = File(context.cacheDir, "track-audio.wav")
+        val subtitle = File(context.cacheDir, "track-subtitle.vtt")
+        instrumentation.context.assets.open("speech-fixture.wav").use { src -> audio.outputStream().use { src.copyTo(it) } }
+        subtitle.writeText("WEBVTT\n\n00:00:00.000 --> 00:00:06.000\nGood morning\n")
+        val found = java.util.concurrent.CountDownLatch(1)
+        val captured = java.util.concurrent.atomic.AtomicReference<String>()
+        lateinit var player: androidx.media3.exoplayer.ExoPlayer
+        instrumentation.runOnMainSync {
+            player = androidx.media3.exoplayer.ExoPlayer.Builder(context).build()
+            player.addListener(object : androidx.media3.common.Player.Listener {
+                override fun onCues(group: androidx.media3.common.text.CueGroup) {
+                    val text = group.cues.mapNotNull { it.text?.toString() }.joinToString("\n")
+                    if (text.isNotBlank()) { captured.set(text); found.countDown() }
+                }
+            })
+            val sub = androidx.media3.common.MediaItem.SubtitleConfiguration.Builder(android.net.Uri.fromFile(subtitle))
+                .setMimeType(androidx.media3.common.MimeTypes.TEXT_VTT).setLanguage("en")
+                .setSelectionFlags(androidx.media3.common.C.SELECTION_FLAG_DEFAULT).build()
+            player.setMediaItem(androidx.media3.common.MediaItem.Builder().setUri(android.net.Uri.fromFile(audio)).setSubtitleConfigurations(listOf(sub)).build())
+            player.prepare(); player.playWhenReady = true
+        }
+        try {
+            assertTrue("No selected subtitle cue", found.await(30, java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals("Good morning", captured.get())
+            val translator = LocalCaptionTranslator("en", "id")
+            try {
+                translator.prepare(wifiOnly=false)
+                val result = translator.translate(captured.get())
+                assertTrue(result.isNotBlank()); assertNotEquals(captured.get(), result)
+            } finally { translator.close() }
+        } finally {
+            instrumentation.runOnMainSync { player.release() }
+            audio.delete(); subtitle.delete()
+        }
+    }
+
     @Test fun translatesToAnotherTargetAndKeepsSameLanguageText() = runBlocking {
         val japanese = LocalCaptionTranslator("en", "ja")
         try {

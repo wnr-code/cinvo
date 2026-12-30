@@ -64,6 +64,8 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.text.CueGroup
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.tasks.await
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.TrackSelectionOverride
@@ -914,6 +916,7 @@ private data class SubtitleTranslationConfig(val source: String, val target: Str
     var retry by remember(detail.source.key,episode.id) { mutableIntStateOf(0) }
     var showAutoCaptionConsent by remember(detail.source.key,episode.id) { mutableStateOf(false) }
     var showTrackTranslation by remember(detail.source.key,episode.id) { mutableStateOf(false) }
+    var showModelManager by remember(detail.source.key,episode.id) { mutableStateOf(false) }
     var trackTranslation by remember(detail.source.key,episode.id) { mutableStateOf<SubtitleTranslationConfig?>(null) }
     var trackCue by remember(detail.source.key,episode.id) { mutableStateOf("") }
     var trackTranslated by remember(detail.source.key,episode.id) { mutableStateOf("") }
@@ -1043,6 +1046,48 @@ private data class SubtitleTranslationConfig(val source: String, val target: Str
             dismissButton = { TextButton(onClick={showAutoCaptionConsent=false}) { Text(tr(language,"Batal","Cancel")) } }
         )
     }
+    if (showModelManager) {
+        val scope = rememberCoroutineScope()
+        val manager = remember { com.google.mlkit.common.model.RemoteModelManager.getInstance() }
+        var revision by remember { mutableIntStateOf(0) }
+        var speechModels by remember { mutableStateOf(emptyList<SpeechLanguage>()) }
+        var translationModels by remember { mutableStateOf(emptyList<com.google.mlkit.nl.translate.TranslateRemoteModel>()) }
+        var status by remember { mutableStateOf("") }
+        var busy by remember { mutableStateOf(false) }
+        val locale = if (language == AppLanguage.ID) java.util.Locale.forLanguageTag("id") else java.util.Locale.ENGLISH
+        LaunchedEffect(revision) {
+            try {
+                speechModels = withContext(Dispatchers.IO) { SpeechLanguage.entries.filter { java.io.File(context.filesDir,"speech-models/${it.archive}/.installed-sha256").isFile } }
+                translationModels = manager.getDownloadedModels(com.google.mlkit.nl.translate.TranslateRemoteModel::class.java).await().sortedBy { it.language }
+            } catch (cancelled: CancellationException) { throw cancelled }
+              catch (_: Exception) { status = tr(language,"Tidak dapat memeriksa model.","Could not check models.") }
+        }
+        AlertDialog(onDismissRequest={if(!busy) showModelManager=false},title={Text(tr(language,"Model offline","Offline models"))},text={Column(Modifier.heightIn(max=400.dp).verticalScroll(rememberScrollState())) {
+            Text(tr(language,"Model suara","Speech models"),fontWeight=FontWeight.Bold)
+            if(speechModels.isEmpty()) Text(tr(language,"Belum ada model suara.","No speech models installed."))
+            speechModels.forEach { model -> Row(verticalAlignment=Alignment.CenterVertically) {
+                Text(if(model==SpeechLanguage.CHINESE) tr(language,"Mandarin (Vosk)","Chinese (Vosk)") else tr(language,"Inggris (Vosk)","English (Vosk)"),modifier=Modifier.weight(1f))
+                TextButton(enabled=!busy && autoLanguage==null && trackTranslation==null,onClick={busy=true;scope.launch {
+                    status=tr(language,"Menghapus model…","Deleting model…")
+                    val ok=try { removeSpeechModel(context,model).first() } catch (cancelled:CancellationException) { throw cancelled } catch (_:Exception) { false }
+                    status=if(ok) tr(language,"Model dihapus.","Model deleted.") else tr(language,"Model gagal dihapus.","Could not delete model.")
+                    busy=false;revision++
+                }}) { Text(tr(language,"Hapus","Delete")) }
+            } }
+            Spacer(Modifier.height(12.dp));Text(tr(language,"Model terjemahan","Translation models"),fontWeight=FontWeight.Bold)
+            if(translationModels.isEmpty()) Text(tr(language,"Belum ada model terjemahan.","No translation models installed."))
+            translationModels.forEach { model -> Row(verticalAlignment=Alignment.CenterVertically) {
+                Text(java.util.Locale.forLanguageTag(model.language).getDisplayLanguage(locale),modifier=Modifier.weight(1f))
+                TextButton(enabled=!busy && autoLanguage==null && trackTranslation==null,onClick={busy=true;scope.launch {
+                    status=tr(language,"Menghapus model…","Deleting model…")
+                    status=try { manager.deleteDownloadedModel(model).await();tr(language,"Model dihapus.","Model deleted.") } catch (cancelled:CancellationException) { throw cancelled } catch (_:Exception) { tr(language,"Model gagal dihapus.","Could not delete model.") }
+                    busy=false;revision++
+                }}) { Text(tr(language,"Hapus","Delete")) }
+            } }
+            if(autoLanguage!=null || trackTranslation!=null) Text(tr(language,"Matikan terjemahan sebelum menghapus model.","Turn off translation before deleting models."),fontSize=12.sp)
+            if(status.isNotEmpty()) Text(status,fontSize=12.sp)
+        }},confirmButton={TextButton(enabled=!busy,onClick={showModelManager=false}){Text(tr(language,"Tutup","Close"))}})
+    }
     if (showTrackTranslation) {
         val locale = if (language == AppLanguage.ID) java.util.Locale.forLanguageTag("id") else java.util.Locale.ENGLISH
         val options = remember(locale) { com.google.mlkit.nl.translate.TranslateLanguage.getAllLanguages().sortedBy { java.util.Locale.forLanguageTag(it).getDisplayLanguage(locale) } }
@@ -1111,6 +1156,7 @@ private data class SubtitleTranslationConfig(val source: String, val target: Str
                     val groups=tracks?.groups.orEmpty().filter { it.type==C.TRACK_TYPE_TEXT }
                     DropdownMenuItem(text={Text(tr(language,"Terjemahkan suara","Translate speech"))},onClick={subtitleMenu=false;showAutoCaptionConsent=true})
                     if (autoLanguage != null) DropdownMenuItem(text={Text(tr(language,"Matikan terjemahan otomatis","Turn off automatic translation"))},onClick={onAutoLanguage(null);autoCaptionText="";subtitleMenu=false})
+                    DropdownMenuItem(text={Text(tr(language,"Kelola model offline","Manage offline models"))},onClick={subtitleMenu=false;showModelManager=true})
                     if(groups.isNotEmpty()) DropdownMenuItem(text={Text(tr(language,"Terjemahkan subtitle bawaan","Translate embedded subtitles"))},onClick={subtitleMenu=false;showTrackTranslation=true})
                     if(trackTranslation != null) DropdownMenuItem(text={Text(tr(language,"Matikan terjemahan subtitle","Turn off subtitle translation"))},onClick={trackTranslation=null;trackTranslated="";subtitleMenu=false})
                     if(groups.isEmpty()) DropdownMenuItem(text={Text(tr(language,"Subtitle tidak tersedia","Subtitles unavailable"))},onClick={subtitleMenu=false},enabled=false)

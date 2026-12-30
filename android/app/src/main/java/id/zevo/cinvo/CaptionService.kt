@@ -27,9 +27,32 @@ internal class CaptionService : Service() {
     @Volatile private var downloadReceiver: Messenger? = null
     private val downloads = mutableMapOf<SpeechLanguage, Deferred<java.io.File>>()
     private val messenger = Messenger(Handler(Looper.getMainLooper()) { message ->
-        if (message.what != START) return@Handler false
+        if (message.what != START && message.what != REMOVE_MODEL) return@Handler false
         val receiver = message.replyTo ?: return@Handler true
         val data = message.data
+        if (message.what == REMOVE_MODEL) {
+            val model = SpeechLanguage.entries.firstOrNull { it.name == data.getString("language") }
+            if (model == null) { send(receiver, ERROR); return@Handler true }
+            val previous = job
+            previous?.cancel()
+            val download = downloads.remove(model)
+            download?.cancel()
+            job = scope.launch {
+                try {
+                    previous?.join(); download?.join()
+                    kotlinx.coroutines.withContext(Dispatchers.IO) {
+                        val root = java.io.File(applicationContext.filesDir, "speech-models")
+                        listOf(model.archive, model.archive + ".partial", model.archive + ".partial.zip").forEach { name ->
+                            val file = java.io.File(root, name)
+                            check(!file.exists() || file.deleteRecursively())
+                        }
+                    }
+                    send(receiver, DONE)
+                } catch (cancelled: CancellationException) { throw cancelled }
+                  catch (_: Exception) { send(receiver, ERROR) }
+            }
+            return@Handler true
+        }
         val url = data.getString("url").orEmpty()
         val language = SpeechLanguage.entries.firstOrNull { it.name == data.getString("language") }
         val targetLanguage = data.getString("targetLanguage").orEmpty()
@@ -94,6 +117,6 @@ internal class CaptionService : Service() {
     }
     companion object {
         const val START = 1; const val PREPARING = 2; const val PROCESSING = 3
-        const val CUE = 4; const val DONE = 5; const val ERROR = 6; const val PROGRESS = 7; const val TRANSLATION_MODEL = 8
+        const val CUE = 4; const val DONE = 5; const val ERROR = 6; const val PROGRESS = 7; const val TRANSLATION_MODEL = 8; const val REMOVE_MODEL = 9
     }
 }
