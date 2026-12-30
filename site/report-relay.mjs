@@ -13,7 +13,7 @@ const REPORTS = Object.freeze({
   android_image_failure: {title:'Android: gambar gagal dimuat',description:'Aplikasi CINVO melaporkan kegagalan memuat gambar katalog.'},
   netshort_catalog_failure: {title:'NetShort: katalog tidak dapat dimuat',description:'Backend CINVO gagal mengambil atau memproses katalog publik NetShort.'},
 });
-export async function reportServerFailure(kind, env, now = Date.now(), fetcher = fetch, timeoutMs = 8000) {
+export async function reportServerFailure(kind, env, fetcher = fetch, timeoutMs = 8000) {
   const report = REPORTS[kind];
   if (!report || !env?.LAPORAN_APP_KEY) return {sent:false,reason:'not_configured'};
 
