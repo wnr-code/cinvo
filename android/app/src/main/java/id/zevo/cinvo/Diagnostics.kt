@@ -22,10 +22,20 @@ internal object Diagnostics {
         val prefs = app.getSharedPreferences("cinvo_diagnostics", Context.MODE_PRIVATE)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            try { prefs.edit().putBoolean("pending_crash", true).commit() } catch (_: Exception) { }
+            try {
+                val frames = throwable.stackTrace.take(8).joinToString(";") { frame ->
+                    frame.className.substringAfterLast('.') + "." + frame.methodName + ":" + frame.lineNumber
+                }.take(900)
+                prefs.edit().putBoolean("pending_crash", true)
+                    .putString("pending_crash_type", throwable.javaClass.simpleName.take(80))
+                    .putString("pending_crash_stack", frames).commit()
+            } catch (_: Exception) { }
             previous?.uncaughtException(thread, throwable)
         }
-        if (prefs.getBoolean("pending_crash", false)) send(app, "android_crash")
+        if (prefs.getBoolean("pending_crash", false)) send(app, "android_crash", mapOf(
+            "crash_type" to prefs.getString("pending_crash_type", "unknown").orEmpty(),
+            "stack_trace" to prefs.getString("pending_crash_stack", "").orEmpty()
+        ))
     }
 
     fun reelshortClientFetchFailure() {
@@ -55,7 +65,7 @@ internal object Diagnostics {
             .put("manufacturer", Build.MANUFACTURER.take(60))
             .put("device_model", Build.MODEL.take(80))
         details.forEach { (key, value) ->
-            if (key in setOf("provider", "phase", "error_code", "http_status", "playback_state", "track_count", "subtitle_count", "source_language", "network_type")) diagnostic.put(key, value.take(120))
+            if (key in setOf("provider", "phase", "error_code", "http_status", "playback_state", "track_count", "subtitle_count", "source_language", "network_type", "crash_type", "stack_trace")) diagnostic.put(key, value.take(120))
         }
         val payload = JSONObject().put("event", event).put("diagnostic", diagnostic)
         executor.execute {
@@ -72,7 +82,7 @@ internal object Diagnostics {
                 val status = connection.responseCode
                 if (status == 202 || status == 429) {
                     val edit = prefs.edit().putLong("last_$event", now)
-                    if (event == "android_crash") edit.remove("pending_crash")
+                    if (event == "android_crash") edit.remove("pending_crash").remove("pending_crash_type").remove("pending_crash_stack")
                     edit.apply()
                 }
             } catch (_: Exception) {                                                    }
