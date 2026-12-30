@@ -75,7 +75,8 @@ export async function getWeTVCatalog(fetcher = fetch, Rewriter = globalThis.HTML
       const candidate = {id:match[1],path:href,title:'',coverUrl:null};
       current = candidate;
       element.onEndTag(() => {
-        const extracted = cleanText(candidate.title);\n        const title = !extracted || /^(tonton|watch|play|lihat)$/i.test(extracted) ? slugTitle(candidate.path) : extracted;
+        const extracted = cleanText(candidate.title);
+        const title = !extracted || /^(tonton|watch|play|lihat)$/i.test(extracted) ? slugTitle(candidate.path) : extracted;
         if (title && title.length <= 240 && !items.has(candidate.id) && items.size < MAX_ITEMS) {
           items.set(candidate.id,{provider:'wetv',originalId:candidate.id,title,sourceUrl:ORIGIN+candidate.path,...(candidate.coverUrl ? {coverUrl:candidate.coverUrl} : {})});
         }
