@@ -142,7 +142,7 @@ private object ReelshortClient {
         for (hop in 0..3) {
             val connection = (URL(next).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"; connectTimeout = 10000; readTimeout = 15000; instanceFollowRedirects = false
-                setRequestProperty("Accept", "text/html"); setRequestProperty("User-Agent", "CINVO/1.0 (Android)")
+                setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"); setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36"); setRequestProperty("Accept-Language", "id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7"); setRequestProperty("Referer", "https://www.reelshort.com/")
             }
             try {
                 val status = connection.responseCode
