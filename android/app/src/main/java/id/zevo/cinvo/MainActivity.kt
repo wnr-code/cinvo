@@ -777,6 +777,43 @@ class MainActivity : ComponentActivity() {
                             CookieManager.getInstance().setAcceptCookie(true)
                             CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
                             webViewClient = object : WebViewClient() {
+                                override fun onPageFinished(view: WebView, url: String) {
+                                    super.onPageFinished(view, url)
+                                    view.evaluateJavascript("""
+                                        (() => {
+                                          const styleId = 'cinvo-wetv-clean-style';
+                                          const css = `
+                                            html, body { background: #000 !important; margin: 0 !important; }
+                                            header, nav, footer,
+                                            [class*="download-banner"], [class*="app-download"],
+                                            [class*="recommend"], [class*="promotion"],
+                                            [data-testid*="download"], [data-testid*="promotion"] {
+                                              display: none !important; visibility: hidden !important;
+                                            }
+                                          `;
+                                          let style = document.getElementById(styleId);
+                                          if (!style) { style = document.createElement('style'); style.id = styleId; document.head.appendChild(style); }
+                                          style.textContent = css;
+                                          const clean = () => {
+                                            const nodes = document.querySelectorAll('[class*="ad-"], [id*="ad-"], [data-testid*="ad"], [class*="popup"], [class*="modal"]');
+                                            for (const node of nodes) {
+                                              if (node.querySelector('video, iframe')) continue;
+                                              const rect = node.getBoundingClientRect();
+                                              const text = (node.innerText || '').toLowerCase();
+                                              const promo = /download|install app|open in app|iklan|advertis|promotion/.test(text);
+                                              if (promo || node.matches('[class*="ad-"], [id*="ad-"], [data-testid*="ad"]')) {
+                                                if (rect.width > 0 && rect.height > 0) node.style.setProperty('display', 'none', 'important');
+                                              }
+                                            }
+                                          };
+                                          clean();
+                                          if (!window.__cinvoWeTVCleanObserver) {
+                                            window.__cinvoWeTVCleanObserver = new MutationObserver(clean);
+                                            window.__cinvoWeTVCleanObserver.observe(document.documentElement, {childList:true,subtree:true});
+                                          }
+                                        })();
+                                    """.trimIndent(), null)
+                                }
                                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                                     if (!request.isForMainFrame) return false
                                     val uri = request.url
