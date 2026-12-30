@@ -7,7 +7,7 @@ test('no secret or unknown event never sends',async()=>{
  assert.equal((await reportServerFailure('arbitrary-user-text',{LAPORAN_APP_KEY:'test'},0,f)).sent,false);
  assert.equal(calls,0);
 });
-test('fixed sanitized payload and stable hourly deduplication key',async()=>{
+test('fixed sanitized payload and stable category idempotency key',async()=>{
  const calls=[];const f=async(url,opts)=>{calls.push({url,opts});return new Response('',{status:200})};
  const env={LAPORAN_APP_KEY:'test-only'};
  await reportServerFailure('netshort_catalog_failure',env,5000,f);
