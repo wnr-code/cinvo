@@ -42,7 +42,7 @@ internal class CaptionService : Service() {
                     previous?.join(); download?.join()
                     kotlinx.coroutines.withContext(Dispatchers.IO) {
                         val root = java.io.File(applicationContext.filesDir, "speech-models")
-                        listOf(model.archive, model.archive + ".partial", model.archive + ".partial.zip").forEach { name ->
+                        listOf(model.archive, model.archive + ".partial", model.archive + ".partial.zip", model.archive + ".sha256").forEach { name ->
                             val file = java.io.File(root, name)
                             check(!file.exists() || file.deleteRecursively())
                         }
@@ -56,7 +56,9 @@ internal class CaptionService : Service() {
         val url = data.getString("url").orEmpty()
         val language = SpeechLanguage.entries.firstOrNull { it.name == data.getString("language") }
         val targetLanguage = data.getString("targetLanguage").orEmpty()
-        if (language == null || targetLanguage !in com.google.mlkit.nl.translate.TranslateLanguage.getAllLanguages() || !url.startsWith("https://")) { send(receiver, ERROR); return@Handler true }
+        val spokenLanguage = data.getString("spokenLanguage") ?: "auto"
+        val supported = com.google.mlkit.nl.translate.TranslateLanguage.getAllLanguages()
+        if (language == null || targetLanguage !in supported || (spokenLanguage != "auto" && spokenLanguage !in supported) || !url.startsWith("https://")) { send(receiver, ERROR); return@Handler true }
         downloadReceiver = receiver
         val previous = job
         previous?.cancel()
@@ -65,19 +67,33 @@ internal class CaptionService : Service() {
             try {
                 send(receiver, PREPARING)
                 val modelDir = modelDownload(language).await()
-                send(receiver, TRANSLATION_MODEL)
-                val translator = LocalCaptionTranslator(if (language == SpeechLanguage.CHINESE) "zh" else "en", targetLanguage)
+                var translator: LocalCaptionTranslator? = null
+                var activeSource = ""
                 try {
-                    translator.prepare(wifiOnly = false)
                     send(receiver, PROCESSING)
-                    transcribeEpisodeAudio(url, modelDir) { speech ->
-                        val text = translator.translate(speech.text).trim()
+                    transcribeEpisodeAudio(url, modelDir, language, spokenLanguage) { speech ->
+                        val source = when (language) {
+                            SpeechLanguage.CHINESE -> "zh"
+                            SpeechLanguage.ENGLISH -> "en"
+                            SpeechLanguage.AUTO -> speech.language.orEmpty()
+                        }
+                        check(source in supported) { "speech_language_unsupported" }
+                        if (source != activeSource) {
+                            translator?.close(); translator = null
+                            send(receiver, TRANSLATION_MODEL)
+                            val fresh = LocalCaptionTranslator(source, targetLanguage)
+                            translator = fresh
+                            fresh.prepare(wifiOnly = false)
+                            activeSource = source
+                            send(receiver, LANGUAGE_DETECTED, Bundle().apply { putString("language", source) })
+                        }
+                        val text = translator!!.translate(speech.text).trim()
                         if (text.isNotBlank() && text.length <= 1000) send(receiver, CUE, Bundle().apply {
                             putLong("start", speech.startMs); putLong("end", speech.endMs); putString("text", text)
                         })
                     }
                     send(receiver, DONE)
-                } finally { translator.close() }
+                } finally { translator?.close() }
             } catch (cancelled: CancellationException) { throw cancelled }
               catch (_: Exception) { send(receiver, ERROR) }
         }
@@ -117,6 +133,6 @@ internal class CaptionService : Service() {
     }
     companion object {
         const val START = 1; const val PREPARING = 2; const val PROCESSING = 3
-        const val CUE = 4; const val DONE = 5; const val ERROR = 6; const val PROGRESS = 7; const val TRANSLATION_MODEL = 8; const val REMOVE_MODEL = 9
+        const val CUE = 4; const val DONE = 5; const val ERROR = 6; const val PROGRESS = 7; const val TRANSLATION_MODEL = 8; const val REMOVE_MODEL = 9; const val LANGUAGE_DETECTED = 10
     }
 }

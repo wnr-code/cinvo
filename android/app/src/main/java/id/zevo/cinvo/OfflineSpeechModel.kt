@@ -19,7 +19,8 @@ import kotlin.coroutines.coroutineContext
 
 internal enum class SpeechLanguage(val archive: String, val sha256: String) {
     ENGLISH("vosk-model-small-en-us-0.15", "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498"),
-    CHINESE("vosk-model-small-cn-0.22", "3af8b0e7e0f835ae9d414ce5df580237a3cfb08d586c9fbbb0f7ff29ad5b14ba")
+    CHINESE("vosk-model-small-cn-0.22", "3af8b0e7e0f835ae9d414ce5df580237a3cfb08d586c9fbbb0f7ff29ad5b14ba"),
+    AUTO("ggml-tiny.bin", "be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21")
 }
 
 internal object OfflineSpeechModel {
@@ -30,6 +31,7 @@ internal object OfflineSpeechModel {
 
 
     suspend fun prepare(context: Context, language: SpeechLanguage, onProgress: (Long, Long) -> Unit = { _, _ -> }): File = mutex.withLock {
+        if (language == SpeechLanguage.AUTO) return@withLock WhisperSpeechModel.prepare(context, onProgress)
         withContext(Dispatchers.IO) {
             val root = File(context.filesDir, "speech-models").apply { mkdirs() }
             val installed = File(root, language.archive)
@@ -96,7 +98,7 @@ internal object OfflineSpeechModel {
 }
 
 
-internal class OfflineSpeechRecognizer(modelDir: File, private val sampleRate: Int = 16000) : AutoCloseable {
+internal class OfflineSpeechRecognizer(modelDir: File, private val sampleRate: Int = 16000) : SpeechRecognizer {
     private val model = Model(modelDir.absolutePath)
     private fun newRecognizer() = Recognizer(model, sampleRate.toFloat()).also { it.setWords(true) }
     private var recognizer = try { newRecognizer() } catch (e: Exception) { model.close(); throw e }
@@ -105,7 +107,7 @@ internal class OfflineSpeechRecognizer(modelDir: File, private val sampleRate: I
     private val segmentFrames = sampleRate * 3
 
 
-    fun accept(pcm: ShortArray): List<SpeechResult> {
+    override fun accept(pcm: ShortArray): List<SpeechResult> {
         val result = mutableListOf<SpeechResult>()
         var offset = 0
         while (offset < pcm.size) {
@@ -123,7 +125,7 @@ internal class OfflineSpeechRecognizer(modelDir: File, private val sampleRate: I
         }
         return result
     }
-    fun finish(): SpeechResult? = parse(recognizer.finalResult)
+    override fun finish(): List<SpeechResult> = listOfNotNull(parse(recognizer.finalResult))
     override fun close() { try { recognizer.close() } finally { model.close() } }
 
     private fun parse(json: String): SpeechResult? {
@@ -139,4 +141,4 @@ internal class OfflineSpeechRecognizer(modelDir: File, private val sampleRate: I
         return SpeechResult(base + (start * 1000).toLong(), base + (end * 1000).toLong(), text)
     }
 }
-internal data class SpeechResult(val startMs: Long, val endMs: Long, val text: String)
+internal data class SpeechResult(val startMs: Long, val endMs: Long, val text: String, val language: String? = null)

@@ -18,16 +18,18 @@ internal sealed interface CaptionEvent {
     data object Processing : CaptionEvent
     data object TranslationModel : CaptionEvent
     data class Progress(val current:Long,val total:Long) : CaptionEvent
+    data class LanguageDetected(val language: String) : CaptionEvent
     data class Cue(val value: GeneratedCaption) : CaptionEvent
     data object Done : CaptionEvent
     data object Error : CaptionEvent
 }
 
-internal fun captionsFromService(context: Context, url: String, language: SpeechLanguage, targetLanguage: String = "id") = callbackFlow {
+internal fun captionsFromService(context: Context, url: String, language: SpeechLanguage, targetLanguage: String = "id", spokenLanguage: String = "auto") = callbackFlow {
     val receiver = Messenger(Handler(Looper.getMainLooper()) { message ->
         when (message.what) {
             CaptionService.PREPARING -> trySend(CaptionEvent.Preparing)
             CaptionService.PROCESSING -> trySend(CaptionEvent.Processing)
+            CaptionService.LANGUAGE_DETECTED -> trySend(CaptionEvent.LanguageDetected(message.data.getString("language").orEmpty()))
             CaptionService.TRANSLATION_MODEL -> trySend(CaptionEvent.TranslationModel)
             CaptionService.PROGRESS -> trySend(CaptionEvent.Progress(message.data.getLong("current"),message.data.getLong("total")))
             CaptionService.CUE -> trySend(CaptionEvent.Cue(GeneratedCaption(message.data.getLong("start"),message.data.getLong("end"),message.data.getString("text").orEmpty())))
@@ -42,7 +44,7 @@ internal fun captionsFromService(context: Context, url: String, language: Speech
             try {
                 Messenger(binder).send(Message.obtain(null, CaptionService.START).apply {
                     replyTo = receiver
-                    data = Bundle().apply { putString("url", url); putString("language", language.name); putString("targetLanguage", targetLanguage) }
+                    data = Bundle().apply { putString("url", url); putString("language", language.name); putString("targetLanguage", targetLanguage); putString("spokenLanguage", spokenLanguage) }
                 })
             } catch (_: Exception) { trySend(CaptionEvent.Error); close() }
         }

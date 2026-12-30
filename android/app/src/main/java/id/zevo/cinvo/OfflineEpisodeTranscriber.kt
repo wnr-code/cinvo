@@ -15,11 +15,13 @@ import kotlin.coroutines.coroutineContext
 internal suspend fun transcribeEpisodeAudio(
     mediaUrl: String,
     modelDir: File,
+    engine: SpeechLanguage = SpeechLanguage.ENGLISH,
+    spokenLanguage: String = "auto",
     onSpeech: suspend (SpeechResult) -> Unit
 ) = withContext(Dispatchers.IO) {
     val extractor = MediaExtractor()
     var codec: MediaCodec? = null
-    var recognizer: OfflineSpeechRecognizer? = null
+    var recognizer: SpeechRecognizer? = null
     try {
         extractor.setDataSource(mediaUrl, emptyMap())
         val index = (0 until extractor.trackCount).firstOrNull {
@@ -61,7 +63,7 @@ internal suspend fun transcribeEpisodeAudio(
                     encoding = if (outFormat.containsKey(MediaFormat.KEY_PCM_ENCODING)) outFormat.getInteger(MediaFormat.KEY_PCM_ENCODING) else AudioFormat.ENCODING_PCM_16BIT
                     check(channels in 1..8 && sampleRate in 16000..48000 && encoding in listOf(AudioFormat.ENCODING_PCM_16BIT, AudioFormat.ENCODING_PCM_FLOAT)) { "audio_format_unsupported" }
                     check(recognizer == null) { "audio_format_changed" }
-                    recognizer = OfflineSpeechRecognizer(modelDir, sampleRate)
+                    recognizer = if (engine == SpeechLanguage.AUTO) WhisperSpeechRecognizer(modelDir, sampleRate, spokenLanguage) else OfflineSpeechRecognizer(modelDir, sampleRate)
                 }
                 in 0..Int.MAX_VALUE -> {
                     try {
@@ -86,7 +88,7 @@ internal suspend fun transcribeEpisodeAudio(
                 }
             }
         }
-        recognizer?.finish()?.let { onSpeech(it.copy(startMs = it.startMs + (originMs ?: 0), endMs = it.endMs + (originMs ?: 0))) }
+        recognizer?.finish()?.forEach { onSpeech(it.copy(startMs = it.startMs + (originMs ?: 0), endMs = it.endMs + (originMs ?: 0))) }
     } finally {
         recognizer?.close()
         try { codec?.stop() } catch (_: Exception) { }

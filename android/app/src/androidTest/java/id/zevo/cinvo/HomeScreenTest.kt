@@ -221,7 +221,7 @@ class HomeScreenTest {
         compose.waitUntil(timeoutMillis=45000) { compose.onAllNodesWithText("CC",substring=false).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("CC",substring=false).performClick()
         compose.onNodeWithText("Terjemahkan suara").performClick()
-        if (spokenLanguage == "Inggris") compose.onNodeWithText("Inggris", substring=true).performClick()
+        compose.onNodeWithText(spokenLanguage + " (Vosk)", substring=true).performClick()
         compose.onNodeWithText("Mulai").performClick()
 
         fun findPlayer(view: View): PlayerView? {

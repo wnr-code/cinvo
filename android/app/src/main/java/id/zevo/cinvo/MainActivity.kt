@@ -897,7 +897,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class AutoCaptionConfig(val source: SpeechLanguage, val target: String)
+private data class AutoCaptionConfig(val source: SpeechLanguage, val target: String, val spoken: String = "auto")
 private data class SubtitleTranslationConfig(val source: String, val target: String)
 
 @Composable private fun ReelEpisode(detail: SeriesDetail, episode: Episode, language: AppLanguage, autoLanguage: AutoCaptionConfig?, onAutoLanguage: (AutoCaptionConfig?) -> Unit, onVideoAspect: (Float) -> Unit) {
@@ -999,11 +999,12 @@ private data class SubtitleTranslationConfig(val source: String, val target: Str
         val session = autoTimeline.reset()
         autoCaptionText = ""
         if (player != null && config != null && source?.playbackUrl != null) {
-            captionsFromService(context, source.playbackUrl, config.source, config.target).collect { event ->
+            captionsFromService(context, source.playbackUrl, config.source, config.target, config.spoken).collect { event ->
                 when(event) {
                     CaptionEvent.Preparing -> autoCaptionStatus = tr(language,"Memeriksa model suara di perangkat…","Checking the on-device speech model…")
                     CaptionEvent.TranslationModel -> autoCaptionStatus = tr(language,"Menyiapkan model terjemahan…","Preparing translation models…")
                     is CaptionEvent.Progress -> autoCaptionStatus = if(event.total>0) tr(language,"Mengunduh model suara: ","Downloading speech model: ")+((event.current*100/event.total).coerceIn(0,100)).toString()+"%" else tr(language,"Mengunduh model suara…","Downloading speech model…")
+                    is CaptionEvent.LanguageDetected -> autoCaptionStatus = tr(language,"Bahasa audio: ","Audio language: ") + java.util.Locale.forLanguageTag(event.language).getDisplayLanguage(if(language == AppLanguage.ID) java.util.Locale.forLanguageTag("id") else java.util.Locale.ENGLISH)
                     CaptionEvent.Processing -> autoCaptionStatus = tr(language,"Memproses suara di perangkat; teks bisa terlambat.","Processing audio on device; captions may be delayed.")
                     is CaptionEvent.Cue -> autoTimeline.add(session,event.value)
                     CaptionEvent.Done -> autoCaptionStatus = if (autoTimeline.first() != null) tr(language,"Terjemahan otomatis siap. Jika terlewat, ulangi episode.","Auto translation ready. Replay if captions were missed.") else tr(language,"Tidak ada ucapan yang dikenali.","No speech was recognized.")
@@ -1019,7 +1020,9 @@ private data class SubtitleTranslationConfig(val source: String, val target: Str
         }
     }
     if (showAutoCaptionConsent) {
-        var speech by remember { mutableStateOf(SpeechLanguage.CHINESE) }
+        var speech by remember { mutableStateOf(SpeechLanguage.AUTO) }
+        var spoken by remember { mutableStateOf("auto") }
+        var speechMenu by remember { mutableStateOf(false) }
         var target by remember { mutableStateOf("id") }
         var targetMenu by remember { mutableStateOf(false) }
         val locale = if (language == AppLanguage.ID) java.util.Locale.forLanguageTag("id") else java.util.Locale.ENGLISH
@@ -1028,10 +1031,21 @@ private data class SubtitleTranslationConfig(val source: String, val target: Str
             onDismissRequest = { showAutoCaptionConsent = false },
             title = { Text(tr(language,"Terjemahan suara","Speech translation")) },
             text = { Column {
-                Text(tr(language,"Bahasa audio (manual)","Audio language (manual)"))
+                Text(tr(language,"Mesin suara","Speech engine"))
+                TextButton(onClick={speech=SpeechLanguage.AUTO}) { Text((if(speech==SpeechLanguage.AUTO) "✓ " else "") + "Whisper Tiny") }
                 Row {
-                    TextButton(onClick={speech=SpeechLanguage.CHINESE}) { Text((if(speech==SpeechLanguage.CHINESE) "✓ " else "") + tr(language,"Mandarin","Chinese")) }
-                    TextButton(onClick={speech=SpeechLanguage.ENGLISH}) { Text((if(speech==SpeechLanguage.ENGLISH) "✓ " else "") + tr(language,"Inggris","English")) }
+                    TextButton(onClick={speech=SpeechLanguage.CHINESE}) { Text((if(speech==SpeechLanguage.CHINESE) "✓ " else "") + tr(language,"Mandarin (Vosk)","Chinese (Vosk)")) }
+                    TextButton(onClick={speech=SpeechLanguage.ENGLISH}) { Text((if(speech==SpeechLanguage.ENGLISH) "✓ " else "") + tr(language,"Inggris (Vosk)","English (Vosk)")) }
+                }
+                if (speech==SpeechLanguage.AUTO) {
+                    Text(tr(language,"Bahasa audio","Audio language"))
+                    Box {
+                        TextButton(onClick={speechMenu=true},modifier=Modifier.testTag("caption-spoken")) { Text(if(spoken=="auto") tr(language,"Otomatis","Automatic") else java.util.Locale.forLanguageTag(spoken).getDisplayLanguage(locale)) }
+                        DropdownMenu(expanded=speechMenu,onDismissRequest={speechMenu=false}) {
+                            DropdownMenuItem(text={Text(tr(language,"Otomatis","Automatic"))},onClick={spoken="auto";speechMenu=false})
+                            options.forEach { code -> DropdownMenuItem(text={Text(java.util.Locale.forLanguageTag(code).getDisplayLanguage(locale))},onClick={spoken=code;speechMenu=false}) }
+                        }
+                    }
                 }
                 Text(tr(language,"Bahasa tujuan","Target language"))
                 Box {
@@ -1040,9 +1054,9 @@ private data class SubtitleTranslationConfig(val source: String, val target: Str
                         options.forEach { code -> DropdownMenuItem(text={Text(java.util.Locale.forLanguageTag(code).getDisplayLanguage(locale))},onClick={target=code;targetMenu=false}) }
                     }
                 }
-                Text(tr(language,"Model suara dan bahasa diunduh jika diperlukan. Suara diproses di perangkat. Bahasa otomatis dan pembacaan teks di layar belum tersedia; hasil bisa terlambat atau kurang akurat.","Speech and language models download when needed. Audio is processed on device. Automatic language detection and on-screen text reading are not yet available; results may be delayed or inaccurate."),fontSize=12.sp)
+                Text(tr(language,"Model suara dan bahasa diunduh jika diperlukan. Suara diproses di perangkat. Whisper mendeteksi bahasa dari suara; pembacaan teks di layar belum tersedia. Hasil bisa terlambat atau kurang akurat.","Speech and language models download when needed. Audio is processed on device. Whisper detects the spoken language; on-screen text reading is not yet available. Results may be delayed or inaccurate."),fontSize=12.sp)
             } },
-            confirmButton = { TextButton(onClick={trackTranslation=null;onAutoLanguage(AutoCaptionConfig(speech,target));showAutoCaptionConsent=false}) { Text(tr(language,"Mulai","Start")) } },
+            confirmButton = { TextButton(onClick={trackTranslation=null;onAutoLanguage(AutoCaptionConfig(speech,target,if(speech==SpeechLanguage.AUTO) spoken else "auto"));showAutoCaptionConsent=false}) { Text(tr(language,"Mulai","Start")) } },
             dismissButton = { TextButton(onClick={showAutoCaptionConsent=false}) { Text(tr(language,"Batal","Cancel")) } }
         )
     }
@@ -1057,7 +1071,7 @@ private data class SubtitleTranslationConfig(val source: String, val target: Str
         val locale = if (language == AppLanguage.ID) java.util.Locale.forLanguageTag("id") else java.util.Locale.ENGLISH
         LaunchedEffect(revision) {
             try {
-                speechModels = withContext(Dispatchers.IO) { SpeechLanguage.entries.filter { java.io.File(context.filesDir,"speech-models/${it.archive}/.installed-sha256").isFile } }
+                speechModels = withContext(Dispatchers.IO) { SpeechLanguage.entries.filter { if(it==SpeechLanguage.AUTO) WhisperSpeechModel.installed(context) else java.io.File(context.filesDir,"speech-models/${it.archive}/.installed-sha256").isFile } }
                 translationModels = manager.getDownloadedModels(com.google.mlkit.nl.translate.TranslateRemoteModel::class.java).await().sortedBy { it.language }
             } catch (cancelled: CancellationException) { throw cancelled }
               catch (_: Exception) { status = tr(language,"Tidak dapat memeriksa model.","Could not check models.") }
@@ -1066,7 +1080,7 @@ private data class SubtitleTranslationConfig(val source: String, val target: Str
             Text(tr(language,"Model suara","Speech models"),fontWeight=FontWeight.Bold)
             if(speechModels.isEmpty()) Text(tr(language,"Belum ada model suara.","No speech models installed."))
             speechModels.forEach { model -> Row(verticalAlignment=Alignment.CenterVertically) {
-                Text(if(model==SpeechLanguage.CHINESE) tr(language,"Mandarin (Vosk)","Chinese (Vosk)") else tr(language,"Inggris (Vosk)","English (Vosk)"),modifier=Modifier.weight(1f))
+                Text(when(model) { SpeechLanguage.AUTO -> "Whisper Tiny"; SpeechLanguage.CHINESE -> tr(language,"Mandarin (Vosk)","Chinese (Vosk)"); SpeechLanguage.ENGLISH -> tr(language,"Inggris (Vosk)","English (Vosk)") },modifier=Modifier.weight(1f))
                 TextButton(enabled=!busy && autoLanguage==null && trackTranslation==null,onClick={busy=true;scope.launch {
                     status=tr(language,"Menghapus model…","Deleting model…")
                     val ok=try { removeSpeechModel(context,model).first() } catch (cancelled:CancellationException) { throw cancelled } catch (_:Exception) { false }
