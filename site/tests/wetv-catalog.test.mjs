@@ -22,13 +22,13 @@ class FakeHTMLRewriter {
         for(const entry of handlers.filter(x=>x.selector==='a[href]')) {
           entry.handler.element(element);
           if(text) entry.handler.text?.({text});
-          end();
         }
         const image=/<img\b([^>]*)>/i.exec(match[2]);
         if(image) {
           const imageAttrs=attrs(image[1]);
           for(const entry of handlers.filter(x=>x.selector==='a[href] img')) entry.handler.element({getAttribute:name=>imageAttrs[name]??null});
         }
+        end();
       }
     }};
   }
