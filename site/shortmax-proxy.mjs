@@ -13,7 +13,7 @@ async function textResponse(fetcher,url,limit,signal){
   if(![301,302,303,307,308].includes(r.status))break;
 
   const location=r.headers.get('location'),next=location?new URL(location,url):null;
-  if(hop===3||!next||next.origin!==ORIGIN||new URL(url).origin!==ORIGIN||next.username||next.password)throw Error('redirect_refused');
+  if(hop===3||!next||!['https://www.shorttv.live','https://'+CDN].includes(next.origin)||!['https://www.shorttv.live','https://'+CDN].includes(new URL(url).origin)||next.username||next.password||next.port)throw Error('redirect_refused');
   url=next.href;
  }
  if(!r.ok||!r.body)throw Error('upstream_'+r.status);
@@ -46,11 +46,34 @@ export async function handleShortmaxProxy(request,fetcher=fetch,Rewriter=globalT
    timer=setTimeout(()=>controller.abort(),12000);
    const page=await textResponse(fetcher,ORIGIN+encodeURI(spec.episodePath+'-'+n),MAX,controller.signal),media=parseOpenMedia(page,spec.id,n);
    if(!media)return fail(503,'Video unavailable','media_not_found');
-   const playlist=await textResponse(fetcher,media,131072,controller.signal);
-
-   if(!playlist.startsWith('#EXTM3U')||/URI\s*=/.test(playlist))return fail(503,'Unsupported playlist','playlist_tags '+[...new Set(playlist.match(/^#EXT[A-Z0-9-]*/gm))].join(','));
+   let playlist=await textResponse(fetcher,media,131072,controller.signal),playlistUrl=media;
+   if(!playlist.startsWith('#EXTM3U'))return fail(503,'Unsupported playlist','invalid_playlist');
+   const variantsFor=(body,base)=>{
+    const lines=body.split(/\r?\n/),variants=[];
+    for(let i=0;i<lines.length;i++){
+     const line=lines[i].trim();
+     if(!line.startsWith('#EXT-X-STREAM-INF:'))continue;
+     const next=lines.slice(i+1).find(x=>x.trim()&&!x.trim().startsWith('#'));
+     if(!next)continue;
+     const bandwidth=Number(/(?:^|[:,])BANDWIDTH=(\d+)/.exec(line)?.[1]||0),u=new URL(next.trim(),base);
+     if(u.protocol==='https:'&&u.hostname===CDN&&!u.username&&!u.password&&!u.port&&u.pathname.toLowerCase().endsWith('.m3u8'))variants.push({url:u.href,bandwidth});
+    }
+    return variants;
+   };
+   for(let depth=0;depth<3;depth++){
+    if(/URI\s*=/.test(playlist))return fail(503,'Unsupported playlist','playlist_tags '+[...new Set(playlist.match(/^#EXT[A-Z0-9-]*/gm))].join(','));
+    const variants=variantsFor(playlist,playlistUrl);
+    if(!variants.length)break;
+    variants.sort((a,b)=>b.bandwidth-a.bandwidth);
+    playlistUrl=variants[0].url;
+    playlist=await textResponse(fetcher,playlistUrl,131072,controller.signal);
+    if(!playlist.startsWith('#EXTM3U'))return fail(503,'Unsupported playlist','invalid_variant_playlist');
+    if(depth===2&&variantsFor(playlist,playlistUrl).length)return fail(503,'Unsupported playlist','playlist_nesting_limit');
+   }
+   if(/URI\s*=/.test(playlist))return fail(503,'Unsupported playlist','playlist_tags '+[...new Set(playlist.match(/^#EXT[A-Z0-9-]*/gm))].join(','));
    const entries=[],lines=playlist.split(/\r?\n/);
-   for(const line of lines){const t=line.trim();if(!t||t.startsWith('#'))continue;const u=new URL(t,media);if(u.protocol!=='https:'||u.hostname!==CDN||u.username||u.password||u.port)throw Error('invalid_entry');entries.push(u.href);if(entries.length>2000)throw Error('large')}
+   for(const line of lines){const t=line.trim();if(!t||t.startsWith('#'))continue;const u=new URL(t,playlistUrl);if(u.protocol!=='https:'||u.hostname!==CDN||u.username||u.password||u.port||u.pathname.toLowerCase().endsWith('.m3u8'))throw Error('invalid_entry');entries.push(u.href);if(entries.length>2000)throw Error('large')}
+   if(!entries.length)return fail(503,'Unsupported playlist','empty_media_playlist');
    found={at:Date.now(),lines,entries};
    if(cache.size>=100)cache.delete(cache.keys().next().value);
    cache.set(key,found);clearTimeout(timer);
@@ -60,9 +83,16 @@ export async function handleShortmaxProxy(request,fetcher=fetch,Rewriter=globalT
   if(typeof index!=='string'||!/^(0|[1-9][0-9]{0,3})$/.test(index)||Number(index)>=found.entries.length)return fail(400,'Invalid segment');
   const headers={},range=request.headers.get('Range');if(range&&/^bytes=[0-9]+-[0-9]*$/.test(range))headers.Range=range;
   timer=setTimeout(()=>controller.abort(),12000);
-  const up=await fetcher(found.entries[Number(index)],{headers,redirect:'manual',signal:controller.signal});
+  let target=found.entries[Number(index)],up;
+  for(let hop=0;hop<=3;hop++){
+   up=await fetcher(target,{headers,redirect:'manual',signal:controller.signal});
+   if(![301,302,303,307,308].includes(up.status))break;
+   const location=up.headers.get('location'),next=location?new URL(location,target):null;
+   if(hop===3||!next||next.protocol!=='https:'||next.hostname!==CDN||next.username||next.password||next.port)throw Error('segment_redirect_refused');
+   target=next.href;
+  }
   if(!up.ok||!up.body){cache.delete(key);return fail(503,'Source unavailable','segment_'+up.status)}
-  const out={'Content-Type':up.headers.get('content-type')||'video/mp2t','X-Content-Type-Options':'nosniff',...NO_STORE};
+  const out={'Content-Type':up.headers.get('content-type')||'application/octet-stream','X-Content-Type-Options':'nosniff',...NO_STORE};
   for(const k of ['content-range','content-length','accept-ranges']){const v=up.headers.get(k);if(v)out[k]=v}
   return new Response(up.body,{status:up.status,headers:out});
  }catch{return fail(503,'Source unavailable','request_failed')}finally{clearTimeout(timer)}
