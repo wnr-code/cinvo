@@ -1,6 +1,8 @@
 package id.zevo.cinvo
 
 import android.content.Context
+import android.os.Build
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
@@ -43,9 +45,19 @@ internal object Diagnostics {
         send(context, event)
     }
 
-    fun send(context: Context, event: String) {
+    fun send(context: Context, event: String, details: Map<String, String> = emptyMap()) {
         if (event !in allowed) return
         val app = context.applicationContext
+        val version = try { app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty() } catch (_: Exception) { "unknown" }
+        val diagnostic = JSONObject()
+            .put("app_version", version.take(40))
+            .put("android_api", Build.VERSION.SDK_INT.toString())
+            .put("manufacturer", Build.MANUFACTURER.take(60))
+            .put("device_model", Build.MODEL.take(80))
+        details.forEach { (key, value) ->
+            if (key in setOf("provider", "phase", "error_code", "http_status", "playback_state", "track_count", "subtitle_count", "source_language", "network_type")) diagnostic.put(key, value.take(120))
+        }
+        val payload = JSONObject().put("event", event).put("diagnostic", diagnostic)
         executor.execute {
             val prefs = app.getSharedPreferences("cinvo_diagnostics", Context.MODE_PRIVATE)
             val now = System.currentTimeMillis()
@@ -56,7 +68,7 @@ internal object Diagnostics {
                     requestMethod = "POST"; connectTimeout = 5000; readTimeout = 5000; instanceFollowRedirects = false; doOutput = true
                     setRequestProperty("Content-Type", "application/json")
                 }
-                connection.outputStream.use { it.write("{\"event\":\"$event\"}".toByteArray(Charsets.UTF_8)) }
+                connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
                 val status = connection.responseCode
                 if (status == 202 || status == 429) {
                     val edit = prefs.edit().putLong("last_$event", now)
