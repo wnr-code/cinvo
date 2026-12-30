@@ -29,7 +29,7 @@ export async function clientReport(request, env, ctx, cache = globalThis.caches?
   const key=new Request('https://cinvo.zevo.biz.id/_report-limit/'+body.event+'/'+hash);
   try {
     if(await cache.match(key)) return new Response(null,{status:429,headers});
-    const result=await reportServerFailure(body.event,env,Date.now(),fetch,4000);
+    const result=await reportServerFailure(body.event,env,fetch,4000);
     if(!result.sent) return new Response(null,{status:503,headers});
     await cache.put(key,new Response('',{headers:{'Cache-Control':'public, max-age=300'}}));
     return new Response(null,{status:202,headers});
