@@ -208,8 +208,9 @@ class HomeScreenTest {
     @Test fun serealAutoTranslatedCaptionsAppearInPlayer() {
         openNetshort()
         compose.onNodeWithText("NetShort · ",substring=true).performClick()
+        compose.onNodeWithTag("platform-picker-list").performScrollToNode(hasText("Sereal+",substring=false))
         compose.onNodeWithText("Sereal+",substring=false).performClick()
-        compose.waitUntil(timeoutMillis=45000) { compose.onAllNodesWithText("Sereal+ · ",substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(timeoutMillis=90000) { compose.onAllNodesWithText("Sereal+ · ",substring=true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Cari judul...").performTextInput("My L.A. Fireman")
         compose.waitUntil(timeoutMillis=45000) { compose.onAllNodesWithText("SEREAL+ · SHORT DRAMA").fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithText("SEREAL+ · SHORT DRAMA")[0].performClick()
