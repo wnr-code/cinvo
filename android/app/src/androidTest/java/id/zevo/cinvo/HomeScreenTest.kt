@@ -111,7 +111,7 @@ class HomeScreenTest {
     @Test fun switchingProvidersShowsSeparateCatalog() {
         openNetshort()
         compose.onNodeWithText("NetShort · ", substring=true).performClick()
-        compose.onNodeWithText("Arsip", substring=false).performClick()
+        compose.onNodeWithText("Arsip · ShortMax", substring=false).performClick()
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("ShortMax · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("SHORTMAX · SHORT DRAMA"))
         compose.onAllNodesWithText("SHORTMAX · SHORT DRAMA")[0].assertIsDisplayed()
@@ -119,7 +119,7 @@ class HomeScreenTest {
     @Test fun shortmaxShowsEpisodeNumbersWithoutSourceEpisodeIds() {
         openNetshort()
         compose.onNodeWithText("NetShort · ", substring=true).performClick()
-        compose.onNodeWithText("Arsip", substring=false).performClick()
+        compose.onNodeWithText("Arsip · ShortMax", substring=false).performClick()
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("ShortMax · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("SHORTMAX · SHORT DRAMA"))
         compose.onAllNodesWithText("SHORTMAX · SHORT DRAMA")[0].performClick()
@@ -242,6 +242,14 @@ class HomeScreenTest {
         compose.runOnIdle { findPlayer(compose.activity.window.decorView)?.player?.seekTo(target) }
         compose.waitUntil(timeoutMillis=30000) { compose.onAllNodesWithTag("generated-caption").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("generated-caption").assertIsDisplayed()
+    }
+
+    @Test fun libraryShowsSavedAndHistoryTabsAndVersion() {
+        compose.waitUntil(timeoutMillis=15000) { compose.onAllNodesWithTag("cinema-home").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Pustaka",substring=false).performClick()
+        compose.onNodeWithTag("local-library").assertIsDisplayed()
+        compose.onNodeWithText("Riwayat tonton",substring=true).performClick()
+        compose.onNodeWithText("CINVO  v0.3.0").assertIsDisplayed()
     }
 
 }

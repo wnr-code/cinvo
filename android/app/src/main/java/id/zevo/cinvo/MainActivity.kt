@@ -307,6 +307,15 @@ private val platforms = listOf(
     Platform("freereels","FreeReels",false), Platform("flickreels","FlickReels",true),
     Platform("moboreels","MoboReels",true), Platform("sereal","Sereal+",true)
 )
+@Composable private fun ProviderLogo(provider: String, size: androidx.compose.ui.unit.Dp = 30.dp) {
+    val res=when(provider) {
+        "netshort"->R.drawable.provider_netshort;"flickreels"->R.drawable.provider_flickreels
+        "moboreels"->R.drawable.provider_moboreels;"sereal"->R.drawable.provider_sereal
+        "shortmax"->R.drawable.provider_shortmax;"reelshort"->R.drawable.provider_reelshort
+        else->null
+    }
+    if(res!=null) Image(painterResource(res),contentDescription=null,modifier=Modifier.size(size).clip(RoundedCornerShape(7.dp)),contentScale=ContentScale.Fit)
+}
 private enum class AppLanguage { ID, EN }
 private fun tr(language: AppLanguage, id: String, en: String) = if (language == AppLanguage.ID) id else en
 
@@ -341,13 +350,28 @@ class MainActivity : ComponentActivity() {
     val glow by pulse.animateFloat(initialValue=.7f,targetValue=1f,animationSpec=infiniteRepeatable(tween(900),RepeatMode.Reverse),label="splash-glow")
     val scale = remember { Animatable(.78f) }
     LaunchedEffect(Unit) { scale.animateTo(1f, tween(850)) }
-    Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF302255),Color(0xFF100D1A),Background))),contentAlignment=Alignment.Center) {
+    val travel by pulse.animateFloat(initialValue=-24f,targetValue=24f,animationSpec=infiniteRepeatable(tween(2200,easing=LinearEasing),RepeatMode.Reverse),label="film-travel")
+    Box(Modifier.fillMaxSize().background(Background),contentAlignment=Alignment.Center) {
+        Column(Modifier.fillMaxSize().alpha(.44f).offset(y=travel.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
+            repeat(7) { row ->
+                Row(Modifier.fillMaxWidth().height(116.dp).offset(x=if(row%2==0) (-20).dp else 20.dp),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
+                    repeat(6) { col ->
+                        val palette=listOf(Color(0xFF5C315D),Color(0xFF343D75),Color(0xFF74543E),Color(0xFF344F55),Color(0xFF5C3450),Color(0xFF37365A))
+                        Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(Brush.linearGradient(listOf(palette[(row+col)%palette.size],Color(0xFF151321)))),contentAlignment=Alignment.Center) {
+                            Text("▶",fontSize=17.sp,color=Color.White.copy(alpha=.50f))
+                            Text("▴  ▴  ▴",modifier=Modifier.align(Alignment.TopCenter).padding(top=3.dp),fontSize=7.sp,color=Color.White.copy(alpha=.35f))
+                        }
+                    }
+                }
+            }
+        }
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xD9141020),Color(0x99100D1A),Color(0xD90D0B13)))))
         Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.scale(scale.value).alpha(glow)) {
             Image(painterResource(R.drawable.cinvo_brand),contentDescription="CINVO logo",modifier=Modifier.size(150.dp).clip(RoundedCornerShape(22.dp)),contentScale=ContentScale.Fit)
             Spacer(Modifier.height(24.dp)); Row { Text("CIN",fontSize=38.sp,fontWeight=FontWeight.Black,letterSpacing=3.sp);Text("VO",fontSize=38.sp,fontWeight=FontWeight.Black,letterSpacing=3.sp,color=Pink) }
             Spacer(Modifier.height(8.dp));Text("STORIES BEYOND LIMITS.",fontSize=10.sp,letterSpacing=2.sp,color=Cyan)
         }
-        Text("C I N V O   •   S T O R I E S",modifier=Modifier.align(Alignment.BottomCenter).padding(bottom=45.dp),fontSize=9.sp,color=Muted)
+        Text("C I N V O   •   v${BuildConfig.VERSION_NAME}",modifier=Modifier.align(Alignment.BottomCenter).padding(bottom=45.dp),fontSize=9.sp,color=Muted)
     }
 }
 
@@ -358,6 +382,7 @@ class MainActivity : ComponentActivity() {
     var reload by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
     var showHome by remember { mutableStateOf(true) }
+    var showLibrary by remember { mutableStateOf(false) }
     val homeScope = rememberCoroutineScope()
     var shortLoading by remember { mutableStateOf(false) }
     LaunchedEffect(provider, reload, language, showHome) { if(!showHome) { state = CatalogState.Loading; state = loadProviderCatalog(provider.id, language) } }
@@ -367,8 +392,10 @@ class MainActivity : ComponentActivity() {
     if (playing != null) { ReelPlayer(playing!!,language) { playing = null }; return }
     BackHandler(enabled = selected != null) { selected = null }
     if (selected != null) { SeriesScreen(selected!!, language, onBack = { selected = null }, onPlay = { detail, page -> playing = ReelSession(detail, page) }); return }
+    BackHandler(enabled = showLibrary) { showLibrary=false;showHome=true }
+    if(showLibrary) { LibraryScreen(language,onBack={showLibrary=false;showHome=true},onOpen={ selected=it }); return }
     if(showHome) {
-        CinemaHome(language=language,onLanguage=onLanguage,onOpen={selected=it},onBrowse={source ->
+        CinemaHome(language=language,onLanguage=onLanguage,onOpen={selected=it},onLibrary={showLibrary=true;showHome=false},onBrowse={source ->
             provider=platforms.first { it.id==source };query="";state=CatalogState.Loading;showHome=false
         },shortLoading=shortLoading,onShort={candidate ->
             if(!shortLoading) { shortLoading=true;homeScope.launch {
@@ -385,7 +412,8 @@ class MainActivity : ComponentActivity() {
         AlertDialog(onDismissRequest={pickerOpen=false}, title={Text(tr(language,"Pilih platform","Choose platform"))},
             text={ Column(Modifier.verticalScroll(rememberScrollState()).testTag("platform-picker-list")) { platforms.forEach { platform ->
                 TextButton(onClick={if(provider != platform){state=CatalogState.Loading;provider=platform;query=""};pickerOpen=false},enabled=platform.ready,modifier=Modifier.fillMaxWidth()) {
-                    Text(if(platform.id=="shortmax") tr(language,"Arsip","Archive") else platform.display,modifier=Modifier.weight(1f),color=if(platform.ready)Color.White else Muted)
+                    if(platform.ready) { ProviderLogo(platform.id,28.dp);Spacer(Modifier.width(10.dp)) }
+                    Text(if(platform.id in listOf("shortmax","reelshort")) tr(language,"Arsip · ","Archive · ")+platform.display else platform.display,modifier=Modifier.weight(1f),color=if(platform.ready)Color.White else Muted)
 
                     if(!platform.ready) Text(tr(language,"Belum tersedia","Not available"),fontSize=10.sp,color=Muted)
                     else if(platform.id==provider.id) Text("✓",color=Cyan)
@@ -418,7 +446,7 @@ class MainActivity : ComponentActivity() {
                 }
                 Spacer(Modifier.height(16.dp))
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=18.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    platforms.filter { it.ready && it.id != "shortmax" }.forEach { source ->
+                    platforms.filter { it.ready && it.id !in listOf("shortmax","reelshort") }.forEach { source ->
                         val active = provider.id == source.id
                         Row(Modifier.clip(RoundedCornerShape(50)).background(if(active) Pink.copy(alpha=.25f) else Panel).clickable { if(provider != source){state=CatalogState.Loading;provider=source;query=""} }.semantics { contentDescription="Platform ${source.display}" }.padding(horizontal=8.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {
                             Text(if(active) "●  " else "○  ",color=if(active) Pink else Muted,fontSize=9.sp)
@@ -471,11 +499,12 @@ class MainActivity : ComponentActivity() {
     language:AppLanguage,
     onLanguage:(AppLanguage)->Unit,
     onOpen:(SourceTitle)->Unit,
+    onLibrary:()->Unit,
     onBrowse:(String)->Unit,
     shortLoading:Boolean,
     onShort:(SourceTitle)->Unit
 ) {
-    val sources=remember { platforms.filter { it.ready && it.id != "shortmax" } }
+    val sources=remember { platforms.filter { it.ready && it.id !in listOf("shortmax","reelshort") } }
     val catalogs=remember(language) { mutableStateMapOf<String,CatalogState>() }
     LaunchedEffect(language) {
         sources.forEach { catalogs[it.id]=CatalogState.Loading }
@@ -531,7 +560,7 @@ class MainActivity : ComponentActivity() {
                 Column(Modifier.fillMaxWidth().padding(top=14.dp,bottom=8.dp)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal=20.dp),verticalAlignment=Alignment.CenterVertically) {
                         Box(Modifier.width(3.dp).height(34.dp).clip(RoundedCornerShape(4.dp)).background(Brush.verticalGradient(listOf(Pink,Purple))))
-                        Spacer(Modifier.width(10.dp));Column(Modifier.weight(1f)) {Text(source.display + if(source.id=="shortmax") tr(language," · Arsip"," · Archived") else "",fontSize=19.sp,fontWeight=FontWeight.Black,color=Color.White);Text(tr(language,"KOLEKSI PLATFORM","PLATFORM COLLECTION"),fontSize=9.sp,color=Muted,letterSpacing=.8.sp)}
+                        Spacer(Modifier.width(10.dp));ProviderLogo(source.id,32.dp);Spacer(Modifier.width(8.dp));Column(Modifier.weight(1f)) {Text(source.display + if(source.id=="shortmax") tr(language," · Arsip"," · Archived") else "",fontSize=19.sp,fontWeight=FontWeight.Black,color=Color.White);Text(tr(language,"KOLEKSI PLATFORM","PLATFORM COLLECTION"),fontSize=9.sp,color=Muted,letterSpacing=.8.sp)}
                         TextButton(onClick={onBrowse(source.id)},contentPadding=PaddingValues(horizontal=8.dp)) {Text(tr(language,"Lihat semua ›","View all ›"),fontSize=11.sp,color=Cyan,fontWeight=FontWeight.Bold)}
                     }
                     Spacer(Modifier.height(10.dp))
@@ -566,7 +595,7 @@ class MainActivity : ComponentActivity() {
                     };Text("Short",fontSize=9.sp,fontWeight=FontWeight.Bold,color=Color.White)
                 }
                 HomeNavItem("▣",tr(language,"Arsip","Archive"),false) { onBrowse("shortmax") }
-                HomeNavItem("▷","FlickReels",false) { onBrowse("flickreels") }
+                HomeNavItem("♡",tr(language,"Pustaka","Library"),false) { onLibrary() }
             }
         }
     }
@@ -602,7 +631,40 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@Composable private fun LibraryScreen(language:AppLanguage,onBack:()->Unit,onOpen:(SourceTitle)->Unit) {
+    val context=LocalContext.current
+    val store=remember(context) { LocalLibrary(context) }
+    var tab by remember { mutableStateOf("saved") }
+    var revision by remember { mutableIntStateOf(0) }
+    val entries=remember(tab,revision) { store.read(tab) }
+    Surface(Modifier.fillMaxSize(),color=Background) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal=18.dp).testTag("local-library")) {
+            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                TextButton(onClick=onBack) { Text(tr(language,"‹ Kembali","‹ Back"),color=Color.White) }
+                Spacer(Modifier.weight(1f));Text("CINVO  v${BuildConfig.VERSION_NAME}",color=Pink,fontWeight=FontWeight.Black)
+            }
+            Text(tr(language,"Pustaka","Library"),fontSize=26.sp,fontWeight=FontWeight.Black)
+            Text(tr(language,"Disimpan hanya di perangkat ini","Stored only on this device"),fontSize=12.sp,color=Muted)
+            Spacer(Modifier.height(14.dp))
+            Row { TextButton(onClick={tab="saved"}) { Text(tr(language,"Tersimpan","Saved")+(if(tab=="saved") " ✓" else "")) };TextButton(onClick={tab="history"}) { Text(tr(language,"Riwayat tonton","Watch history")+(if(tab=="history") " ✓" else "")) } }
+            if(entries.isEmpty()) Text(if(tab=="saved") tr(language,"Belum ada judul tersimpan.","No saved titles yet.") else tr(language,"Belum ada riwayat tonton.","No watch history yet."),color=Muted,modifier=Modifier.padding(vertical=24.dp))
+            LazyColumn(Modifier.weight(1f)) {
+                items(entries,key={it.provider+":"+it.id}) { entry ->
+                    Row(Modifier.fillMaxWidth().padding(vertical=5.dp).clip(RoundedCornerShape(14.dp)).background(Panel).clickable { onOpen(SourceTitle(entry.provider,entry.id,entry.title,entry.sourceUrl,null,entry.coverUrl)) }.padding(10.dp),verticalAlignment=Alignment.CenterVertically) {
+                        AsyncImage(model=entry.coverUrl,contentDescription=null,contentScale=ContentScale.Crop,placeholder=painterResource(R.drawable.cinvo_poster_fallback),error=painterResource(R.drawable.cinvo_poster_fallback),fallback=painterResource(R.drawable.cinvo_poster_fallback),modifier=Modifier.size(width=52.dp,height=72.dp).clip(RoundedCornerShape(8.dp)))
+                        Spacer(Modifier.width(12.dp));Column(Modifier.weight(1f)) { Text(entry.title,maxLines=2,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Bold);Text(entry.provider.uppercase()+(if(entry.episode>0) " · Episode ${entry.episode}" else ""),color=Muted,fontSize=11.sp) }
+                        TextButton(onClick={store.remove(tab,entry.provider,entry.id);revision++}) { Text(tr(language,"Hapus","Remove"),fontSize=11.sp,color=Muted) }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable private fun SeriesScreen(title: SourceTitle, language: AppLanguage, onBack: () -> Unit, onPlay: (SeriesDetail, Int) -> Unit) {
+    val context=LocalContext.current
+    val library=remember(context) { LocalLibrary(context) }
+    var saved by remember(title.key) { mutableStateOf(library.read("saved").any { it.provider==title.provider && it.id==title.sourceId }) }
     var state by remember(title.key) { mutableStateOf<DetailState>(DetailState.Loading) }
     var retry by remember { mutableIntStateOf(0) }
     LaunchedEffect(title.key, retry, language) { state = DetailState.Loading; state = loadDetail(title, language == AppLanguage.ID) }
@@ -611,7 +673,7 @@ class MainActivity : ComponentActivity() {
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal=14.dp, vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
                     TextButton(onClick=onBack) { Text(tr(language,"‹  Kembali","‹  Back"),color=Color.White) }
-                    Spacer(Modifier.weight(1f)); Text(title.provider.uppercase(),color=Cyan,fontSize=11.sp,fontWeight=FontWeight.Bold)
+                    Spacer(Modifier.weight(1f)); ProviderLogo(title.provider,25.dp);Spacer(Modifier.width(7.dp));Text(title.provider.uppercase(),color=Cyan,fontSize=11.sp,fontWeight=FontWeight.Bold)
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal=20.dp, vertical=12.dp),horizontalArrangement=Arrangement.spacedBy(18.dp)) {
                     Box(Modifier.width(115.dp).height(170.dp).clip(RoundedCornerShape(18.dp)).background(Panel)) {
@@ -623,6 +685,7 @@ class MainActivity : ComponentActivity() {
                         Spacer(Modifier.height(12.dp)); Text(if ((state as? DetailState.Ready)?.value?.localized == true) tr(language,"Versi Indonesia dari "+(platforms.firstOrNull { it.id==title.provider }?.display ?: title.provider),"Indonesian version from "+(platforms.firstOrNull { it.id==title.provider }?.display ?: title.provider)) else tr(language,"Episode dan akses mengikuti sumber.","Episodes and access follow the source."),fontSize=12.sp,lineHeight=17.sp,color=Muted)
                     }
                 }
+                TextButton(onClick={ if(saved) library.remove("saved",title.provider,title.sourceId) else library.add("saved",LibraryEntry(title.provider,title.sourceId,title.title,title.sourceUrl,title.coverUrl));saved=!saved },modifier=Modifier.padding(horizontal=16.dp).testTag("save-title")) { Text(if(saved) tr(language,"♥ Tersimpan di perangkat","♥ Saved on device") else tr(language,"♡ Simpan ke Pustaka","♡ Save to Library"),color=Cyan) }
                 val synopsis=(state as? DetailState.Ready)?.value?.synopsis.orEmpty()
                 if(synopsis.isNotBlank()) Text(synopsis,modifier=Modifier.padding(horizontal=20.dp,vertical=10.dp),color=Muted,fontSize=13.sp,lineHeight=20.sp,maxLines=5,overflow=TextOverflow.Ellipsis)
                 HorizontalDivider(Modifier.padding(horizontal=20.dp,vertical=16.dp),color=Color.White.copy(alpha=.08f))
@@ -837,6 +900,18 @@ class MainActivity : ComponentActivity() {
         confirmButton = { TextButton(onClick={ onAutoLanguage(SpeechLanguage.CHINESE);showAutoCaptionConsent=false }) { Text(tr(language,"Mandarin → Indonesia","Mandarin → Indonesian")) } },
         dismissButton = { Row { TextButton(onClick={onAutoLanguage(SpeechLanguage.ENGLISH);showAutoCaptionConsent=false}) { Text(tr(language,"Inggris → Indonesia","English → Indonesian")) }; TextButton(onClick={showAutoCaptionConsent=false}) { Text(tr(language,"Batal","Cancel")) } } }
     )
+    LaunchedEffect(player, detail.source.key, episode.id) {
+        if(player!=null && episode.locked==false) {
+            var recorded=false
+            while(true) {
+                if(!recorded && player.currentPosition >= 2000 && frameRendered) {
+                    LocalLibrary(context).add("history",LibraryEntry(detail.source.provider,detail.source.sourceId,detail.source.title,detail.source.sourceUrl,detail.source.coverUrl,episode.number))
+                    recorded=true
+                }
+                delay(1000)
+            }
+        }
+    }
     LaunchedEffect(player, detail.source.provider) {
         if(player != null && detail.source.provider == "shortmax") {
             val watchdog=FrameWatchdog()
