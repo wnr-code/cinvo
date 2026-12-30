@@ -49,7 +49,7 @@ internal object Diagnostics {
         executor.execute {
             val prefs = app.getSharedPreferences("cinvo_diagnostics", Context.MODE_PRIVATE)
             val now = System.currentTimeMillis()
-            if (now - prefs.getLong("last_$event", 0L) < 60 * 60 * 1000L) return@execute
+            if (now - prefs.getLong("last_$event", 0L) < 5 * 60 * 1000L) return@execute
             var connection: HttpURLConnection? = null
             try {
                 connection = (URL("https://cinvo.zevo.biz.id/api/v1/client-report").openConnection() as HttpURLConnection).apply {
