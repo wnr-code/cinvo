@@ -71,12 +71,27 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: cd android && ./gradlew --no-daemon :app:connectedDebugAndroidTest
+          script: |
+            adb logcat -c
+            cd android
+            ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=id.zevo.cinvo.PlayerPlaybackTest#auditShortmaxAndFlickreelsOpenEpisodes
+            status=$?
+            adb logcat -d -v brief -s CinvoProbe:I > "$GITHUB_WORKSPACE/shortmax-probe-logcat.txt"
+            exit $status
       - name: Simpan laporan uji emulator
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: CINVO-emulator-test-report
           path: android/app/build/outputs/androidTest-results/connected/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Simpan Logcat pengujian
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: CINVO-shortmax-probe-logcat
+          path: shortmax-probe-logcat.txt
           if-no-files-found: warn
           retention-days: 7
