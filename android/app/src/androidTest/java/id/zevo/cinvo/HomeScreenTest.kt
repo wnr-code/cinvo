@@ -72,7 +72,9 @@ class HomeScreenTest {
         compose.waitUntil(timeoutMillis = 15000) { compose.onAllNodesWithTag("cinema-home").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("ID  /  EN").performClick()
         compose.onNodeWithText("Explore", substring=false).performClick()
-        compose.onNodeWithContentDescription("Platform ShortMax").performClick()
+        compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("NetShort · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("NetShort · ", substring=true).performClick()
+        compose.onNodeWithText("Archive", substring=false).performClick()
         compose.waitUntil(timeoutMillis = 60000) {
             compose.onAllNodesWithText("ShortMax · ", substring=true).fetchSemanticsNodes().any { node ->
                 val text=node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }.orEmpty()
@@ -90,7 +92,7 @@ class HomeScreenTest {
     @Test fun switchingProvidersShowsSeparateCatalog() {
         openNetshort()
         compose.onNodeWithText("NetShort · ", substring=true).performClick()
-        compose.onNodeWithText("ShortMax", substring=false).performClick()
+        compose.onNodeWithText("Arsip", substring=false).performClick()
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("ShortMax · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("SHORTMAX · SHORT DRAMA"))
         compose.onAllNodesWithText("SHORTMAX · SHORT DRAMA")[0].assertIsDisplayed()
@@ -98,7 +100,7 @@ class HomeScreenTest {
     @Test fun shortmaxShowsEpisodeNumbersWithoutSourceEpisodeIds() {
         openNetshort()
         compose.onNodeWithText("NetShort · ", substring=true).performClick()
-        compose.onNodeWithText("ShortMax", substring=false).performClick()
+        compose.onNodeWithText("Arsip", substring=false).performClick()
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("ShortMax · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("SHORTMAX · SHORT DRAMA"))
         compose.onAllNodesWithText("SHORTMAX · SHORT DRAMA")[0].performClick()

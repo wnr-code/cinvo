@@ -24,10 +24,12 @@ export function parseReelshortHome(raw) {
   }
   return items.size ? {provider:'reelshort',items:[...items.values()]} : {error:'provider_empty_or_changed'};
 }
-export async function getReelshortCatalog(fetcher=fetch, Rewriter=globalThis.HTMLRewriter) {
+// The localized homepages (/ and /id/) each carry their own public shelf data.
+export async function getReelshortCatalog(fetcher=fetch, Rewriter=globalThis.HTMLRewriter, language='en') {
+  const prefix = language === 'id' ? '/id' : '';
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
   try {
-    let next=ORIGIN+'/',response;
+    let next=ORIGIN+prefix+'/',response;
     for (let redirects=0;redirects<=3;redirects++) {
       response=await fetcher(next,{headers:{Accept:'text/html'},redirect:'manual',signal:controller.signal});
       if (![301,302,303,307,308].includes(response.status)) break;
@@ -45,6 +47,10 @@ export async function getReelshortCatalog(fetcher=fetch, Rewriter=globalThis.HTM
     const handler={text(chunk){if(json.length<=MAX_BYTES)json+=chunk.text}};
     const transformed=new Rewriter().on('script#__NEXT_DATA__',handler).transform(new Response(bytes,{headers:{'content-type':'text/html; charset=utf-8'}}));
     await transformed.arrayBuffer();
-    return parseReelshortHome(json);
+    const parsed=parseReelshortHome(json);
+    if (parsed.error) return parsed;
+    // Clients open a title through its source page path; keep the locale segment.
+    parsed.items=parsed.items.map(item=>({...item,sourceUrl:ORIGIN+prefix+'/movie/'+item.originalId}));
+    return parsed;
   } catch { return {error:'provider_unavailable'}; } finally { clearTimeout(timer); }
 }

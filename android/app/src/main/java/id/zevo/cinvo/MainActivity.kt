@@ -112,7 +112,7 @@ private sealed interface DetailState {
     data class Ready(val value: SeriesDetail) : DetailState
 }
 private suspend fun readApi(provider: String, endpoint: String, sourcePath: String, episode: Int? = null): JSONObject? = withContext(Dispatchers.IO) {
-    if (provider !in listOf("netshort", "shortmax", "flickreels") || endpoint !in listOf("detail", "playback")) return@withContext null
+    if (provider !in listOf("netshort", "shortmax", "flickreels", "reelshort") || endpoint !in listOf("detail", "playback")) return@withContext null
     val query = Uri.Builder().appendQueryParameter("path", sourcePath).apply { if (episode != null) appendQueryParameter("episode", episode.toString()) }.build().encodedQuery
     var connection: HttpURLConnection? = null
     try {
@@ -169,6 +169,19 @@ private suspend fun loadPlayback(title: SourceTitle, episode: Episode): SourceTi
         val query = Uri.Builder().appendQueryParameter("path", sourcePath).appendQueryParameter("episode", episode.number.toString()).build().encodedQuery
         return title.copy(title = "${title.title} · Episode ${episode.number}", playbackUrl = "https://cinvo.zevo.biz.id/api/v1/providers/shortmax/proxy-v1.m3u8?$query", subtitles = emptyList())
     }
+    if (title.provider == "reelshort") {
+        // The gateway re-checks the source's paid boundary before serving a stream.
+        val json = readApi("reelshort", "playback", sourcePath, episode.number) ?: return null
+        if (json.optString("provider") != "reelshort" || json.optString("originalId") != title.sourceId || json.optString("episodeId") != episode.id || json.optInt("number") != episode.number) return null
+        val format = json.optString("format")
+        if (format != "hls" && format != "mp4") return null
+        val url = json.optString("url"); val uri = Uri.parse(url)
+        if (uri.scheme != "https" || uri.host != "v-mps.crazymaplestudios.com" || uri.userInfo != null || uri.port != -1 || uri.fragment != null) return null
+        val mediaPath = uri.path.orEmpty()
+        if (format == "hls" && !mediaPath.endsWith(".m3u8")) return null
+        if (format == "mp4" && !mediaPath.endsWith(".mp4")) return null
+        return title.copy(title = "${title.title} · Episode ${episode.number}", playbackUrl = url, subtitles = emptyList())
+    }
     if (title.provider !in listOf("netshort", "flickreels")) return null
     val json = readApi(title.provider, "playback", sourcePath, episode.number) ?: return null
     if (json.optString("provider") != title.provider || json.optString("originalId") != title.sourceId || json.optString("episodeId") != episode.id || json.optInt("number") != episode.number) return null
@@ -190,7 +203,7 @@ private sealed interface CatalogState {
     data object Unavailable : CatalogState
 }
 private suspend fun loadProviderCatalog(provider: String, language: AppLanguage): CatalogState = withContext(Dispatchers.IO) {
-    val route = when(provider) { "netshort", "shortmax", "flickreels" -> provider; else -> return@withContext CatalogState.Unavailable }
+    val route = when(provider) { "netshort", "shortmax", "flickreels", "reelshort" -> provider; else -> return@withContext CatalogState.Unavailable }
     var connection: HttpURLConnection? = null
     try {
         connection = (URL("https://cinvo.zevo.biz.id/api/v1/providers/$route/catalog?release=2&lang=${if(language==AppLanguage.ID) "id" else "en"}").openConnection() as HttpURLConnection).apply {
@@ -214,6 +227,7 @@ private suspend fun loadProviderCatalog(provider: String, language: AppLanguage)
             val validSource = when (provider) {
                 "netshort" -> id.matches(Regex("[0-9]+")) && uri.host == "netshort.com" && (uri.path.orEmpty().startsWith("/episode/") || uri.path.orEmpty().startsWith("/id/episode/"))
                 "shortmax" -> id.matches(Regex("[0-9]+")) && uri.host == "www.shorttv.live" && (uri.path.orEmpty().startsWith("/drama/") || uri.path.orEmpty().startsWith("/id/drama/"))
+                "reelshort" -> id.matches(Regex("[0-9a-f]{24}")) && uri.host == "www.reelshort.com" && (uri.path.orEmpty().startsWith("/movie/") || uri.path.orEmpty().startsWith("/id/movie/"))
                 "flickreels" -> id.matches(Regex("[0-9]+")) && uri.host == "www.flickreels.net" && (uri.path.orEmpty().startsWith("/movie/") || uri.path.orEmpty().startsWith("/playlist/") || uri.path.orEmpty().startsWith("/id/playlist/"))
                 else -> false
             }
@@ -225,7 +239,7 @@ private suspend fun loadProviderCatalog(provider: String, language: AppLanguage)
                 val playback: String? = null
                 val cover = item.optString("coverUrl").takeIf { candidate ->
                     val image = Uri.parse(candidate)
-                    image.scheme == "https" && image.host in listOf("awscover.netshort.com", "akamai-static.shorttv.live", "shortweb-banner.shorttv.live", "zshipubcf.farsunpteltd.com") && image.userInfo == null
+                    image.scheme == "https" && image.host in listOf("awscover.netshort.com", "akamai-static.shorttv.live", "shortweb-banner.shorttv.live", "zshipubcf.farsunpteltd.com", "v-img.crazymaplestudios.com") && image.userInfo == null
                 }
                 SourceTitle(provider, id, title, link, playback, cover)
             }
@@ -245,7 +259,7 @@ private fun isSafePlaybackUrl(value: String): Boolean {
 private data class Platform(val id:String, val display:String, val ready:Boolean)
 private val platforms = listOf(
     Platform("pinedrama","PineDrama",false), Platform("dramabox","DramaBox",false),
-    Platform("reelshort","ReelShort",false), Platform("shortmax","ShortMax",true),
+    Platform("reelshort","ReelShort",true), Platform("shortmax","ShortMax",true),
     Platform("netshort","NetShort",true), Platform("melolo","Melolo",false),
     Platform("freereels","FreeReels",false), Platform("flickreels","FlickReels",true)
 )
@@ -327,8 +341,8 @@ class MainActivity : ComponentActivity() {
         AlertDialog(onDismissRequest={pickerOpen=false}, title={Text(tr(language,"Pilih platform","Choose platform"))},
             text={ Column { platforms.forEach { platform ->
                 TextButton(onClick={if(provider != platform){state=CatalogState.Loading;provider=platform;query=""};pickerOpen=false},enabled=platform.ready,modifier=Modifier.fillMaxWidth()) {
-                    Text(platform.display,modifier=Modifier.weight(1f),color=if(platform.ready)Color.White else Muted)
-                    if(platform.id=="shortmax") Text(tr(language,"Arsip","Archived"),fontSize=10.sp,color=Muted)
+                    Text(if(platform.id=="shortmax") tr(language,"Arsip","Archive") else platform.display,modifier=Modifier.weight(1f),color=if(platform.ready)Color.White else Muted)
+
                     if(!platform.ready) Text(tr(language,"Belum tersedia","Not available"),fontSize=10.sp,color=Muted)
                     else if(platform.id==provider.id) Text("✓",color=Cyan)
                 }
@@ -360,7 +374,7 @@ class MainActivity : ComponentActivity() {
                 }
                 Spacer(Modifier.height(16.dp))
                 Row(Modifier.fillMaxWidth().padding(horizontal=18.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    platforms.filter { it.ready }.forEach { source ->
+                    platforms.filter { it.ready && it.id != "shortmax" }.forEach { source ->
                         val active = provider.id == source.id
                         Row(Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if(active) Pink.copy(alpha=.25f) else Panel).clickable { if(provider != source){state=CatalogState.Loading;provider=source;query=""} }.semantics { contentDescription="Platform ${source.display}" }.padding(horizontal=8.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {
                             Text(if(active) "●  " else "○  ",color=if(active) Pink else Muted,fontSize=9.sp)
@@ -417,7 +431,7 @@ class MainActivity : ComponentActivity() {
     shortLoading:Boolean,
     onShort:(SourceTitle)->Unit
 ) {
-    val sources=remember { platforms.filter { it.ready } }
+    val sources=remember { platforms.filter { it.ready && it.id != "shortmax" } }
     val catalogs=remember(language) { mutableStateMapOf<String,CatalogState>() }
     LaunchedEffect(language) {
         sources.forEach { catalogs[it.id]=CatalogState.Loading }
@@ -507,7 +521,7 @@ class MainActivity : ComponentActivity() {
                         else Image(painterResource(R.drawable.cinvo_brand),contentDescription="Short CINVO",modifier=Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)),contentScale=ContentScale.Fit)
                     };Text("Short",fontSize=9.sp,fontWeight=FontWeight.Bold,color=Color.White)
                 }
-                HomeNavItem("▣","ShortMax",false) { onBrowse("shortmax") }
+                HomeNavItem("▣",tr(language,"Arsip","Archive"),false) { onBrowse("shortmax") }
                 HomeNavItem("▷","FlickReels",false) { onBrowse("flickreels") }
             }
         }
@@ -740,7 +754,7 @@ class MainActivity : ComponentActivity() {
             val configs=source.subtitles.map { sub -> MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub.url)).setMimeType(MimeTypes.TEXT_VTT).setLanguage(sub.language).setLabel(if(sub.language.startsWith("id")) "Bahasa Indonesia" else sub.language).setSelectionFlags(if(sub.language.startsWith(preferredLanguage)) C.SELECTION_FLAG_DEFAULT else 0).build() }
             if(source.subtitles.any { it.language.startsWith(preferredLanguage) }) trackSelectionParameters=trackSelectionParameters.buildUpon().setPreferredTextLanguage(preferredLanguage).build()
             val builder=MediaItem.Builder().setUri(source.playbackUrl!!).setSubtitleConfigurations(configs)
-            if(source.provider in listOf("shortmax","flickreels"))builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+            if(source.provider in listOf("shortmax","flickreels")||(source.provider=="reelshort"&&source.playbackUrl.orEmpty().endsWith(".m3u8")))builder.setMimeType(MimeTypes.APPLICATION_M3U8)
             setMediaItem(builder.build());prepare();playWhenReady=true
         } }
     }

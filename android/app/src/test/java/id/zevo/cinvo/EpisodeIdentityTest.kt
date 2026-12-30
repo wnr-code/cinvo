@@ -14,4 +14,9 @@ class EpisodeIdentityTest {
         assertNull(episodeIdentity("flickreels", null, 10))
         assertNull(episodeIdentity("netshort", null, 1))
     }
+    @Test fun reelshortChapterIdIsUsedOnlyWhenPublished() {
+        assertEquals("1lt3lbe4xg", episodeIdentity("reelshort", "1lt3lbe4xg", 1))
+        assertNull(episodeIdentity("reelshort", "Not-An-Id!", 1))
+        assertNull(episodeIdentity("reelshort", null, 1))
+    }
 }
