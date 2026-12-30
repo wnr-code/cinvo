@@ -32,3 +32,10 @@ test('localized catalogs link each title to its source movie path',async()=>{
   assert.equal(result.items.length,1);assert.equal(result.items[0].sourceUrl,expectedSource);
  }
 });
+test('fallback snapshots contain only validated title metadata, not stream or lock claims',async()=>{
+ for(const language of ['id','en']){
+  const rows=(await import('../reelshort-snapshot-'+language+'.mjs')).default;
+  assert.ok(rows.length>0);assert.equal(new Set(rows.map(x=>x.originalId)).size,rows.length);
+  for(const item of rows){assert.equal(item.provider,'reelshort');assert.match(item.originalId,/^[0-9a-f]{24}$/i);assert.match(item.sourceUrl,/^https:\/\/www\.reelshort\.com\/(id\/)?movie\/[0-9a-f]{24}$/i);assert.equal('url' in item,false);assert.equal('locked' in item,false)}
+ }
+});

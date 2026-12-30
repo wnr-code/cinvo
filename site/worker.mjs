@@ -7,6 +7,8 @@ import { handlePaymentWebhook } from "./payment-webhook.mjs";
 import { getNetshortCatalog } from "./netshort-catalog.mjs";
 import { getNetshortDetail, getNetshortPlayback } from "./netshort-detail.mjs";
 import { getReelshortCatalog } from "./reelshort-catalog.mjs";
+import reelshortSnapshotId from "./reelshort-snapshot-id.mjs";
+import reelshortSnapshotEn from "./reelshort-snapshot-en.mjs";
 import { getReelshortDetail, getReelshortPlayback } from "./reelshort-detail.mjs";
 import { getShortmaxDetail } from "./shortmax-detail.mjs";
 import { handleShortmaxProxy } from "./shortmax-proxy.mjs";
@@ -62,8 +64,10 @@ export default { async fetch(request, env, ctx) {
   if (url.pathname === "/api/v1/providers/reelshort/catalog") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
     const language=url.searchParams.get('lang')==='id'?'id':'en';
-    const result = await getReelshortCatalog(fetch, globalThis.HTMLRewriter, language);
-    return Response.json(result, {status:result.error ? 503 : 200, headers:{"Cache-Control":result.error ? "no-store" : "public, max-age=120"}});
+    const live = await getReelshortCatalog(fetch, globalThis.HTMLRewriter, language);
+    // Fallback contains title metadata only; it is not a promise of playback.
+    const result = live.error ? {provider:'reelshort',items:language==='id'?reelshortSnapshotId:reelshortSnapshotEn,catalogSource:'snapshot',notice:language==='id'?'Katalog cadangan; detail dan video dapat belum tersedia.':'Fallback catalog; details and video may be unavailable.'} : {...live,catalogSource:'live'};
+    return Response.json(result, {headers:{"Cache-Control":live.error ? "no-store" : "public, max-age=120"}});
   }
   if (url.pathname === "/api/v1/providers/reelshort/playback") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
