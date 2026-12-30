@@ -77,6 +77,7 @@ function render(){
    const list=document.createElement('div');list.className='category-grid';subset.slice(0,Math.min(limit,12)).forEach(x=>list.append(makeCard(x)));section.append(list);
    if(active!=='all'&&!q&&subset.length>12){const label=document.createElement('h4');label.className='shelf-label';label.textContent=language==='id'?'✦ Pilihan dari sumber':'✦ Picks from the source';section.append(label);const shelf=document.createElement('div');shelf.className='film-roll';subset.slice(0,12).forEach(x=>shelf.append(makeCard(x)));section.append(shelf)}
    if(limit>12){const rest=document.createElement('div');rest.className='category-grid catalog-rest';subset.slice(12,limit).forEach(x=>rest.append(makeCard(x)));section.append(rest)}
+   if(limit<subset.length){const more=document.createElement('button');more.className='category-more catalog-more-bottom';more.type='button';more.textContent=(language==='id'?'Tampilkan judul berikutnya':'Show next titles')+' ('+limit+' / '+subset.length+')';more.setAttribute('aria-label',(language==='id'?'Tampilkan judul berikutnya ':'Show next titles ')+provider.name);more.addEventListener('click',()=>{expanded.set(provider.id,limit+48);render();const next=grid.querySelector('[aria-label="'+provider.name+'"] .catalog-rest .card:nth-child('+(limit-11)+')');next?.focus({preventScroll:true})});section.append(more)}
   }
   grid.append(section)
  }

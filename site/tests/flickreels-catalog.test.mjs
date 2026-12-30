@@ -31,3 +31,7 @@ test('invalid upstream route cannot overwrite a valid snapshot identity',()=>{
  const live={provider:'flickreels',items:[{provider:'flickreels',originalId:'1',title:'Bad',sourceUrl:'https://www.flickreels.net/movie/other-1'}]};
  assert.equal(mergeFlickreelsCatalog(live,snapshot).items[0].title,'Kept');
 });
+test('verified cover metadata only enriches matching FlickReels identity',()=>{
+ const snapshot=[{provider:'flickreels',originalId:'355',title:'Original',sourceUrl:'https://www.flickreels.net/id/playlist/kembali-ke-desa-banggakan-ibuku/355/episode-1'},{provider:'flickreels',originalId:'999999999999999999',title:'No cover',sourceUrl:'https://www.flickreels.net/id/playlist/test/999999999999999999/episode-1'}];
+ const items=mergeFlickreelsCatalog(null,snapshot).items;assert.match(items[0].coverUrl,/^https:\/\/zshipubcf\.farsunpteltd\.com\//);assert.equal(items[1].coverUrl,undefined);
+});
