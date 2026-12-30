@@ -7,6 +7,13 @@ test('no secret or unknown event never sends',async()=>{
  assert.equal((await reportServerFailure('arbitrary-user-text',{LAPORAN_APP_KEY:'test'},f)).sent,false);
  assert.equal(calls,0);
 });
+test('maps automatic subtitle translation failures to fixed safe reports',async()=>{
+ const calls=[];const f=async(url,opts)=>{calls.push({url,opts});return new Response('',{status:200})};
+ for (const event of ['android_caption_speech_model_failure','android_caption_speech_recognition_failure','android_caption_translation_model_failure','android_caption_translation_inference_failure','android_caption_translation_empty_result']) await reportServerFailure(event,{LAPORAN_APP_KEY:'test-only'},f);
+ assert.equal(calls.length,5);
+ assert.deepEqual(calls.map(call=>JSON.parse(call.opts.body).metadata.category),['android_caption_speech_model_failure','android_caption_speech_recognition_failure','android_caption_translation_model_failure','android_caption_translation_inference_failure','android_caption_translation_empty_result']);
+});
+
 test('fixed sanitized payload and stable category idempotency key',async()=>{
  const calls=[];const f=async(url,opts)=>{calls.push({url,opts});return new Response('',{status:200})};
  const env={LAPORAN_APP_KEY:'test-only'};
