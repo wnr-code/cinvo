@@ -11,6 +11,10 @@ on:
         description: 'Jalankan pengujian emulator (lebih lambat)'
         type: boolean
         default: false
+      caption_smoke:
+        description: 'Hanya uji mesin subtitle baru'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -82,7 +86,7 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: cd android && ./gradlew --no-daemon :app:connectedDebugAndroidTest
+          script: cd android && ./gradlew --no-daemon :app:connectedDebugAndroidTest ${{ inputs.caption_smoke && '-Pandroid.testInstrumentationRunnerArguments.class=id.zevo.cinvo.WhisperNativeTest,id.zevo.cinvo.ScreenSubtitleReaderTest' || '' }}
       - name: Simpan laporan uji emulator
         if: always()
         uses: actions/upload-artifact@v4
