@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.callbackFlow
 internal sealed interface CaptionEvent {
     data object Preparing : CaptionEvent
     data object Processing : CaptionEvent
+    data object TranslationModel : CaptionEvent
+    data class Progress(val current:Long,val total:Long) : CaptionEvent
     data class Cue(val value: GeneratedCaption) : CaptionEvent
     data object Done : CaptionEvent
     data object Error : CaptionEvent
@@ -26,6 +28,8 @@ internal fun captionsFromService(context: Context, url: String, language: Speech
         when (message.what) {
             CaptionService.PREPARING -> trySend(CaptionEvent.Preparing)
             CaptionService.PROCESSING -> trySend(CaptionEvent.Processing)
+            CaptionService.TRANSLATION_MODEL -> trySend(CaptionEvent.TranslationModel)
+            CaptionService.PROGRESS -> trySend(CaptionEvent.Progress(message.data.getLong("current"),message.data.getLong("total")))
             CaptionService.CUE -> trySend(CaptionEvent.Cue(GeneratedCaption(message.data.getLong("start"),message.data.getLong("end"),message.data.getString("text").orEmpty())))
             CaptionService.DONE -> { trySend(CaptionEvent.Done); close() }
             CaptionService.ERROR -> { trySend(CaptionEvent.Error); close() }
@@ -46,7 +50,11 @@ internal fun captionsFromService(context: Context, url: String, language: Speech
         override fun onBindingDied(name: ComponentName?) { trySend(CaptionEvent.Error); close() }
         override fun onNullBinding(name: ComponentName?) { trySend(CaptionEvent.Error); close() }
     }
-    val bound = try { context.bindService(Intent(context, CaptionService::class.java), connection, Context.BIND_AUTO_CREATE) } catch (_: Exception) { false }
-    if (!bound) { trySend(CaptionEvent.Error); close() }
+    val intent=Intent(context, CaptionService::class.java)
+    // A started service can finish the current model download when the user
+    // changes episodes; Android may still stop it when background-limited.
+    try { context.startService(intent) } catch (_: Exception) { }
+    val bound = try { context.bindService(intent, connection, Context.BIND_AUTO_CREATE) } catch (_: Exception) { false }
+    if (!bound) { try { context.stopService(intent) } catch (_: Exception) { };trySend(CaptionEvent.Error); close() }
     awaitClose { if (bound) try { context.unbindService(connection) } catch (_: IllegalArgumentException) { } }
 }

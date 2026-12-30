@@ -29,7 +29,7 @@ internal object OfflineSpeechModel {
     private const val MAX_FILES = 250
 
     /** Must be called only after explicit user action; incomplete installs are never marked ready. */
-    suspend fun prepare(context: Context, language: SpeechLanguage): File = mutex.withLock {
+    suspend fun prepare(context: Context, language: SpeechLanguage, onProgress: (Long, Long) -> Unit = { _, _ -> }): File = mutex.withLock {
         withContext(Dispatchers.IO) {
             val root = File(context.filesDir, "speech-models").apply { mkdirs() }
             val installed = File(root, language.archive)
@@ -44,6 +44,8 @@ internal object OfflineSpeechModel {
                 try {
                     check(connection.responseCode == 200) { "model_download_failed" }
                     val digest = MessageDigest.getInstance("SHA-256")
+                    val total = connection.contentLengthLong.coerceAtLeast(0L)
+                    var lastReported = 0L
                     var count = 0L
                     connection.inputStream.use { input -> archive.outputStream().use { output ->
                         val buffer = ByteArray(32768)
@@ -52,6 +54,7 @@ internal object OfflineSpeechModel {
                             val n = input.read(buffer); if (n < 0) break
                             count += n; check(count <= MAX_ZIP_BYTES) { "model_too_large" }
                             digest.update(buffer, 0, n); output.write(buffer, 0, n)
+                            if(count-lastReported >= 262144 || (total>0 && count==total)) { onProgress(count,total);lastReported=count }
                         }
                     } }
                     val actual = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }

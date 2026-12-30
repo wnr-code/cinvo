@@ -878,11 +878,13 @@ class MainActivity : ComponentActivity() {
         if (player != null && sourceLanguage != null && source?.playbackUrl != null) {
             captionsFromService(context, source.playbackUrl, sourceLanguage).collect { event ->
                 when(event) {
-                    CaptionEvent.Preparing -> autoCaptionStatus = tr(language,"Mengunduh atau menyiapkan model di perangkat…","Preparing on-device models…")
+                    CaptionEvent.Preparing -> autoCaptionStatus = tr(language,"Memeriksa model suara di perangkat…","Checking the on-device speech model…")
+                    CaptionEvent.TranslationModel -> autoCaptionStatus = tr(language,"Menyiapkan model terjemahan…","Preparing translation models…")
+                    is CaptionEvent.Progress -> autoCaptionStatus = if(event.total>0) tr(language,"Mengunduh model suara: ","Downloading speech model: ")+((event.current*100/event.total).coerceIn(0,100)).toString()+"%" else tr(language,"Mengunduh model suara…","Downloading speech model…")
                     CaptionEvent.Processing -> autoCaptionStatus = tr(language,"Memproses suara di perangkat; teks bisa terlambat.","Processing audio on device; captions may be delayed.")
                     is CaptionEvent.Cue -> autoTimeline.add(session,event.value)
                     CaptionEvent.Done -> autoCaptionStatus = if (autoTimeline.first() != null) tr(language,"Terjemahan otomatis siap. Jika terlewat, ulangi episode.","Auto translation ready. Replay if captions were missed.") else tr(language,"Tidak ada ucapan yang dikenali.","No speech was recognized.")
-                    CaptionEvent.Error -> autoCaptionStatus = tr(language,"Terjemahan otomatis gagal disiapkan.","Could not prepare automatic translation.")
+                    CaptionEvent.Error -> { autoCaptionStatus = tr(language,"Terjemahan otomatis gagal disiapkan.","Could not prepare automatic translation."); Diagnostics.send(context,"android_caption_failure") }
                 }
             }
         } else autoCaptionStatus = ""

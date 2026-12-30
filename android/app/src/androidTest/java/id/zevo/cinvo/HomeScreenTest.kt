@@ -74,7 +74,7 @@ class HomeScreenTest {
         compose.onNodeWithText("Explore", substring=false).performClick()
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("NetShort · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("NetShort · ", substring=true).performClick()
-        compose.onNodeWithText("Archive", substring=false).performClick()
+        compose.onNodeWithText("Archive · ShortMax", substring=false).performClick()
         compose.waitUntil(timeoutMillis = 60000) {
             compose.onAllNodesWithText("ShortMax · ", substring=true).fetchSemanticsNodes().any { node ->
                 val text=node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }.orEmpty()
@@ -250,6 +250,16 @@ class HomeScreenTest {
         compose.onNodeWithTag("local-library").assertIsDisplayed()
         compose.onNodeWithText("Riwayat tonton",substring=true).performClick()
         compose.onNodeWithText("CINVO  v0.3.0").assertIsDisplayed()
+    }
+
+    @Test fun reelshortRemainsSearchableOnlyInArchive() {
+        openNetshort()
+        compose.onNodeWithText("NetShort · ",substring=true).performClick()
+        compose.onNodeWithTag("platform-picker-list").performScrollToNode(hasText("Arsip · ReelShort",substring=false))
+        compose.onNodeWithText("Arsip · ReelShort",substring=false).performClick()
+        compose.waitUntil(timeoutMillis=60000) { compose.onAllNodesWithText("ReelShort · ",substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("REELSHORT · SHORT DRAMA"))
+        compose.onAllNodesWithText("REELSHORT · SHORT DRAMA")[0].assertIsDisplayed()
     }
 
 }

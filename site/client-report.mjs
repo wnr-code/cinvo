@@ -2,7 +2,7 @@ import {reportServerFailure} from './report-relay.mjs';
 
 // Reports contain only a predefined event category; never accept URLs, stack traces,
 // device identifiers, user-entered messages, or playback credentials from clients.
-const EVENTS = new Set(['android_crash','android_video_failure','android_shortmax_video_failure','android_netshort_video_failure','android_flickreels_video_failure','android_reelshort_video_failure','android_moboreels_video_failure','android_sereal_video_failure','android_image_failure']);
+const EVENTS = new Set(['android_crash','android_caption_failure','android_video_failure','android_shortmax_video_failure','android_netshort_video_failure','android_flickreels_video_failure','android_reelshort_video_failure','android_moboreels_video_failure','android_sereal_video_failure','android_image_failure']);
 const MAX_BODY = 128;
 export async function clientReport(request, env, ctx, cache = globalThis.caches?.default) {
   const headers = {'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
@@ -21,16 +21,18 @@ export async function clientReport(request, env, ctx, cache = globalThis.caches?
     const data=new Uint8Array(size);let offset=0;for(const c of chunks){data.set(c,offset);offset+=c.length}
     body=JSON.parse(new TextDecoder().decode(data));
   } catch { return new Response(null,{status:400,headers}); }
-  if(!body || typeof body!=='object' || Array.isArray(body) || Object.keys(body).length!==1 || !EVENTS.has(body.event)) return new Response(null,{status:400,headers});
+  if(!body || typeof body!=='object' || Array.isArray(body) || Object.keys(body).some(k=>!['event','version'].includes(k)) || !EVENTS.has(body.event) || (body.version!==undefined && (typeof body.version!=='string' || !/^[0-9]{1,4}(?:\.[0-9]{1,4}){1,3}(?:[-+][A-Za-z0-9.-]{1,20})?$/.test(body.version)))) return new Response(null,{status:400,headers});
   // Best-effort per-IP/category cooldown in Cloudflare cache. The reporting
   // service additionally deduplicates globally by category and hourly bucket.
   const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(ip));
   const hash=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
   const key=new Request('https://cinvo.zevo.biz.id/_report-limit/'+body.event+'/'+hash);
+  const categoryKey=new Request('https://cinvo.zevo.biz.id/_report-category/'+body.event);
   try {
-    if(await cache.match(key)) return new Response(null,{status:429,headers});
-    const result=await reportServerFailure(body.event,env,Date.now(),fetch,4000);
+    if(await cache.match(key) || await cache.match(categoryKey)) return new Response(null,{status:429,headers});
+    const result=await reportServerFailure(body.event,env,Date.now(),fetch,15000,body.version);
     if(!result.sent) return new Response(null,{status:503,headers});
+    await cache.put(categoryKey,new Response('',{headers:{'Cache-Control':'public, max-age=300'}}));
     await cache.put(key,new Response('',{headers:{'Cache-Control':'public, max-age=3600'}}));
     return new Response(null,{status:202,headers});
   } catch { return new Response(null,{status:503,headers}); }

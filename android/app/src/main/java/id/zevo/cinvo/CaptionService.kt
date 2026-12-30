@@ -11,6 +11,8 @@ import android.os.Messenger
 import android.os.RemoteException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -21,6 +23,9 @@ import kotlinx.coroutines.launch
 internal class CaptionService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
+    private var bound = false
+    @Volatile private var downloadReceiver: Messenger? = null
+    private val downloads = mutableMapOf<SpeechLanguage, Deferred<java.io.File>>()
     private val messenger = Messenger(Handler(Looper.getMainLooper()) { message ->
         if (message.what != START) return@Handler false
         val receiver = message.replyTo ?: return@Handler true
@@ -28,13 +33,15 @@ internal class CaptionService : Service() {
         val url = data.getString("url").orEmpty()
         val language = SpeechLanguage.entries.firstOrNull { it.name == data.getString("language") }
         if (language == null || !url.startsWith("https://")) { send(receiver, ERROR); return@Handler true }
+        downloadReceiver = receiver
         val previous = job
         previous?.cancel()
         job = scope.launch {
             previous?.join()
             try {
                 send(receiver, PREPARING)
-                val modelDir = OfflineSpeechModel.prepare(applicationContext, language)
+                val modelDir = modelDownload(language).await()
+                send(receiver, TRANSLATION_MODEL)
                 val translator = LocalCaptionTranslator(if (language == SpeechLanguage.CHINESE) "zh" else "en")
                 try {
                     translator.prepare(wifiOnly = false)
@@ -57,14 +64,35 @@ internal class CaptionService : Service() {
         // ML Kit's automatic initializer runs only in the main app process.
         com.google.mlkit.common.sdkinternal.MlKitContext.initializeIfNeeded(applicationContext)
     }
-    override fun onBind(intent: Intent?): IBinder = messenger.binder
-    override fun onUnbind(intent: Intent?): Boolean { job?.cancel(); return super.onUnbind(intent) }
+    private fun modelDownload(language: SpeechLanguage): Deferred<java.io.File> {
+        downloads[language]?.let { if (!it.isCancelled) return it }
+        val download = scope.async(Dispatchers.IO) {
+            OfflineSpeechModel.prepare(applicationContext, language) { current,total ->
+                downloadReceiver?.let { target -> send(target, PROGRESS, Bundle().apply { putLong("current",current);putLong("total",total) }) }
+            }
+        }
+        downloads[language] = download
+        download.invokeOnCompletion {
+            Handler(Looper.getMainLooper()).post {
+                if (download.isCancelled) downloads.remove(language,download)
+                if (!bound && downloads.values.none { it.isActive }) stopSelf()
+            }
+        }
+        return download
+    }
+    override fun onStartCommand(intent:Intent?,flags:Int,startId:Int):Int = START_NOT_STICKY
+    override fun onBind(intent: Intent?): IBinder { bound=true;return messenger.binder }
+    override fun onUnbind(intent: Intent?): Boolean {
+        bound=false;downloadReceiver=null;job?.cancel()
+        if(downloads.values.none { it.isActive }) stopSelf()
+        return false
+    }
     override fun onDestroy() { scope.cancel(); super.onDestroy() }
     private fun send(receiver: Messenger, type: Int, data: Bundle = Bundle()) {
         try { receiver.send(Message.obtain(null, type).apply { this.data = data }) } catch (_: RemoteException) { job?.cancel() }
     }
     companion object {
         const val START = 1; const val PREPARING = 2; const val PROCESSING = 3
-        const val CUE = 4; const val DONE = 5; const val ERROR = 6
+        const val CUE = 4; const val DONE = 5; const val ERROR = 6; const val PROGRESS = 7; const val TRANSLATION_MODEL = 8
     }
 }

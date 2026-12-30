@@ -1,15 +1,24 @@
 package id.zevo.cinvo
 
 import android.content.Context
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
 import java.net.HttpURLConnection
 import java.net.URL
-import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
-// Only fixed category names are sent. No URL, title, device ID, exception or stack trace leaves the app.
+// Only fixed categories and the app version are sent. No URLs, titles, device IDs,
+// exception messages, audio, transcripts, or stack traces leave the app.
 internal object Diagnostics {
-    private val executor = Executors.newSingleThreadExecutor()
-    private val allowed = setOf("android_crash", "android_video_failure", "android_shortmax_video_failure", "android_netshort_video_failure", "android_flickreels_video_failure", "android_reelshort_video_failure", "android_moboreels_video_failure", "android_sereal_video_failure", "android_image_failure")
+    internal val allowed = setOf("android_crash", "android_caption_failure", "android_video_failure", "android_shortmax_video_failure", "android_netshort_video_failure", "android_flickreels_video_failure", "android_reelshort_video_failure", "android_moboreels_video_failure", "android_sereal_video_failure", "android_image_failure")
     @Volatile private var installed = false
+    private val lock = Any()
 
     @Synchronized fun install(context: Context) {
         if (installed) return
@@ -22,8 +31,8 @@ internal object Diagnostics {
             previous?.uncaughtException(thread, throwable)
         }
         if (prefs.getBoolean("pending_crash", false)) send(app, "android_crash")
+        else if (pending(app).isNotEmpty()) schedule(app)
     }
-
     fun videoFailure(context: Context, provider: String) {
         val event = when(provider) {
             "shortmax" -> "android_shortmax_video_failure"
@@ -36,29 +45,53 @@ internal object Diagnostics {
         }
         send(context, event)
     }
-
     fun send(context: Context, event: String) {
         if (event !in allowed) return
-        val app = context.applicationContext
-        executor.execute {
-            val prefs = app.getSharedPreferences("cinvo_diagnostics", Context.MODE_PRIVATE)
-            val now = System.currentTimeMillis()
-            if (now - prefs.getLong("last_$event", 0L) < 60 * 60 * 1000L) return@execute
-            var connection: HttpURLConnection? = null
-            try {
-                connection = (URL("https://cinvo.zevo.biz.id/api/v1/client-report").openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"; connectTimeout = 5000; readTimeout = 5000; instanceFollowRedirects = false; doOutput = true
-                    setRequestProperty("Content-Type", "application/json")
-                }
-                connection.outputStream.use { it.write("{\"event\":\"$event\"}".toByteArray(Charsets.UTF_8)) }
-                val status = connection.responseCode
-                if (status == 202 || status == 429) {
-                    val edit = prefs.edit().putLong("last_$event", now)
-                    if (event == "android_crash") edit.remove("pending_crash")
-                    edit.apply()
-                }
-            } catch (_: Exception) { /* Nonfatal; retry a pending crash next launch. */ }
-            finally { connection?.disconnect() }
+        val app=context.applicationContext
+        val shouldSchedule = synchronized(lock) {
+            val prefs=app.getSharedPreferences("cinvo_diagnostics",Context.MODE_PRIVATE)
+            val events=prefs.getStringSet("pending",emptySet()).orEmpty().toMutableSet()
+            val recentlyDelivered=System.currentTimeMillis()-prefs.getLong("last_$event",0L)<60*60*1000L
+            if (event in events) false
+            else if (recentlyDelivered) { if(event=="android_crash") prefs.edit().remove("pending_crash").commit(); false }
+            else { events.add(event);prefs.edit().putStringSet("pending",events).commit();true }
         }
+        if(shouldSchedule) schedule(app)
+    }
+    internal fun pending(context:Context):Set<String> = synchronized(lock) {
+        context.getSharedPreferences("cinvo_diagnostics",Context.MODE_PRIVATE).getStringSet("pending",emptySet()).orEmpty().filter{it in allowed}.toSet()
+    }
+    internal fun delivered(context:Context,event:String) = synchronized(lock) {
+        val prefs=context.getSharedPreferences("cinvo_diagnostics",Context.MODE_PRIVATE)
+        val events=prefs.getStringSet("pending",emptySet()).orEmpty().toMutableSet();events.remove(event)
+        val edit=prefs.edit().putStringSet("pending",events).putLong("last_$event",System.currentTimeMillis())
+        if(event=="android_crash")edit.remove("pending_crash")
+        edit.commit();Unit
+    }
+    private fun schedule(context:Context) {
+        val request=OneTimeWorkRequestBuilder<ReportRetryWorker>()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL,30,TimeUnit.SECONDS).build()
+        try { WorkManager.getInstance(context).enqueueUniqueWork("cinvo-categorized-reports",ExistingWorkPolicy.APPEND_OR_REPLACE,request) } catch (_:Exception) { /* Pending categories remain stored for next launch. */ }
+    }
+}
+
+/** Deferred reports survive app restarts and retry when a network is available. */
+class ReportRetryWorker(context:Context,params:WorkerParameters):Worker(context,params) {
+    override fun doWork(): Result {
+        var retry=false
+        for(event in Diagnostics.pending(applicationContext)) {
+            if(isStopped) return Result.retry()
+            var connection:HttpURLConnection?=null
+            try {
+                connection=(URL("https://cinvo.zevo.biz.id/api/v1/client-report").openConnection() as HttpURLConnection).apply {
+                    requestMethod="POST";connectTimeout=5000;readTimeout=20000;instanceFollowRedirects=false;doOutput=true
+                    setRequestProperty("Content-Type","application/json")
+                }
+                connection.outputStream.use { it.write("{\"event\":\"$event\",\"version\":\"${BuildConfig.VERSION_NAME}\"}".toByteArray(Charsets.UTF_8)) }
+                if(connection.responseCode==202 || connection.responseCode==429) Diagnostics.delivered(applicationContext,event) else retry=true
+            } catch (_:Exception) { retry=true } finally { connection?.disconnect() }
+        }
+        return if(retry || Diagnostics.pending(applicationContext).isNotEmpty()) Result.retry() else Result.success()
     }
 }

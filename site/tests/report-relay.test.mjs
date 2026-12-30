@@ -7,11 +7,13 @@ test('no secret or unknown event never sends',async()=>{
  assert.equal((await reportServerFailure('arbitrary-user-text',{LAPORAN_APP_KEY:'test'},0,f)).sent,false);
  assert.equal(calls,0);
 });
-test('fixed sanitized payload and stable hourly deduplication key',async()=>{
+test('fixed sanitized payload and stable category deduplication key',async()=>{
  const calls=[];const f=async(url,opts)=>{calls.push({url,opts});return new Response('',{status:200})};
  const env={LAPORAN_APP_KEY:'test-only'};
  await reportServerFailure('netshort_catalog_failure',env,5000,f);
- await reportServerFailure('netshort_catalog_failure',env,10000,f);
+ await reportServerFailure('netshort_catalog_failure',env,10 * 3600000,f);
+ await reportServerFailure('android_caption_failure',env,20000,f,8000,'0.3.0');
+ assert.equal(JSON.parse(calls[2].opts.body).app_version,'0.3.0');
  assert.equal(calls[0].url,'https://bug.zevo.biz.id/api/v1/report');
  assert.equal(calls[0].opts.redirect,'manual');
  assert.equal(calls[0].opts.headers['idempotency-key'],calls[1].opts.headers['idempotency-key']);
