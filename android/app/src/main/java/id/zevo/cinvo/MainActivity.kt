@@ -462,12 +462,14 @@ class MainActivity : ComponentActivity() {
     var splash by remember { mutableStateOf(true) }
     var splashPosters by remember { mutableStateOf<List<String>>(emptyList()) }
     LaunchedEffect(language) {
-        val catalog = loadProviderCatalog("netshort", language)
-        if (catalog is CatalogState.Ready) {
-            splashPosters = catalog.titles.mapNotNull { it.coverUrl }.distinct().take(12)
+        val providerIds = listOf("netshort", "shortmax", "flickreels", "reelshort", "moboreels", "sereal", "wetv")
+        val catalogs = supervisorScope {
+            providerIds.map { provider -> async { loadProviderCatalog(provider, language) } }.awaitAll()
         }
+        splashPosters = catalogs.filterIsInstance<CatalogState.Ready>()
+            .flatMap { it.titles }.mapNotNull { it.coverUrl }.distinct().take(24)
     }
-    LaunchedEffect(Unit) { delay(2400); splash = false }
+    LaunchedEffect(Unit) { delay(2600); splash = false }
     if (splash) SplashScreen(splashPosters) else CinvoApp(language) {
         language = it
         preferences.edit().putString("language", if (it == AppLanguage.ID) "id" else "en").apply()
@@ -541,6 +543,23 @@ class MainActivity : ComponentActivity() {
             Spacer(Modifier.height(7.dp))
             Text("STORIES BEYOND LIMITS.",fontSize=10.sp,letterSpacing=2.5.sp,color=Cyan,fontWeight=FontWeight.SemiBold)
             Spacer(Modifier.height(24.dp))
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=18.dp),
+                horizontalArrangement=Arrangement.spacedBy(9.dp),
+                verticalAlignment=Alignment.CenterVertically
+            ) {
+                listOf("NETSHORT", "SHORTMAX", "FLICKREELS", "REELSHORT", "MOBOREELS", "SEREAL", "WeTV").forEachIndexed { index, name ->
+                    val tint = listOf(Pink, Cyan, Purple, Color(0xFFFFB45C), Color(0xFF8BE28B), Color(0xFFFF7A9C), Color.White)[index]
+                    Box(
+                        Modifier.clip(RoundedCornerShape(8.dp))
+                            .background(Color.White.copy(alpha=.07f))
+                            .padding(horizontal=10.dp, vertical=7.dp)
+                    ) {
+                        Text(name, color=tint, fontSize=9.sp, fontWeight=FontWeight.ExtraBold, letterSpacing=.5.sp, maxLines=1)
+                    }
+                }
+            }
+            Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically) {
                 repeat(3) { index ->
                     val dotAlpha = if ((System.currentTimeMillis()/420L)%3L == index.toLong()) 1f else .28f
