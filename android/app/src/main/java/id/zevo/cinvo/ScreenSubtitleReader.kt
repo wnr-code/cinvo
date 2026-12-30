@@ -44,7 +44,7 @@ internal class ScreenSubtitleReader(sourceLanguage: String) : AutoCloseable {
             onProgress(if (progress != null && progress.totalBytesToDownload > 0) (progress.bytesDownloaded * 100 / progress.totalBytesToDownload).toInt().coerceIn(0, 100) else null)
             when (update.installState) {
                 ModuleInstallStatusUpdate.InstallState.STATE_COMPLETED -> completed.complete(Unit)
-                ModuleInstallStatusUpdate.InstallState.STATE_FAILED, ModuleInstallStatusUpdate.InstallState.STATE_CANCELED -> completed.completeExceptionally(IllegalStateException("ocr_model_install_failed"))
+                ModuleInstallStatusUpdate.InstallState.STATE_FAILED, ModuleInstallStatusUpdate.InstallState.STATE_CANCELED -> completed.completeExceptionally(IllegalStateException("ocr_model_install_failed_${update.errorCode}"))
             }
         }
         try {

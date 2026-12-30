@@ -84,7 +84,8 @@ jobs:
         with:
           api-level: 35
           arch: x86_64
-          target: google_apis
+          target: ${{ inputs.caption_smoke && 'google_apis_playstore' || 'google_apis' }}
+          profile: pixel_2
           disable-animations: true
           script: cd android && ./gradlew --no-daemon :app:connectedDebugAndroidTest ${{ inputs.caption_smoke && '-Pandroid.testInstrumentationRunnerArguments.class=id.zevo.cinvo.WhisperNativeTest,id.zevo.cinvo.ScreenSubtitleReaderTest' || '' }}
       - name: Simpan laporan uji emulator
