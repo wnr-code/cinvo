@@ -1,4 +1,3 @@
-// Fallback metadata only. Snapshot access states and source video URLs are deliberately excluded.
 import {shortmaxSnapshotFor} from './shortmax-catalog.mjs';
 import {episodeRows as idRows} from './shortmax-episodes-id.mjs';
 import {episodeRows as enRows} from './shortmax-episodes-en.mjs';

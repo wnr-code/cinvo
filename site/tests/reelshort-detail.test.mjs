@@ -34,8 +34,6 @@ test('paid and unknown chapters never receive the episode page or a stream',asyn
  assert.equal(result.error,'access_unknown');assert.equal(unknown.seen.length,1);
 });
 test('a stream URL found on a paid episode page is never treated as entitlement',async()=>{
- // The book page says fully free, but the official episode page itself restates
- // the paid boundary; the leaked URL must not be served.
  const f=fetcher([
   ['https://www.reelshort.com/movie/'+bookId,()=>page(bookData({paidStart:null,isPaid:0}))],
   ['https://www.reelshort.com/episodes/episode-1-show-'+bookId+'-'+chapter1,()=>page(episodeData(chapter1,1,{isPaid:1,paidStart:1}))],

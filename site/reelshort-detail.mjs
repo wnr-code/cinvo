@@ -1,6 +1,3 @@
-// Public ReelShort pages only: the book page supplies chapter metadata and the
-// official episode page supplies its stream. Paid chapters are delegated to the
-// source — a stream URL found in SSR is never treated as entitlement for them.
 import { parseReelshortDetail, parseReelshortEpisode } from './reelshort-reference.mjs';
 const ORIGIN = 'https://www.reelshort.com';
 const MAX = 2_000_000;
@@ -62,8 +59,6 @@ export async function getReelshortPlayback(path, number, fetcher=fetch) {
     const media = parseReelshortEpisode(page.text, {bookId:target.bookId, chapterId:episode.chapterId, number});
     if (!media || media.error === 'provider_identity_mismatch' || media.error === 'invalid_episode') return {error:'provider_empty_or_changed'};
     if (media.error) return media;
-    // The episode page restates the paid boundary; a paid chapter is never served
-    // even when its SSR happens to contain a stream URL.
     if (media.access === 'paid') return {error:'source_locked'};
     if (media.access !== 'free') return {error:'access_unknown'};
     if (media.format !== 'hls' && media.format !== 'mp4') return {error:'video_unavailable'};

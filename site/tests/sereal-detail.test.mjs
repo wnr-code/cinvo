@@ -19,7 +19,6 @@ function chapterDetailJson({ id = ch1, number = 1, feeType = 0, lockStatus = 1, 
 test('chapter access follows the source fee flags and never guesses', () => {
   const list = parseSerealChapters(chaptersJson);
   assert.deepEqual(list.episodes, [{originalId:ch1, number:1, locked:false}, {originalId:ch13, number:13, locked:true}]);
-  // Either flag marking paid wins; unknown flags stay unknown.
   assert.equal(parseSerealChapters({code:'00000', data:{records:[{id:ch1, sequenceNo:1, feeType:1, lockStatus:1}]}}).episodes[0].locked, true);
   assert.equal(parseSerealChapters({code:'00000', data:{records:[{id:ch1, sequenceNo:1, feeType:0, lockStatus:2}]}}).episodes[0].locked, true);
   assert.equal(parseSerealChapters({code:'00000', data:{records:[{id:ch1, sequenceNo:1}]}}).episodes[0].locked, undefined);
@@ -71,7 +70,6 @@ test('playback serves free chapters only and re-checks the chapter detail', asyn
   const result = await getSerealPlayback(seriesPath, 1, apiFixture());
   assert.deepEqual({provider:result.provider, originalId:result.originalId, episodeId:result.episodeId, number:result.number, url:result.url, format:result.format, duration:result.duration},
     {provider:'sereal', originalId:contentId, episodeId:ch1, number:1, url:playUrl, format:'mp4', duration:87});
-  // The list says free but the chapter detail restates paid: never served.
   const leak = await getSerealPlayback(seriesPath, 1, apiFixture({chapterDetail: chapterDetailJson({feeType:1, lockStatus:2, playUrl})}));
   assert.equal(leak.error, 'source_locked');
   const paid = await getSerealPlayback(seriesPath, 13, apiFixture());

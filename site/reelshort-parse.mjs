@@ -1,6 +1,3 @@
-// Parses ReelShort pages fetched by the client device. The worker never contacts
-// reelshort.com here; it validates and parses what the client supplies using the
-// same parsers, identity checks and paid-boundary rules as the live routes.
 import { parseReelshortDetail, parseReelshortEpisode } from './reelshort-reference.mjs';
 import { parseReelshortHome } from './reelshort-catalog.mjs';
 
@@ -52,8 +49,6 @@ export async function handleReelshortParse(request) {
     const media = parseReelshortEpisode(html, {bookId, chapterId, number});
     if (!media || media.error === 'provider_identity_mismatch' || media.error === 'invalid_episode') return reply({error:'provider_empty_or_changed'});
     if (media.error) return reply(media);
-    // The episode page restates the paid boundary; a paid chapter is never served
-    // even when its SSR happens to contain a stream URL.
     if (media.access === 'paid') return reply({error:'source_locked'});
     if (media.access !== 'free') return reply({error:'access_unknown'});
     if (media.format !== 'hls' && media.format !== 'mp4') return reply({error:'video_unavailable'});

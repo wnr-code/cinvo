@@ -37,7 +37,6 @@ export async function handleShortmaxProxy(request,fetcher=fetch,Rewriter=globalT
  let found=cache.get(key);if(found&&Date.now()-found.at>TTL)found=null;
  const controller=new AbortController();let timer;
  try{
-  // Access can change during the playlist cache lifetime; re-check every request.
   const detail=await getShortmaxDetail(path,fetcher,Rewriter);
   if(detail.error){cache.delete(key);return fail(503,'Source unavailable','detail_'+detail.error)}
   const episode=detail.episodes.find(e=>e.number===n);

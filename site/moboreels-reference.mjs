@@ -1,7 +1,3 @@
-// Parsers for MoboReels public pages. The drama page carries series metadata in
-// meta tags and the episode list in the Nuxt 2 payload; the episode page carries
-// its own media in a flat detail object. Lock state comes only from the source's
-// explicit isFree/isLock flags — never inferred from media presence.
 import { parseNuxtPayload, payloadValue, unescapeNuxt } from './moboreels-nuxt.mjs';
 
 const MAX_EPISODES = 1000;
@@ -35,7 +31,6 @@ export function parseMoboreelsLanguagePaths(html) {
   }
   return paths;
 }
-// Lock decision: only the source's explicit flags. Absent flags are unknown.
 export function episodeAccess(isFree, isLock) {
   if (isLock === true) return 'paid';
   if (isFree === true) return 'free';
@@ -51,9 +46,6 @@ function bracketMatched(body, openIndex) {
   }
   return -1;
 }
-// The drama page payload stores episodes in a list:[{episId,episNum,isFree,isLock,...}]
-// array. episId there is the string form (episIdStr on the episode page) — the
-// numeric episId loses precision above 2^53 and is never used as identity.
 export function parseMoboreelsEpisodeList(html) {
   const payload = parseNuxtPayload(html);
   if (!payload) return {error:'provider_empty_or_changed'};

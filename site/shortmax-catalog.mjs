@@ -1,4 +1,3 @@
-// Only non-sensitive series metadata from the user's ZIP; never snapshot video URLs or episode access.
 import {snapshotRows as idRows} from './shortmax-snapshot-id.mjs';
 import {snapshotRows as enRows} from './shortmax-snapshot-en.mjs';
 const ORIGIN='https://www.shorttv.live', COVER='https://akamai-static.shorttv.live';

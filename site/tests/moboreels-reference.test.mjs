@@ -32,7 +32,6 @@ test('drama page maps the payload episode list with source-derived access', () =
   ]);
 });
 test('episodes without explicit flags stay unknown and pages without a list fail closed', () => {
-  // Both flags unresolved: access unknown, never guessed from media presence.
   const page = dramaPage().replace('list:[{episId:f,episNum:1,isFree:d,isLock:c', 'list:[{episId:f,episNum:1');
   const result = parseMoboreelsDrama(page);
   assert.equal(result.episodes[0].locked, null);

@@ -1,6 +1,3 @@
-// Sereal+ public API (the same endpoints its own web player uses, unauthenticated).
-// Free chapters (feeType 0) carry a playUrl; paid chapters carry none. Lock state
-// comes only from the source's explicit feeType/lockStatus — never inferred.
 const API = 'https://web-api.serealplus.com';
 const MAX_BODY = 2_000_000;
 const MAX_RECORDS = 2000;
@@ -35,8 +32,6 @@ export function parseSerealChapters(json) {
     const id = typeof r.id === 'string' ? r.id : null;
     const number = r.sequenceNo;
     if (!/^[0-9]{9,21}$/.test(id) || !Number.isSafeInteger(number) || number < 1 || number > 10000) continue;
-    // feeType: 0 free / 1 paid; lockStatus: 1 unlocked / 2 locked. Either flag
-    // marking the chapter paid is respected; conflicting flags stay unknown.
     const feePaid = r.feeType === 1, feeFree = r.feeType === 0;
     const statusPaid = r.lockStatus === 2, statusFree = r.lockStatus === 1;
     let locked;
@@ -122,8 +117,6 @@ export async function getSerealPlayback(path, number, fetcher=fetch) {
     const media = parseSerealChapterDetail(chapter.json, {chapterId:episode.originalId, number});
     if (!media || media.error === 'provider_identity_mismatch' || media.error === 'invalid_episode') return {error:'provider_empty_or_changed'};
     if (media.error) return media;
-    // The chapter detail restates its own fee state; a playUrl on a paid chapter
-    // is never treated as entitlement.
     if (media.access === 'paid') return {error:'source_locked'};
     if (media.access !== 'free') return {error:'access_unknown'};
     if (!media.url || media.format !== 'mp4') return {error:'video_unavailable'};

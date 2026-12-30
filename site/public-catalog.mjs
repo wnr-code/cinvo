@@ -1,5 +1,3 @@
-// Read only provider-owned public HTML metadata. This module never extracts
-// media, access credentials, protected APIs, or accepts arbitrary upstream URLs.
 import { decodeEntities } from './netshort-catalog.mjs';
 const CONFIG = Object.freeze({
   shortmax:{origin:'https://www.shorttv.live',prefix:'/drama/',homePath:'/id/',imageHosts:['akamai-static.shorttv.live','shortweb-banner.shorttv.live']},

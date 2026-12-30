@@ -1,4 +1,3 @@
-// Public FlickReels episode data only; preserve the source's chapter and lock flags.
 const ORIGIN='https://www.flickreels.net', MAX=2_000_000;
 function validPath(path){
  if(typeof path!=='string'||path.length>500||/[?#\\\x00-\x1f%]/.test(path))return null;
