@@ -85,3 +85,26 @@ test('chapter-level locked flag prevents a media request even when book is free'
  const f=fetcher([['https://www.reelshort.com/movie/'+bookId,()=>page({...bookData({isPaid:0}),online_base:[{chapter_id:chapter1,serial_number:1,is_lock:1}]})]]);
  assert.equal((await getReelshortPlayback('/movie/'+bookId,1,f)).error,'source_locked');assert.equal(f.seen.length,1);
 });
+test('upstream refusals are reported distinctly from outages',async()=>{
+ const refused=fetcher([['https://www.reelshort.com/movie/'+bookId,()=>new Response('Request blocked',{status:403})]]);
+ const detail=await getReelshortDetail('/movie/'+bookId,refused);
+ assert.deepEqual({error:detail.error,upstreamStatus:detail.upstreamStatus},{error:'source_refused',upstreamStatus:403});
+ const down=fetcher([['https://www.reelshort.com/movie/'+bookId,()=>new Response('boom',{status:500})]]);
+ const outage=await getReelshortDetail('/movie/'+bookId,down);
+ assert.equal(outage.error,'provider_unavailable');assert.equal('upstreamStatus' in outage,false);
+ const unreachable=async()=>{throw Error('network')};
+ assert.equal((await getReelshortDetail('/movie/'+bookId,unreachable)).error,'provider_unavailable');
+});
+test('worker relays the honest refusal cause instead of masking it',async()=>{
+ const old=globalThis.fetch;
+ globalThis.fetch=async()=>new Response('Request blocked',{status:403});
+ try{
+  const playback=await worker.fetch(new Request('https://cinvo.example/api/v1/providers/reelshort/playback?path=%2Fmovie%2F'+bookId+'&episode=1'),{},{});
+  assert.equal(playback.status,503);
+  const body=await playback.json();
+  assert.deepEqual({error:body.error,upstreamStatus:body.upstreamStatus},{error:'source_refused',upstreamStatus:403});
+  const detail=await worker.fetch(new Request('https://cinvo.example/api/v1/providers/reelshort/detail?path=%2Fmovie%2F'+bookId),{},{});
+  assert.equal(detail.status,503);
+  assert.equal((await detail.json()).error,'source_refused');
+ }finally{globalThis.fetch=old}
+});

@@ -71,7 +71,7 @@ export default { async fetch(request, env, ctx) {
     const language=url.searchParams.get('lang')==='id'?'id':'en';
     const live = await getReelshortCatalog(fetch, globalThis.HTMLRewriter, language);
     // Fallback contains title metadata only; it is not a promise of playback.
-    const result = live.error ? {provider:'reelshort',items:language==='id'?reelshortSnapshotId:reelshortSnapshotEn,catalogSource:'snapshot',notice:language==='id'?'Katalog cadangan; detail dan video dapat belum tersedia.':'Fallback catalog; details and video may be unavailable.'} : {...live,catalogSource:'live'};
+    const result = live.error ? {provider:'reelshort',items:language==='id'?reelshortSnapshotId:reelshortSnapshotEn,catalogSource:'snapshot',fallbackReason:live.error,...(live.upstreamStatus?{upstreamStatus:live.upstreamStatus}:{}),notice:language==='id'?'Katalog cadangan; detail dan video dapat belum tersedia.':'Fallback catalog; details and video may be unavailable.'} : {...live,catalogSource:'live'};
     return Response.json(result, {headers:{"Cache-Control":live.error ? "no-store" : "public, max-age=120"}});
   }
   if (url.pathname === "/api/v1/providers/reelshort/playback") {
