@@ -459,31 +459,99 @@ class MainActivity : ComponentActivity() {
     val preferences = remember { context.getSharedPreferences("cinvo_settings", 0) }
     var language by remember { mutableStateOf(if (preferences.getString("language", "id") == "en") AppLanguage.EN else AppLanguage.ID) }
     var splash by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) { delay(1500); splash = false }
-    if (splash) SplashScreen() else CinvoApp(language) {
+    var splashPosters by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(language) {
+        val catalog = loadProviderCatalog("netshort", language)
+        if (catalog is CatalogState.Ready) {
+            splashPosters = catalog.titles.mapNotNull { it.coverUrl }.distinct().take(12)
+        }
+    }
+    LaunchedEffect(Unit) { delay(2400); splash = false }
+    if (splash) SplashScreen(splashPosters) else CinvoApp(language) {
         language = it
         preferences.edit().putString("language", if (it == AppLanguage.ID) "id" else "en").apply()
     }
 }
 
-@Composable private fun SplashScreen() {
+@Composable private fun SplashScreen(posters: List<String>) {
     val activity = LocalContext.current as? ComponentActivity
     DisposableEffect(activity) {
         val controller = activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView) }
         controller?.hide(WindowInsetsCompat.Type.systemBars())
         onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
     }
-    val pulse = rememberInfiniteTransition(label="splash")
-    val glow by pulse.animateFloat(initialValue=.7f,targetValue=1f,animationSpec=infiniteRepeatable(tween(900),RepeatMode.Reverse),label="splash-glow")
-    val scale = remember { Animatable(.78f) }
-    LaunchedEffect(Unit) { scale.animateTo(1f, tween(850)) }
-    Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF302255),Color(0xFF100D1A),Background))),contentAlignment=Alignment.Center) {
-        Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.scale(scale.value).alpha(glow)) {
-            Image(painterResource(R.drawable.cinvo_brand),contentDescription="CINVO logo",modifier=Modifier.size(150.dp).clip(RoundedCornerShape(22.dp)),contentScale=ContentScale.Fit)
-            Spacer(Modifier.height(24.dp)); Row { Text("CIN",fontSize=38.sp,fontWeight=FontWeight.Black,letterSpacing=3.sp);Text("VO",fontSize=38.sp,fontWeight=FontWeight.Black,letterSpacing=3.sp,color=Pink) }
-            Spacer(Modifier.height(8.dp));Text("STORIES BEYOND LIMITS.",fontSize=10.sp,letterSpacing=2.sp,color=Cyan)
+    val transition = rememberInfiniteTransition(label="cinematic-splash")
+    val glow by transition.animateFloat(.72f,1f,infiniteRepeatable(tween(1100),RepeatMode.Reverse),label="splash-glow")
+    val rollA by transition.animateFloat(0f,-220f,infiniteRepeatable(tween(5200,easing=LinearEasing),RepeatMode.Restart),label="film-roll-a")
+    val rollB by transition.animateFloat(-220f,0f,infiniteRepeatable(tween(6800,easing=LinearEasing),RepeatMode.Restart),label="film-roll-b")
+    val scale = remember { Animatable(.88f) }
+    LaunchedEffect(Unit) { scale.animateTo(1f,tween(900,easing=FastOutSlowInEasing)) }
+    val fallback = R.drawable.cinvo_poster_fallback
+    val filmPosters = if (posters.isNotEmpty()) posters else List(8) { "" }
+    Box(Modifier.fillMaxSize().background(Color(0xFF080711))) {
+        Row(
+            Modifier.fillMaxSize().padding(horizontal=10.dp).alpha(.62f),
+            horizontalArrangement=Arrangement.spacedBy(9.dp)
+        ) {
+            repeat(3) { lane ->
+                val offset = if (lane % 2 == 0) rollA else rollB
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().offset(y=offset.dp),
+                    verticalArrangement=Arrangement.spacedBy(9.dp)
+                ) {
+                    repeat(4) { repeatIndex ->
+                        val poster = filmPosters[(lane * 3 + repeatIndex) % filmPosters.size]
+                        Box(
+                            Modifier.fillMaxWidth().height(176.dp).clip(RoundedCornerShape(13.dp))
+                                .background(Color(0xFF211B2B))
+                        ) {
+                            if (poster.isNotBlank()) {
+                                AsyncImage(
+                                    model=poster, contentDescription=null,
+                                    contentScale=ContentScale.Crop,
+                                    modifier=Modifier.fillMaxSize(),
+                                    placeholder=painterResource(fallback),
+                                    error=painterResource(fallback)
+                                )
+                            } else {
+                                Image(painterResource(fallback),contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
+                            }
+                            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0x99080711)))))
+                        }
+                    }
+                }
+            }
         }
-        Text("C I N V O   •   S T O R I E S",modifier=Modifier.align(Alignment.BottomCenter).padding(bottom=45.dp),fontSize=9.sp,color=Muted)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xB8080711),Color(0xDD080711),Color(0xF5080711)))))
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x553F2A69),Color.Transparent),radius=720f)))
+        Column(
+            horizontalAlignment=Alignment.CenterHorizontally,
+            modifier=Modifier.align(Alignment.Center).scale(scale.value).alpha(glow)
+        ) {
+            Box(contentAlignment=Alignment.Center) {
+                Box(Modifier.size(184.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Pink.copy(alpha=.22f),Color.Transparent))))
+                Image(painterResource(R.drawable.cinvo_brand),contentDescription="CINVO logo",modifier=Modifier.size(142.dp).clip(RoundedCornerShape(26.dp)),contentScale=ContentScale.Fit)
+            }
+            Spacer(Modifier.height(18.dp))
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Text("CIN",fontSize=40.sp,fontWeight=FontWeight.Black,letterSpacing=4.sp,color=Color.White)
+                Text("VO",fontSize=40.sp,fontWeight=FontWeight.Black,letterSpacing=4.sp,color=Pink)
+            }
+            Spacer(Modifier.height(7.dp))
+            Text("STORIES BEYOND LIMITS.",fontSize=10.sp,letterSpacing=2.5.sp,color=Cyan,fontWeight=FontWeight.SemiBold)
+            Spacer(Modifier.height(24.dp))
+            Row(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically) {
+                repeat(3) { index ->
+                    val dotAlpha = if ((System.currentTimeMillis()/420L)%3L == index.toLong()) 1f else .28f
+                    Box(Modifier.size(if(index==1) 7.dp else 5.dp).clip(CircleShape).background(Cyan.copy(alpha=dotAlpha)))
+                }
+            }
+        }
+        Text(
+            "C I N V O   •   C I N E M A  E V E R Y W H E R E",
+            modifier=Modifier.align(Alignment.BottomCenter).padding(bottom=34.dp),
+            fontSize=8.sp,letterSpacing=1.4.sp,color=Color(0xFFB8AFC8)
+        )
     }
 }
 
