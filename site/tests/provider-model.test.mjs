@@ -4,8 +4,11 @@ import { contentKey, normalizeTitle, distinctTitles } from '../provider-model.mj
 test('same title and same ID from different providers stay separate', () => {
   const a = normalizeTitle('netshort', {originalId:'123', title:'A Shared Title'});
   const b = normalizeTitle('reelshort', {originalId:'123', title:'A Shared Title'});
+  const c = normalizeTitle('wetv', {originalId:'123', title:'A Shared Title'});
   assert.notEqual(a.key, b.key);
-  assert.equal(distinctTitles([a,b,a]).length, 2);
+  assert.notEqual(a.key, c.key);
+  assert.notEqual(b.key, c.key);
+  assert.equal(distinctTitles([a,b,c,a]).length, 3);
 });
 test('same title with different IDs from one provider stays separate', () => {
   const a = normalizeTitle('netshort', {originalId:'1', title:'Same'});
