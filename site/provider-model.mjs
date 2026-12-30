@@ -1,8 +1,7 @@
-
 export const PROVIDERS = Object.freeze([
   'dramabox', 'dramanova', 'flickreels', 'freereels', 'goodshort',
   'melolo', 'moboreels', 'netshort', 'pinedrama', 'reelshort',
-  'sereal', 'shortmax'
+  'sereal', 'shortmax', 'wetv'
 ]);
 
 function nonempty(value, name) {
