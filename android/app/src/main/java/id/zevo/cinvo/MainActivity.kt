@@ -11,6 +11,8 @@ import android.widget.Toast
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import java.io.ByteArrayInputStream
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.activity.ComponentActivity
@@ -98,6 +100,42 @@ private class QrDownloadBridge(private val save: (ByteArray) -> Unit) {
         if(bytes.size > 8_000_000 || bytes.size < 24 || !bytes.copyOfRange(0,8).contentEquals(signature)) return
         Handler(Looper.getMainLooper()).post { save(bytes) }
     }
+}
+
+private object ThirdPartyAdBlocker {
+    private val blockedDomains = setOf(
+        "doubleclick.net",
+        "googlesyndication.com",
+        "googleadservices.com",
+        "adservice.google.com",
+        "adservice.google.co.id",
+        "adnxs.com",
+        "adsrvr.org",
+        "adform.net",
+        "adcolony.com",
+        "applovin.com",
+        "ironsrc.com",
+        "unityads.unity3d.com",
+        "vungle.com",
+        "liftoff.io",
+        "pangle.io",
+        "pangleglobal.com",
+        "inmobi.com",
+        "startapp.com",
+        "chartboost.com",
+        "mintegral.com",
+        "tapjoy.com",
+        "mobvista.com",
+        "yandex.ru"
+    )
+
+    fun shouldBlock(host: String?): Boolean {
+        val normalized = host?.lowercase()?.trim('.') ?: return false
+        return blockedDomains.any { normalized == it || normalized.endsWith(".$it") }
+    }
+
+    fun emptyResponse(): WebResourceResponse =
+        WebResourceResponse("text/plain", "utf-8", 204, "No Content", mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(ByteArray(0)))
 }
 
 private val Background = Color(0xFF0D0B13)
@@ -782,6 +820,10 @@ class MainActivity : ComponentActivity() {
                         CookieManager.getInstance().setAcceptCookie(true)
                         CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
                         webViewClient = object : WebViewClient() {
+                            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                                if (ThirdPartyAdBlocker.shouldBlock(request.url.host)) return ThirdPartyAdBlocker.emptyResponse()
+                                return super.shouldInterceptRequest(view, request)
+                            }
                             override fun onPageFinished(view: WebView, url: String) {
                                 super.onPageFinished(view, url)
                                 view.evaluateJavascript("""
