@@ -879,9 +879,9 @@ class MainActivity : ComponentActivity() {
     val player = remember(media) {
         media?.let { source ->
             val headers = when(source.provider) {
-                "reelshort" -> mapOf("Referer" to "https://www.reelshort.com/", "Origin" to "https://www.reelshort.com/")
-                "shortmax" -> mapOf("Referer" to "https://www.shorttv.live/", "Origin" to "https://www.shorttv.live/")
-                "flickreels" -> mapOf("Referer" to "https://www.flickreels.net/", "Origin" to "https://www.flickreels.net/")
+                "reelshort" -> mapOf("Referer" to "https://www.reelshort.com/", "Origin" to "https://www.reelshort.com")
+                "shortmax" -> mapOf("Referer" to "https://www.shorttv.live/", "Origin" to "https://www.shorttv.live")
+                "flickreels" -> mapOf("Referer" to "https://www.flickreels.net/", "Origin" to "https://www.flickreels.net")
                 else -> emptyMap()
             }
             val httpFactory = DefaultHttpDataSource.Factory()
