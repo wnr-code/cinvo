@@ -1008,6 +1008,9 @@ private data class SubtitleTranslationConfig(val source: String, val target: Str
             try {
                 screenStatus = tr(language,"Menyiapkan model terjemahan dan pembaca teks…","Preparing translation and text recognition models…")
                 translator.prepare(wifiOnly=false)
+                reader.prepare(context) { progress ->
+                    screenStatus = tr(language,"Menyiapkan model pembaca teks", "Preparing text recognition model") + (progress?.let { ": $it%" } ?: "…")
+                }
                 var previous = ""
                 var pendingModelAttempts = 0
                 while (true) {

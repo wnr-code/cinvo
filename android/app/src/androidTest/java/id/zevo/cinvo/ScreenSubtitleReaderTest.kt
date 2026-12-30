@@ -23,6 +23,7 @@ class ScreenSubtitleReaderTest {
         canvas.drawText("GOOD MORNING", 80f, 360f, paint)
         val reader = ScreenSubtitleReader("en")
         try {
+            reader.prepare(androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext)
             val text = withTimeout(180000) {
                 while (true) {
                     try { return@withTimeout reader.readFrame(frame) }

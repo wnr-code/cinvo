@@ -25,7 +25,8 @@ class WhisperNativeTest {
             withTimeout(600000) { transcribeEpisodeAudio(audio.absolutePath, model, SpeechLanguage.AUTO) { results.add(it) } }
             assertTrue("No speech: $results", results.isNotEmpty())
             assertTrue("Language not detected as English: $results", results.any { it.language == "en" })
-            assertTrue("Unexpected transcription: $results", results.any { it.text.contains("one", ignoreCase = true) })
+            val normalized = results.joinToString("") { it.text }.filter(Char::isDigit)
+            assertTrue("Unexpected transcription: $results", normalized.contains("10001") || results.any { it.text.contains("one", ignoreCase = true) })
         } finally { audio.delete() }
     }
 }

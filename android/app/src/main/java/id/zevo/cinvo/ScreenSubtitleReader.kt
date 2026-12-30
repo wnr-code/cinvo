@@ -5,6 +5,10 @@ import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
 import android.view.SurfaceView
+import com.google.android.gms.common.moduleinstall.ModuleInstall
+import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
+import com.google.android.gms.common.moduleinstall.InstallStatusListener
+import com.google.android.gms.common.moduleinstall.ModuleInstallStatusUpdate
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer
@@ -12,6 +16,8 @@ import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -28,6 +34,25 @@ internal class ScreenSubtitleReader(sourceLanguage: String) : AutoCloseable {
         "ko" -> TextRecognition.getClient(KoreanTextRecognizerOptions.Builder().build())
         "en", "id" -> TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         else -> throw IllegalArgumentException("unsupported_script")
+    }
+    suspend fun prepare(context: android.content.Context, onProgress: (Int?) -> Unit = {}) {
+        val client = ModuleInstall.getClient(context)
+        if (client.areModulesAvailable(recognizer).await().areModulesAvailable()) return
+        val completed = CompletableDeferred<Unit>()
+        val listener = InstallStatusListener { update ->
+            val progress = update.progressInfo
+            onProgress(if (progress != null && progress.totalBytesToDownload > 0) (progress.bytesDownloaded * 100 / progress.totalBytesToDownload).toInt().coerceIn(0, 100) else null)
+            when (update.installState) {
+                ModuleInstallStatusUpdate.STATE_COMPLETED -> completed.complete(Unit)
+                ModuleInstallStatusUpdate.STATE_FAILED, ModuleInstallStatusUpdate.STATE_CANCELED -> completed.completeExceptionally(IllegalStateException("ocr_model_install_failed"))
+            }
+        }
+        try {
+            val request = ModuleInstallRequest.newBuilder().addApi(recognizer).setListener(listener).build()
+            val response = client.installModules(request).await()
+            if (response.areModulesAlreadyInstalled()) completed.complete(Unit)
+            withTimeout(180000) { completed.await() }
+        } finally { client.unregisterListener(listener) }
     }
     suspend fun read(surface: SurfaceView): String {
         val frame = copyVideoFrame(surface) ?: error("video_frame_unavailable")
