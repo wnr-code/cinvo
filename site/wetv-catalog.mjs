@@ -123,10 +123,10 @@ export async function getWeTVDetail(value, fetcher = fetch, Rewriter = globalThi
       if (!match) return;
       const suffix = match[2] || '';
       if (/trailer/i.test(suffix)) return;
-      const numberMatch = /(?:^|[^a-z])ep(?:isode)?[_\\s-]*0*(\\d{1,4})/i.exec(suffix);
+      const numberMatch = /(?:^|[^a-z])ep(?:isode)?[_\s-]*0*(\d{1,4})/i.exec(suffix);
       const candidate = {id:match[1],path:href,text:'',number:numberMatch ? Number(numberMatch[1]) : 0};
       if (!candidate.number) {
-        const tail = suffix.match(/(?:^|[_-])0*(\\d{1,4})(?:[_-]|$)/);
+        const tail = suffix.match(/(?:^|[_-])0*(\d{1,4})(?:[_-]|$)/);
         if (tail) candidate.number = Number(tail[1]);
       }
       if (!candidate.number) return;
