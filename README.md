@@ -5,7 +5,7 @@ CINVO adalah aplikasi drama pendek untuk web dan Android, dengan antarmuka Bahas
 ## Fitur
 
 - Jelajahi katalog dan tonton episode yang tersedia.
-- Simpan judul dan riwayat tonton di perangkat Android.
+- Simpan judul dan riwayat tonton di perangkat Android pada APK uji terbaru.
 - Pilih subtitle yang tersedia atau gunakan terjemahan suara di perangkat untuk konten yang didukung. Model memerlukan unduhan awal.
 - Kirim laporan gangguan otomatis dan dukung pengembangan melalui donasi sukarela.
 
