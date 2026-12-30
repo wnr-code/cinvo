@@ -132,9 +132,6 @@ private suspend fun readApi(provider: String, endpoint: String, sourcePath: Stri
         JSONObject(text)
     } catch (e: CancellationException) { throw e } catch (_: Exception) { null } finally { connection?.disconnect() }
 }
-// ReelShort refuses datacenter egress, so its public pages are fetched from the
-// user's own network with an honest app user agent. Parsing, identity checks and
-// the paid boundary stay on the gateway (see /api/v1/providers/reelshort/parse).
 private object ReelshortClient {
     private const val MAX_HTML = 2_000_000
 
@@ -252,12 +249,10 @@ private suspend fun loadPlayback(title: SourceTitle, episode: Episode): SourceTi
     if (episode.locked != false) return null
     val sourcePath = Uri.parse(title.sourceUrl).path ?: return null
     if (title.provider == "shortmax") {
-        // The gateway validates title, episode and source access on every request.
         val query = Uri.Builder().appendQueryParameter("path", sourcePath).appendQueryParameter("episode", episode.number.toString()).build().encodedQuery
         return title.copy(title = "${title.title} · Episode ${episode.number}", playbackUrl = "https://cinvo.zevo.biz.id/api/v1/providers/shortmax/proxy-v1.m3u8?$query", subtitles = emptyList())
     }
     if (title.provider == "reelshort") {
-        // The gateway re-checks the source's paid boundary before serving a stream.
         val json = readApi("reelshort", "playback", sourcePath, episode.number) ?: return null
         if (json.optString("provider") != "reelshort" || json.optString("originalId") != title.sourceId || json.optString("episodeId") != episode.id || json.optInt("number") != episode.number) return null
         val format = json.optString("format")
@@ -270,7 +265,6 @@ private suspend fun loadPlayback(title: SourceTitle, episode: Episode): SourceTi
         return title.copy(title = "${title.title} · Episode ${episode.number}", playbackUrl = url, subtitles = emptyList())
     }
     if (title.provider == "moboreels") {
-        // The gateway re-checks the source's lock flags and relays the signed MP4.
         val json = readApi("moboreels", "playback", sourcePath, episode.number) ?: return null
         if (json.optString("provider") != "moboreels" || json.optString("originalId") != title.sourceId || json.optString("episodeId") != episode.id || json.optInt("number") != episode.number) return null
         if (json.optString("format") != "mp4") return null
@@ -280,7 +274,6 @@ private suspend fun loadPlayback(title: SourceTitle, episode: Episode): SourceTi
         return title.copy(title = "${title.title} · Episode ${episode.number}", playbackUrl = url, subtitles = emptyList())
     }
     if (title.provider == "sereal") {
-        // The gateway re-checks feeType before serving the source's own playUrl.
         val json = readApi("sereal", "playback", sourcePath, episode.number) ?: return null
         if (json.optString("provider") != "sereal" || json.optString("originalId") != title.sourceId || json.optString("episodeId") != episode.id || json.optInt("number") != episode.number) return null
         if (json.optString("format") != "mp4") return null

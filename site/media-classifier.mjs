@@ -1,5 +1,3 @@
-// Local bridge building block: identify media without storing URLs or bypassing access controls.
-// A classification is not an authorization to fetch, proxy, or redistribute media.
 const MIME = new Map([
   ['application/vnd.apple.mpegurl', 'hls'], ['application/x-mpegurl', 'hls'],
   ['audio/mpegurl', 'hls'], ['audio/x-mpegurl', 'hls'],

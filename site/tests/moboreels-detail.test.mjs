@@ -9,7 +9,6 @@ const dramaPath = '/drama/alphas-hidden-heir-' + seriesId;
 const ep1 = '238528961018880867', ep9 = '238528961018880881';
 const signedMedia = 'https://overseas-video.cdreader.com/008774d6vodsgp1490802114/f0.mp4?t=6b34b784&us=15a2cb7fd1444494851b84989791c8db&whref=*.bestreels.net&sign=abc';
 
-// Drama page: og metadata plus the payload episode list (ep1 free, ep9 paid).
 function dramaPage({ ep1Free = true, ep9Free = false } = {}) {
   const body = `list:[{episId:"${ep1}",episNum:1,isFree:${ep1Free ? '!0' : '!1'},isLock:${ep1Free ? '!1' : '!0'}},{episId:"${ep9}",episNum:9,isFree:${ep9Free ? '!0' : '!1'},isLock:${ep9Free ? '!1' : '!0'}}];`;
   return `<html><head><meta  property="og:title" content="Alpha&#x27;s Hidden Heir Full Movie - 60 Episodes - MoboReels"/><meta  property="og:description" content="A werewolf romance"/><meta  property="og:image" content="https://video-cdn3.cdreader.com//backend/cover.webp"/></head><body><a href="/episode/alphas-hidden-heir-${seriesId}-01">1</a><a href="/episode/alphas-hidden-heir-${seriesId}-09">9</a><script>window.__NUXT__=(function(a){${body}}("x"));</script></body></html>`;
@@ -55,8 +54,6 @@ test('locked and unknown episodes never reach the episode page', async () => {
   assert.equal(unknown.seen.length, 1);
 });
 test('a stream on an episode page that restates its own lock is never served', async () => {
-  // The drama page marks ep1 free, but the official episode page says locked and
-  // still carries a signed URL; the leak must not become entitlement.
   const f = fetcher([
     ['https://www.moboreels.com' + dramaPath, () => new Response(dramaPage())],
     [`https://www.moboreels.com/episode/alphas-hidden-heir-${seriesId}-01`, () => new Response(episodePage({idStr:ep1, num:1, free:false}))],

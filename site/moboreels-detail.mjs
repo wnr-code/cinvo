@@ -1,7 +1,3 @@
-// Public MoboReels pages only. The drama page lists episodes with the source's
-// own isFree/isLock flags; playback reads the official episode page, whose
-// signed MP4 requires a Referer the worker relay supplies. Locked episodes are
-// delegated to the source — no media found on any page is treated as entitlement.
 import { parseMoboreelsDrama, parseMoboreelsEpisode } from './moboreels-reference.mjs';
 const ORIGIN = 'https://www.moboreels.com';
 const MAX = 2_000_000;
@@ -70,8 +66,6 @@ export async function getMoboreelsPlayback(path, number, fetcher=fetch) {
     const media = parseMoboreelsEpisode(epPage.text, {episodeId:episode.originalId, number});
     if (!media || media.error === 'provider_identity_mismatch' || media.error === 'invalid_episode') return {error:'provider_empty_or_changed'};
     if (media.error) return media;
-    // The episode page restates the lock flags; a stream found on a locked
-    // episode page is never treated as entitlement.
     if (media.access === 'paid') return {error:'source_locked'};
     if (media.access !== 'free') return {error:'access_unknown'};
     if (!media.url || media.format !== 'mp4') return {error:'video_unavailable'};

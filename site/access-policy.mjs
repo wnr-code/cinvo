@@ -1,5 +1,3 @@
-// Pure policy only: callers must obtain user, entitlement and unlock state from
-// authenticated, trusted server-side storage. Never trust values from an APK.
 const WAIT_MS = 30_000;
 export function episodeAccess({ now, premiumUntil, unlockedAt, availableAtSource }) {
   if (!Number.isSafeInteger(now) || now < 0) throw new TypeError('Invalid server time');

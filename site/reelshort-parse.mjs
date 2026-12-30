@@ -1,6 +1,3 @@
-// Parses ReelShort pages fetched by the client device. The worker never contacts
-// reelshort.com here; it validates and parses what the client supplies using the
-// same parsers, identity checks and paid-boundary rules as the live routes.
 import { parseReelshortDetail } from './reelshort-reference.mjs';
 import { parseReelshortHome } from './reelshort-catalog.mjs';
 
@@ -44,7 +41,6 @@ export async function handleReelshortParse(request) {
     parsed.episodes = parsed.episodes.map(({number, chapterId}) => ({originalId:chapterId, number, locked:null}));
     return reply(parsed);
   }
-  // Client-provided HTML cannot establish the source's access decision.
   if (kind === 'episode') return reply({error:'access_unknown'}, 403);
   if (!HOME_PATH.test(path)) return reply({error:'invalid_path'}, 400);
   const match = html.match(NEXT_DATA);

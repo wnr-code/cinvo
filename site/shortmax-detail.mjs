@@ -21,7 +21,6 @@ export function createShortmaxDetailHandler(id, expectedPath) {
    result.episodes=[...nums].sort((a,b)=>a-b).map(number=>({originalId:null,number,locked:null}));return canonicalMatches&&result.title&&result.episodes.length?result:{error:'provider_empty_or_changed'}}
  }
 }
-// Read access indicators directly from the provider's first-episode list.
 export function createShortmaxEpisodeStatusHandler(id, expectedPath) {
  const statuses=new Map(),expected=safePath(expectedPath,'episode');let canonicalMatches=false;
  return {
@@ -54,7 +53,6 @@ export async function getShortmaxDetail(path, fetcher=fetch, Rewriter=globalThis
   const source=await readSource(path,fetcher,controller.signal);if(source.error)return source;if(!Rewriter)return {error:'provider_unavailable'};
   const handler=createShortmaxDetailHandler(match.id,path);const output=new Rewriter().on('meta[property]',{element:e=>handler.meta(e)}).on('a.episode[href]',{element:e=>handler.episode(e)}).on('script#__NUXT_DATA__',{text:t=>handler.nuxt(t)}).transform(new Response(source.bytes,{headers:{'content-type':'text/html; charset=utf-8'}}));await output.arrayBuffer();
   const result=handler.finish();if(result.error)return result;
-  // Failure to read source indicators leaves access unknown rather than guessing.
   try{
    const episodePath=match.decoded.replace(/^(\/id)?\/drama\//,(_all,locale)=>(locale||'')+'/episode/')+'-1';
    const episodeSource=await readSource(episodePath,fetcher,controller.signal);

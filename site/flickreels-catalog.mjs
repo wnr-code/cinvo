@@ -1,5 +1,3 @@
-// Merge a user-provided metadata snapshot with public provider results.
-// This data is not evidence that any video is available or unlocked.
 import {flickreelsSnapshot} from './flickreels-snapshot.mjs';
 import {flickreelsEnglishSnapshot} from './flickreels-snapshot-en.mjs';
 import {flickreelsCovers} from './flickreels-covers.mjs';

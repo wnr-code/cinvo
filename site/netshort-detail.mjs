@@ -1,4 +1,3 @@
-// Public metadata and the initial episode URL when the source explicitly marks it unlocked.
 const ORIGIN = 'https://netshort.com';
 const MAX_BYTES = 2_000_000;
 
@@ -36,7 +35,6 @@ export function parseNetshortDetail(html, expectedId) {
       // Language variants are separate source identities, linked only when the source provides the mapping.
       const indonesian=obj.languageDetail?.id_ID?.value1;
       if(typeof indonesian==='string' && /^\/id\/episode\/[a-z0-9-]{1,200}-[0-9]{1,30}$/i.test(indonesian)) result.indonesianPath=indonesian;
-      // The source includes a voucher only for its initially selected episode. Do not infer access.
       const marker2 = '"initialCurrentEpisodeInfo":', start = text.indexOf(marker2);
       const initial = start < 0 ? null : readObject(text, start + marker2.length);
       const episode = episodes.find(e => e.originalId === String(initial?.episodeId ?? '') && e.number === initial?.episodeNo);
@@ -82,7 +80,6 @@ export async function getNetshortDetail(path, fetcher = fetch, requestedEpisode 
   } catch { return {error:'provider_unavailable'}; } finally { clearTimeout(timer); }
 }
 
-// Check source access on the original page before requesting a specific episode page.
 export async function getNetshortPlayback(path, number, fetcher=fetch) {
   if (!Number.isSafeInteger(number) || number < 1 || number > 1000) return {error:'invalid_episode'};
   const detail=await getNetshortDetail(path,fetcher);
