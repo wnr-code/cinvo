@@ -95,5 +95,5 @@ export async function handleShortmaxProxy(request,fetcher=fetch,Rewriter=globalT
   const out={'Content-Type':up.headers.get('content-type')||'application/octet-stream','X-Content-Type-Options':'nosniff',...NO_STORE};
   for(const k of ['content-range','content-length','accept-ranges']){const v=up.headers.get(k);if(v)out[k]=v}
   return new Response(up.body,{status:up.status,headers:out});
- }catch{return fail(503,'Source unavailable','request_failed')}finally{clearTimeout(timer)}
+ }catch(error){return fail(503,'Source unavailable',error instanceof Error?error.message:'request_failed')}finally{clearTimeout(timer)}
 }
