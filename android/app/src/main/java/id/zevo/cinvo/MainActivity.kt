@@ -546,7 +546,7 @@ class MainActivity : ComponentActivity() {
                 Spacer(Modifier.height(8.dp))
                 Box(Modifier.fillMaxWidth().padding(horizontal=18.dp).height(198.dp).clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFF202957),Color(0xFF55235C),Color(0xFF25172E))))) {
                     val featured = (state as? CatalogState.Ready)?.titles?.firstOrNull { it.coverUrl != null }
-                    if(featured?.coverUrl != null) AsyncImage(model=featured.coverUrl,contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
+                    CinvoPosterImage(featured?.coverUrl,modifier=Modifier.fillMaxSize())
                     Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xF318102A),Color(0xD8241735),Color(0x33241735)))))
                     Box(Modifier.align(Alignment.TopEnd).offset(x=34.dp,y=(-50).dp).size(180.dp).background(Brush.radialGradient(listOf(Pink.copy(alpha=.25f),Color.Transparent))))
                     Column(Modifier.align(Alignment.CenterStart).padding(20.dp)) {
