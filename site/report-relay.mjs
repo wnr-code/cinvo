@@ -19,7 +19,7 @@ const REPORTS = Object.freeze({
   android_subtitle_track_failure: {title:'Android: subtitle provider gagal dimuat',description:'Provider menyediakan subtitle tetapi track subtitle tidak berhasil dimuat oleh pemutar CINVO.'},
   netshort_catalog_failure: {title:'NetShort: katalog tidak dapat dimuat',description:'Backend CINVO gagal mengambil atau memproses katalog publik NetShort.'},
 });
-export async function reportServerFailure(kind, env, fetcher = fetch, timeoutMs = 8000) {
+export async function reportServerFailure(kind, env, fetcher = fetch, timeoutMs = 8000, diagnostic = {}) {
   const report = REPORTS[kind];
   if (!report || !env?.LAPORAN_APP_KEY) return {sent:false,reason:'not_configured'};
 
@@ -28,7 +28,7 @@ export async function reportServerFailure(kind, env, fetcher = fetch, timeoutMs 
     const response = await fetcher('https://bug.zevo.biz.id/api/v1/report', {
       method:'POST', redirect:'manual',
       headers:{'content-type':'application/json','x-app-id':'cinvo','x-app-key':env.LAPORAN_APP_KEY,'idempotency-key':`cinvo-${kind}`},
-      body:JSON.stringify({type:kind==='android_crash'?'crash':'error',title:report.title,description:report.description,app_version:kind.startsWith('android_')?'unknown':'backend',platform:kind.startsWith('android_')?'android':'cloudflare-worker',metadata:{category:kind}}),
+      body:JSON.stringify({type:kind==='android_crash'?'crash':'error',title:report.title,description:report.description,app_version:diagnostic.app_version || (kind.startsWith('android_')?'unknown':'backend'),platform:kind.startsWith('android_')?'android':'cloudflare-worker',metadata:{category:kind,...(Object.keys(diagnostic).length?{diagnostic}: {})}}),
       signal:AbortSignal.timeout(timeoutMs),
     });
     return {sent:response.ok};
