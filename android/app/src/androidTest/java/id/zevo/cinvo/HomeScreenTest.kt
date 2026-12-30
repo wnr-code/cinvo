@@ -205,21 +205,23 @@ class HomeScreenTest {
         compose.onNodeWithText("FLICKREELS  ·  Episode 1").assertIsDisplayed()
     }
 
-    @Test fun serealAutoTranslatedCaptionsAppearInPlayer() {
+    @Test fun serealAutoTranslatedCaptionsAppearInPlayer() = verifyAutoCaption("Sereal+", "My L.A. Fireman", "SEREAL+ · SHORT DRAMA", "Inggris → Indonesia")
+    @Test fun moboreelsAutoTranslatedCaptionsAppearInPlayer() = verifyAutoCaption("MoboReels", "Menantu Terkuat Keluarga Milyarder", "MOBOREELS · SHORT DRAMA", "Mandarin → Indonesia")
+    private fun verifyAutoCaption(provider: String, title: String, category: String, spokenLanguage: String) {
         openNetshort()
         compose.onNodeWithText("NetShort · ",substring=true).performClick()
-        compose.onNodeWithTag("platform-picker-list").performScrollToNode(hasText("Sereal+",substring=false))
-        compose.onNodeWithText("Sereal+",substring=false).performClick()
-        compose.waitUntil(timeoutMillis=90000) { compose.onAllNodesWithText("Sereal+ · ",substring=true).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Cari judul...").performTextInput("My L.A. Fireman")
-        compose.waitUntil(timeoutMillis=45000) { compose.onAllNodesWithText("SEREAL+ · SHORT DRAMA").fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodesWithText("SEREAL+ · SHORT DRAMA")[0].performClick()
+        compose.onNodeWithTag("platform-picker-list").performScrollToNode(hasText(provider,substring=false))
+        compose.onNodeWithText(provider,substring=false).performClick()
+        compose.waitUntil(timeoutMillis=90000) { compose.onAllNodesWithText(provider + " · ",substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Cari judul...").performTextInput(title)
+        compose.waitUntil(timeoutMillis=45000) { compose.onAllNodesWithText(category).fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithText(category)[0].performClick()
         compose.waitUntil(timeoutMillis=45000) { compose.onAllNodesWithText("Episode 1",substring=false).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Episode 1",substring=false).performClick()
         compose.waitUntil(timeoutMillis=45000) { compose.onAllNodesWithText("CC",substring=false).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("CC",substring=false).performClick()
         compose.onNodeWithText("Terjemahkan suara → Indonesia").performClick()
-        compose.onNodeWithText("Inggris → Indonesia").performClick()
+        compose.onNodeWithText(spokenLanguage).performClick()
         // Only the test pauses and seeks: production playback controls are unchanged.
         fun findPlayer(view: View): PlayerView? {
             if (view is PlayerView) return view
