@@ -265,7 +265,12 @@ private suspend fun loadDetail(title: SourceTitle, preferIndonesian: Boolean): D
         val id = episodeIdentity(title.provider, rawId, n) ?: return@mapNotNull null
         if (!seen.add(n)) return@mapNotNull null
         val locked = if (e.isNull("locked")) null else (e.opt("locked") as? Boolean)
-        Episode(id, n, locked, e.optString("url").takeIf { candidate ->\n            val uri = Uri.parse(candidate)\n            title.provider == "wetv" && uri.scheme == "https" && uri.host == "wetv.vip" && uri.userInfo == null && uri.port == -1 && uri.path.orEmpty().startsWith("/id/fullplay/") || title.provider == "wetv" && uri.scheme == "https" && uri.host == "wetv.vip" && uri.userInfo == null && uri.port == -1 && uri.path.orEmpty().startsWith("/fullplay/")\n        })
+        Episode(id, n, locked, e.optString("url").takeIf { candidate ->
+            val uri = Uri.parse(candidate)
+            title.provider == "wetv" && uri.scheme == "https" && uri.host == "wetv.vip" &&
+                uri.userInfo == null && uri.port == -1 &&
+                (uri.path.orEmpty().startsWith("/id/fullplay/") || uri.path.orEmpty().startsWith("/fullplay/"))
+        })
     }
     if (episodes.isEmpty()) return DetailState.Unavailable
     return DetailState.Ready(SeriesDetail(source, json.optString("title", title.title), json.optString("synopsis", ""), episodes, localized))
