@@ -16,6 +16,7 @@ const REPORTS = Object.freeze({
   android_caption_translation_model_failure: {title:'Android: model terjemahan subtitle gagal dimuat',description:'Model terjemahan offline untuk subtitle otomatis gagal diunduh atau disiapkan.'},
   android_caption_translation_inference_failure: {title:'Android: proses terjemahan subtitle gagal',description:'Teks hasil pengenalan ucapan gagal diterjemahkan ke Bahasa Indonesia.'},
   android_caption_translation_empty_result: {title:'Android: hasil terjemahan subtitle kosong',description:'Proses terjemahan subtitle selesai tanpa menghasilkan teks yang dapat ditampilkan.'},
+  android_subtitle_track_failure: {title:'Android: subtitle provider gagal dimuat',description:'Provider menyediakan subtitle tetapi track subtitle tidak berhasil dimuat oleh pemutar CINVO.'},
   netshort_catalog_failure: {title:'NetShort: katalog tidak dapat dimuat',description:'Backend CINVO gagal mengambil atau memproses katalog publik NetShort.'},
 });
 export async function reportServerFailure(kind, env, fetcher = fetch, timeoutMs = 8000) {
