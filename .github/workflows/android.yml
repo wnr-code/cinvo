@@ -57,7 +57,7 @@ jobs:
         run: node --test site/tests/shortmax-proxy.test.mjs site/tests/reelshort-detail.test.mjs
   emulator:
     name: Uji emulator (opsional)
-    if: (github.event_name == 'workflow_dispatch' && inputs.emulator_test) || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fix/provider-playback-shortmax-reelshort'))
+    if: (github.event_name == 'workflow_dispatch' && inputs.emulator_test) || github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fix/provider-playback-shortmax-reelshort'))
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:

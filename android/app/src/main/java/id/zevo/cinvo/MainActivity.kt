@@ -66,6 +66,8 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -140,7 +142,7 @@ private object ReelshortClient {
         for (hop in 0..3) {
             val connection = (URL(next).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"; connectTimeout = 10000; readTimeout = 15000; instanceFollowRedirects = false
-                setRequestProperty("Accept", "text/html"); setRequestProperty("User-Agent", "CINVO/1.0 (Android)")
+                setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"); setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36"); setRequestProperty("Accept-Language", "id-ID,id;q=0.9,en-US;q=0.8,en;q=0.7"); setRequestProperty("Referer", "https://www.reelshort.com/")
             }
             try {
                 val status = connection.responseCode
@@ -914,7 +916,19 @@ class MainActivity : ComponentActivity() {
         if(episode.locked==false) { loading=true;media=loadPlayback(detail.source,episode);loading=false;if(media==null){error=true;Diagnostics.videoFailure(context,detail.source.provider)} } else loading=false
     }
     val player = remember(media) {
-        media?.let { source -> ExoPlayer.Builder(context).build().apply {
+        media?.let { source ->
+            val headers = when(source.provider) {
+                "reelshort" -> mapOf("Referer" to "https://www.reelshort.com/", "Origin" to "https://www.reelshort.com")
+                "shortmax" -> mapOf("Referer" to "https://www.shorttv.live/", "Origin" to "https://www.shorttv.live")
+                "flickreels" -> mapOf("Referer" to "https://www.flickreels.net/", "Origin" to "https://www.flickreels.net")
+                else -> emptyMap()
+            }
+            val httpFactory = DefaultHttpDataSource.Factory()
+                .setUserAgent("Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36")
+                .setDefaultRequestProperties(headers)
+            ExoPlayer.Builder(context)
+                .setMediaSourceFactory(DefaultMediaSourceFactory(context).setDataSourceFactory(httpFactory))
+                .build().apply {
             addListener(object:Player.Listener {
                 override fun onPlayerError(playbackError:PlaybackException) { error=true;Diagnostics.videoFailure(context,detail.source.provider) }
                 override fun onRenderedFirstFrame() { frameRendered=true;noFrameWarning=false }
