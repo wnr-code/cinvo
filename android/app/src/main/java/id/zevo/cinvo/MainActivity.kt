@@ -747,91 +747,90 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable private fun WeTVPlayer(url: String, language: AppLanguage, onBack: () -> Unit) {
+    val activity = LocalContext.current as? ComponentActivity
     val safeUrl = remember(url) {
         val uri = Uri.parse(url)
         url.takeIf { uri.scheme == "https" && uri.host == "wetv.vip" && uri.userInfo == null && uri.port == -1 && (uri.path.orEmpty().startsWith("/id/fullplay/") || uri.path.orEmpty().startsWith("/fullplay/")) }
     }
+    DisposableEffect(activity) {
+        val controller = activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        val previousBehavior = controller?.systemBarsBehavior
+        controller?.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller?.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+            if (previousBehavior != null) controller.systemBarsBehavior = previousBehavior
+        }
+    }
     BackHandler { onBack() }
-    Surface(Modifier.fillMaxSize(), color=Background) {
-        Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal=10.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
-                TextButton(onClick=onBack) { Text("‹  "+tr(language,"Kembali","Back"),color=Color.White) }
-                Spacer(Modifier.weight(1f))
-                Text("WeTV  ·  OFFICIAL PLAYER",color=Cyan,fontSize=10.sp,fontWeight=FontWeight.Bold)
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (safeUrl == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment=Alignment.Center) {
+                Text(tr(language,"Tautan episode WeTV tidak valid.","The WeTV episode link is invalid."),color=Muted)
             }
-            if (safeUrl == null) {
-                Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
-                    Text(tr(language,"Tautan episode WeTV tidak valid.","The WeTV episode link is invalid."),color=Muted)
-                }
-            } else {
-                AndroidView(
-                    modifier=Modifier.fillMaxSize(),
-                    factory={ context ->
-                        WebView(context).apply {
-                            settings.javaScriptEnabled = true
-                            settings.domStorageEnabled = true
-                            settings.mediaPlaybackRequiresUserGesture = false
-                            settings.allowFileAccess = false
-                            settings.allowContentAccess = false
-                            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                            CookieManager.getInstance().setAcceptCookie(true)
-                            CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
-                            webViewClient = object : WebViewClient() {
-                                override fun onPageFinished(view: WebView, url: String) {
-                                    super.onPageFinished(view, url)
-                                    view.evaluateJavascript("""
-                                        (() => {
-                                          const styleId = 'cinvo-wetv-clean-style';
-                                          const css = `
-                                            html, body { background: #000 !important; margin: 0 !important; }
-                                            header, nav, footer,
-                                            [class*="download-banner"], [class*="app-download"],
-                                            [class*="recommend"], [class*="promotion"],
-                                            [data-testid*="download"], [data-testid*="promotion"] {
-                                              display: none !important; visibility: hidden !important;
-                                            }
-                                          `;
-                                          let style = document.getElementById(styleId);
-                                          if (!style) { style = document.createElement('style'); style.id = styleId; document.head.appendChild(style); }
-                                          style.textContent = css;
-                                          const clean = () => {
-                                            const nodes = document.querySelectorAll('[class*="ad-"], [id*="ad-"], [data-testid*="ad"], [class*="popup"], [class*="modal"]');
-                                            for (const node of nodes) {
-                                              if (node.querySelector('video, iframe')) continue;
-                                              const rect = node.getBoundingClientRect();
-                                              const text = (node.innerText || '').toLowerCase();
-                                              const promo = /download|install app|open in app|iklan|advertis|promotion/.test(text);
-                                              if (promo || node.matches('[class*="ad-"], [id*="ad-"], [data-testid*="ad"]')) {
-                                                if (rect.width > 0 && rect.height > 0) node.style.setProperty('display', 'none', 'important');
-                                              }
-                                            }
-                                          };
-                                          clean();
-                                          if (!window.__cinvoWeTVCleanObserver) {
-                                            window.__cinvoWeTVCleanObserver = new MutationObserver(clean);
-                                            window.__cinvoWeTVCleanObserver.observe(document.documentElement, {childList:true,subtree:true});
-                                          }
-                                        })();
-                                    """.trimIndent(), null)
-                                }
-                                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                                    if (!request.isForMainFrame) return false
-                                    val uri = request.url
-                                    return uri.scheme != "https" || uri.host != "wetv.vip" || uri.userInfo != null
-                                }
+        } else {
+            AndroidView(
+                modifier=Modifier.fillMaxSize(),
+                factory={ context ->
+                    WebView(context).apply {
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.mediaPlaybackRequiresUserGesture = false
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        CookieManager.getInstance().setAcceptCookie(true)
+                        CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
+                        webViewClient = object : WebViewClient() {
+                            override fun onPageFinished(view: WebView, url: String) {
+                                super.onPageFinished(view, url)
+                                view.evaluateJavascript("""
+                                    (() => {
+                                      const styleId = 'cinvo-wetv-clean-style';
+                                      const css = 'html,body{background:#000!important;margin:0!important}header.newHeader__wrapper,.sidebar__download,.download__wrapper,footer{display:none!important;visibility:hidden!important}';
+                                      let style = document.getElementById(styleId);
+                                      if (!style) {
+                                        style = document.createElement('style');
+                                        style.id = styleId;
+                                        (document.head || document.documentElement).appendChild(style);
+                                      }
+                                      style.textContent = css;
+                                      const clean = () => {
+                                        document.querySelectorAll('header.newHeader__wrapper,.sidebar__download,.download__wrapper,footer').forEach(node => {
+                                          if (node.closest('#player-wrapper')) return;
+                                          node.style.setProperty('display','none','important');
+                                        });
+                                      };
+                                      clean();
+                                      if (!window.__cinvoWeTVCleanObserver) {
+                                        window.__cinvoWeTVCleanObserver = new MutationObserver(clean);
+                                        window.__cinvoWeTVCleanObserver.observe(document.documentElement,{childList:true,subtree:true});
+                                      }
+                                    })();
+                                """.trimIndent(), null)
                             }
-                            loadUrl(safeUrl)
+                            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                                if (!request.isForMainFrame) return false
+                                val uri = request.url
+                                return uri.scheme != "https" || uri.host != "wetv.vip" || uri.userInfo != null
+                            }
                         }
-                    },
-                    onRelease={ view ->
-                        view.stopLoading()
-                        view.loadUrl("about:blank")
-                        view.clearHistory()
-                        view.removeAllViews()
-                        view.destroy()
+                        loadUrl(safeUrl)
                     }
-                )
-            }
+                },
+                onRelease={ view ->
+                    view.stopLoading()
+                    view.loadUrl("about:blank")
+                    view.clearHistory()
+                    view.removeAllViews()
+                    view.destroy()
+                }
+            )
+            TextButton(
+                onClick=onBack,
+                modifier=Modifier.align(Alignment.TopStart).padding(8.dp),
+                colors=ButtonDefaults.textButtonColors(contentColor=Color.White)
+            ) { Text("‹") }
         }
     }
 }
