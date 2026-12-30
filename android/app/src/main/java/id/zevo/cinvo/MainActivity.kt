@@ -14,7 +14,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.compose.BackHandler
+import androidx.activity.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
@@ -112,7 +112,7 @@ private sealed interface DetailState {
     data class Ready(val value: SeriesDetail) : DetailState
 }
 private suspend fun readApi(provider: String, endpoint: String, sourcePath: String, episode: Int? = null): JSONObject? = withContext(Dispatchers.IO) {
-    if (provider !in listOf("netshort", "shortmax", "flickreels", "reelshort") || endpoint !in listOf("detail", "playback")) return@withContext null
+    if (provider !in listOf("netshort", "shortmax", "flickreels", "reelshort", "moboreels", "sereal") || endpoint !in listOf("detail", "playback")) return@withContext null
     val query = Uri.Builder().appendQueryParameter("path", sourcePath).apply { if (episode != null) appendQueryParameter("episode", episode.toString()) }.build().encodedQuery
     var connection: HttpURLConnection? = null
     try {
@@ -182,6 +182,26 @@ private suspend fun loadPlayback(title: SourceTitle, episode: Episode): SourceTi
         if (format == "mp4" && !mediaPath.endsWith(".mp4")) return null
         return title.copy(title = "${title.title} · Episode ${episode.number}", playbackUrl = url, subtitles = emptyList())
     }
+    if (title.provider == "moboreels") {
+        // The gateway re-checks the source's lock flags and relays the signed MP4.
+        val json = readApi("moboreels", "playback", sourcePath, episode.number) ?: return null
+        if (json.optString("provider") != "moboreels" || json.optString("originalId") != title.sourceId || json.optString("episodeId") != episode.id || json.optInt("number") != episode.number) return null
+        if (json.optString("format") != "mp4") return null
+        val url = json.optString("url"); val uri = Uri.parse(url)
+        if (uri.scheme != "https" || uri.host != "cinvo.zevo.biz.id" || uri.userInfo != null || uri.port != -1 || uri.fragment != null) return null
+        if (uri.path != "/api/v1/providers/moboreels/media") return null
+        return title.copy(title = "${title.title} · Episode ${episode.number}", playbackUrl = url, subtitles = emptyList())
+    }
+    if (title.provider == "sereal") {
+        // The gateway re-checks feeType before serving the source's own playUrl.
+        val json = readApi("sereal", "playback", sourcePath, episode.number) ?: return null
+        if (json.optString("provider") != "sereal" || json.optString("originalId") != title.sourceId || json.optString("episodeId") != episode.id || json.optInt("number") != episode.number) return null
+        if (json.optString("format") != "mp4") return null
+        val url = json.optString("url"); val uri = Uri.parse(url)
+        if (uri.scheme != "https" || uri.host != "new-media-video-sg.serealplus.com" || uri.userInfo != null || uri.port != -1 || uri.fragment != null) return null
+        if (!uri.path.orEmpty().endsWith(".mp4")) return null
+        return title.copy(title = "${title.title} · Episode ${episode.number}", playbackUrl = url, subtitles = emptyList())
+    }
     if (title.provider !in listOf("netshort", "flickreels")) return null
     val json = readApi(title.provider, "playback", sourcePath, episode.number) ?: return null
     if (json.optString("provider") != title.provider || json.optString("originalId") != title.sourceId || json.optString("episodeId") != episode.id || json.optInt("number") != episode.number) return null
@@ -203,7 +223,7 @@ private sealed interface CatalogState {
     data object Unavailable : CatalogState
 }
 private suspend fun loadProviderCatalog(provider: String, language: AppLanguage): CatalogState = withContext(Dispatchers.IO) {
-    val route = when(provider) { "netshort", "shortmax", "flickreels", "reelshort" -> provider; else -> return@withContext CatalogState.Unavailable }
+    val route = when(provider) { "netshort", "shortmax", "flickreels", "reelshort", "moboreels", "sereal" -> provider; else -> return@withContext CatalogState.Unavailable }
     var connection: HttpURLConnection? = null
     try {
         connection = (URL("https://cinvo.zevo.biz.id/api/v1/providers/$route/catalog?release=2&lang=${if(language==AppLanguage.ID) "id" else "en"}").openConnection() as HttpURLConnection).apply {
@@ -229,6 +249,8 @@ private suspend fun loadProviderCatalog(provider: String, language: AppLanguage)
                 "shortmax" -> id.matches(Regex("[0-9]+")) && uri.host == "www.shorttv.live" && (uri.path.orEmpty().startsWith("/drama/") || uri.path.orEmpty().startsWith("/id/drama/"))
                 "reelshort" -> id.matches(Regex("[0-9a-f]{24}")) && uri.host == "www.reelshort.com" && (uri.path.orEmpty().startsWith("/movie/") || uri.path.orEmpty().startsWith("/id/movie/"))
                 "flickreels" -> id.matches(Regex("[0-9]+")) && uri.host == "www.flickreels.net" && (uri.path.orEmpty().startsWith("/movie/") || uri.path.orEmpty().startsWith("/playlist/") || uri.path.orEmpty().startsWith("/id/playlist/"))
+                "moboreels" -> id.matches(Regex("[0-9]{6,21}")) && uri.host == "www.moboreels.com" && (uri.path.orEmpty().startsWith("/drama/") || uri.path.orEmpty().startsWith("/id/drama/"))
+                "sereal" -> id.matches(Regex("[0-9]{9,21}")) && uri.host == "www.sereal.com" && uri.path.orEmpty().startsWith("/reel-shorts/")
                 else -> false
             }
             if (source != provider || !validSource || title.isBlank() || uri.scheme != "https") null
@@ -239,7 +261,7 @@ private suspend fun loadProviderCatalog(provider: String, language: AppLanguage)
                 val playback: String? = null
                 val cover = item.optString("coverUrl").takeIf { candidate ->
                     val image = Uri.parse(candidate)
-                    image.scheme == "https" && image.host in listOf("awscover.netshort.com", "akamai-static.shorttv.live", "shortweb-banner.shorttv.live", "zshipubcf.farsunpteltd.com", "v-img.crazymaplestudios.com") && image.userInfo == null
+                    image.scheme == "https" && image.host in listOf("awscover.netshort.com", "akamai-static.shorttv.live", "shortweb-banner.shorttv.live", "zshipubcf.farsunpteltd.com", "v-img.crazymaplestudios.com", "video-cdn3.cdreader.com", "static.serealshort.com") && image.userInfo == null
                 }
                 SourceTitle(provider, id, title, link, playback, cover)
             }
@@ -261,7 +283,8 @@ private val platforms = listOf(
     Platform("pinedrama","PineDrama",false), Platform("dramabox","DramaBox",false),
     Platform("reelshort","ReelShort",true), Platform("shortmax","ShortMax",true),
     Platform("netshort","NetShort",true), Platform("melolo","Melolo",false),
-    Platform("freereels","FreeReels",false), Platform("flickreels","FlickReels",true)
+    Platform("freereels","FreeReels",false), Platform("flickreels","FlickReels",true),
+    Platform("moboreels","MoboReels",true), Platform("sereal","Sereal+",true)
 )
 private enum class AppLanguage { ID, EN }
 private fun tr(language: AppLanguage, id: String, en: String) = if (language == AppLanguage.ID) id else en
