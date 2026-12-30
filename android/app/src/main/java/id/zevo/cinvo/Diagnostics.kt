@@ -32,7 +32,7 @@ internal object Diagnostics {
         appContext?.let { send(it, "android_reelshort_client_fetch_failure") }
     }
 
-    fun videoFailure(context: Context, provider: String) {
+    fun videoFailure(context: Context, provider: String, errorCode: String = "", phase: String = "player") {
         val event = when(provider) {
             "shortmax" -> "android_shortmax_video_failure"
             "netshort" -> "android_netshort_video_failure"
@@ -42,7 +42,7 @@ internal object Diagnostics {
             "sereal" -> "android_sereal_video_failure"
             else -> "android_video_failure"
         }
-        send(context, event)
+        send(context, event, mapOf("provider" to provider, "error_code" to errorCode, "phase" to phase))
     }
 
     fun send(context: Context, event: String, details: Map<String, String> = emptyMap()) {
