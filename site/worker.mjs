@@ -10,6 +10,7 @@ import { getReelshortCatalog } from "./reelshort-catalog.mjs";
 import reelshortSnapshotId from "./reelshort-snapshot-id.mjs";
 import reelshortSnapshotEn from "./reelshort-snapshot-en.mjs";
 import { getReelshortDetail, getReelshortPlayback } from "./reelshort-detail.mjs";
+import { handleReelshortParse } from "./reelshort-parse.mjs";
 import { getMoboreelsCatalog } from "./moboreels-catalog.mjs";
 import { getMoboreelsDetail, getMoboreelsPlayback } from "./moboreels-detail.mjs";
 import { handleMoboreelsMedia } from "./moboreels-proxy.mjs";
@@ -87,6 +88,7 @@ export default { async fetch(request, env, ctx) {
     const result=await getReelshortDetail(url.searchParams.get('path'));
     return Response.json(result,{status:result.error === 'invalid_path' ? 400 : result.error ? 503 : 200,headers:{"Cache-Control":result.error?"no-store":"public, max-age=120"}});
   }
+  if (url.pathname === "/api/v1/providers/reelshort/parse") return handleReelshortParse(request);
   if (url.pathname === "/api/v1/providers/moboreels/catalog") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
     const language=url.searchParams.get('lang')==='id'?'id':'en';

@@ -7,6 +7,7 @@ const REPORTS = Object.freeze({
   android_netshort_video_failure: {title:'Android: video NetShort gagal diputar',description:'Pemutar CINVO melaporkan kegagalan memuat atau memutar video NetShort.'},
   android_flickreels_video_failure: {title:'Android: video FlickReels gagal diputar',description:'Pemutar CINVO melaporkan kegagalan memuat atau memutar video FlickReels.'},
   android_reelshort_video_failure: {title:'Android: video ReelShort gagal diputar',description:'Pemutar CINVO melaporkan kegagalan memuat atau memutar video ReelShort.'},
+  android_reelshort_client_fetch_failure: {title:'Android: halaman ReelShort gagal diambil',description:'Aplikasi CINVO melaporkan kegagalan mengambil halaman ReelShort dari jaringan pengguna.'},
   android_moboreels_video_failure: {title:'Android: video MoboReels gagal diputar',description:'Pemutar CINVO melaporkan kegagalan memuat atau memutar video MoboReels.'},
   android_sereal_video_failure: {title:'Android: video Sereal+ gagal diputar',description:'Pemutar CINVO melaporkan kegagalan memuat atau memutar video Sereal+.'},
   android_video_failure: {title:'Android: video gagal diputar',description:'Pemutar CINVO melaporkan kegagalan memuat atau memutar video.'},

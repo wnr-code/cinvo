@@ -16,14 +16,16 @@ import java.util.concurrent.TimeUnit
 // Only fixed categories and the app version are sent. No URLs, titles, device IDs,
 // exception messages, audio, transcripts, or stack traces leave the app.
 internal object Diagnostics {
-    internal val allowed = setOf("android_crash", "android_caption_failure", "android_video_failure", "android_shortmax_video_failure", "android_netshort_video_failure", "android_flickreels_video_failure", "android_reelshort_video_failure", "android_moboreels_video_failure", "android_sereal_video_failure", "android_image_failure")
+    internal val allowed = setOf("android_crash", "android_caption_failure", "android_video_failure", "android_shortmax_video_failure", "android_netshort_video_failure", "android_flickreels_video_failure", "android_reelshort_video_failure", "android_reelshort_client_fetch_failure", "android_moboreels_video_failure", "android_sereal_video_failure", "android_image_failure")
     @Volatile private var installed = false
+    @Volatile private var appContext: Context? = null
     private val lock = Any()
 
     @Synchronized fun install(context: Context) {
         if (installed) return
         installed = true
         val app = context.applicationContext
+        appContext = app
         val prefs = app.getSharedPreferences("cinvo_diagnostics", Context.MODE_PRIVATE)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
@@ -33,6 +35,7 @@ internal object Diagnostics {
         if (prefs.getBoolean("pending_crash", false)) send(app, "android_crash")
         else if (pending(app).isNotEmpty()) schedule(app)
     }
+    fun reelshortClientFetchFailure() { appContext?.let { send(it, "android_reelshort_client_fetch_failure") } }
     fun videoFailure(context: Context, provider: String) {
         val event = when(provider) {
             "shortmax" -> "android_shortmax_video_failure"
