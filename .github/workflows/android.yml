@@ -44,9 +44,20 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
+  provider-tests:
+    name: Uji provider playback
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Jalankan pengujian provider
+        run: node --test site/tests/shortmax-proxy.test.mjs site/tests/reelshort-detail.test.mjs
   emulator:
     name: Uji emulator (opsional)
-    if: github.event_name == 'workflow_dispatch' && inputs.emulator_test
+    if: (github.event_name == 'workflow_dispatch' && inputs.emulator_test) || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fix/provider-playback-shortmax-reelshort'))
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
