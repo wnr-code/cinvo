@@ -6,6 +6,8 @@ import { donationMethods, createDonation, donationStatus } from "./donation.mjs"
 import { handlePaymentWebhook } from "./payment-webhook.mjs";
 import { getNetshortCatalog } from "./netshort-catalog.mjs";
 import { getNetshortDetail, getNetshortPlayback } from "./netshort-detail.mjs";
+import { getReelshortCatalog } from "./reelshort-catalog.mjs";
+import { getReelshortDetail, getReelshortPlayback } from "./reelshort-detail.mjs";
 import { getShortmaxDetail } from "./shortmax-detail.mjs";
 import { handleShortmaxProxy } from "./shortmax-proxy.mjs";
 import { getFlickreelsDetail, getFlickreelsPlayback } from "./flickreels-detail.mjs";
@@ -56,6 +58,25 @@ export default { async fetch(request, env, ctx) {
     const live=await getShortmaxDetail(path);
     const result=live.error && live.error!=='invalid_path' ? (shortmaxSnapshotDetail(path)||live) : live;
     return Response.json(result,{status:result.error === 'invalid_path' ? 400 : result.error ? 503 : 200,headers:{"Cache-Control":result.error || result.catalogSource==='snapshot' ? "no-store" : "public, max-age=120"}});
+  }
+  if (url.pathname === "/api/v1/providers/reelshort/catalog") {
+    if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
+    const language=url.searchParams.get('lang')==='id'?'id':'en';
+    const result = await getReelshortCatalog(fetch, globalThis.HTMLRewriter, language);
+    return Response.json(result, {status:result.error ? 503 : 200, headers:{"Cache-Control":result.error ? "no-store" : "public, max-age=120"}});
+  }
+  if (url.pathname === "/api/v1/providers/reelshort/playback") {
+    if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
+    const raw=url.searchParams.get('episode');
+    const number=typeof raw==='string' && /^[1-9][0-9]{0,4}$/.test(raw) ? Number(raw) : NaN;
+    const result=await getReelshortPlayback(url.searchParams.get('path'),number);
+    const status=result.error==='invalid_path'||result.error==='invalid_episode'?400:result.error==='episode_not_found'?404:result.error==='source_locked'||result.error==='access_unknown'?403:result.error?503:200;
+    return Response.json(result,{status,headers:{"Cache-Control":"no-store"}});
+  }
+  if (url.pathname === "/api/v1/providers/reelshort/detail") {
+    if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
+    const result=await getReelshortDetail(url.searchParams.get('path'));
+    return Response.json(result,{status:result.error === 'invalid_path' ? 400 : result.error ? 503 : 200,headers:{"Cache-Control":result.error?"no-store":"public, max-age=120"}});
   }
   if (url.pathname === "/api/v1/providers/netshort/playback") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});

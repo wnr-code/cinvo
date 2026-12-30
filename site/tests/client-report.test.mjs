@@ -14,6 +14,7 @@ test('accepts only predefined event and throttles duplicate without client conte
   await Promise.all(pending);
   assert.equal(JSON.parse(sent.options.body).metadata.category,'android_video_failure');
   assert.equal((await clientReport(req('{"event":"android_video_failure"}'),env,ctx,c)).status,429);
+  assert.equal((await clientReport(req('{"event":"android_reelshort_video_failure"}'),env,ctx,cache())).status,202);
   assert.equal((await clientReport(req('{"event":"android_crash","url":"secret"}'),env,ctx,c)).status,400);
   assert.equal((await clientReport(req('{"event":"other"}'),env,ctx,c)).status,400);
  } finally {globalThis.fetch=old}

@@ -15,3 +15,20 @@ test('fails closed for absent metadata and external redirects',async()=>{
  assert.equal(parseReelshortHome('{}').error,'provider_empty_or_changed');
  const r=await getReelshortCatalog(async()=>new Response(null,{status:302,headers:{location:'https://example.com/'}}));assert.equal(r.error,'provider_redirect_external');
 });
+class FakeRewriter{
+ on(selector,handler){this.selector=selector;this.handler=handler;return this}
+ transform(response){
+  const done=(async()=>{const page=await response.text();const m=page.match(/<script[^>]*id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i);if(m&&this.handler)this.handler.text({text:m[1]})})();
+  return {arrayBuffer:()=>done.then(()=>new ArrayBuffer(0))};
+ }
+}
+const home=()=>new Response('<html><script type="application/json" id="__NEXT_DATA__">'+wrap({cards:[{book_id:id,book_title:'Story',chapter_count:9}]})+'</script></html>');
+test('localized catalogs link each title to its source movie path',async()=>{
+ for (const [language,expectedFetch,expectedSource] of [['en','https://www.reelshort.com/','https://www.reelshort.com/movie/'+id],['id','https://www.reelshort.com/id/','https://www.reelshort.com/id/movie/'+id]]) {
+  const seen=[];
+  const result=await getReelshortCatalog(async url=>{seen.push(url);return home()},FakeRewriter,language);
+  assert.equal(result.error,undefined);
+  assert.equal(seen[0],expectedFetch);
+  assert.equal(result.items.length,1);assert.equal(result.items[0].sourceUrl,expectedSource);
+ }
+});
