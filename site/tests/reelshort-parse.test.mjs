@@ -15,24 +15,18 @@ test('parses a client-fetched book page into episode identities',async()=>{
  assert.equal(r.headers.get('cache-control'),'no-store');
  const b=await r.json();
  assert.equal(b.provider,'reelshort');assert.equal(b.originalId,bookId);assert.equal(b.title,'After Secrets');
- assert.deepEqual(b.episodes,[{originalId:chapter1,number:1,locked:false}]);
+ assert.deepEqual(b.episodes,[{originalId:chapter1,number:1,locked:null}]);
 });
 test('rejects a page whose identity does not match the requested path',async()=>{
  const other=nextData({props:{pageProps:{data:{book_id:'ffffffffffffffffffffffff',book_title:'Other',online_base:[{chapter_id:chapter1,serial_number:1}]}}}});
  const r=await worker.fetch(post({kind:'book',path:'/movie/'+bookId,html:other}),{},{});
  assert.equal(r.status,503);assert.equal((await r.json()).error,'provider_empty_or_changed');
 });
-test('serves a free episode and keeps the restated paid boundary',async()=>{
- const ok=await worker.fetch(post({kind:'episode',path:episodePath,html:episodePage()}),{},{});
- assert.equal(ok.status,200);
- const media=await ok.json();
- assert.deepEqual({provider:media.provider,originalId:media.originalId,episodeId:media.episodeId,number:media.number,url:media.url,format:media.format,duration:media.duration},
-  {provider:'reelshort',originalId:bookId,episodeId:chapter1,number:1,url:'https://v-mps.crazymaplestudios.com/vod-1/a-b-c.m3u8',format:'hls',duration:99});
-
- const paid=await worker.fetch(post({kind:'episode',path:episodePath,html:episodePage({is_paid:1,paid_start:1})}),{},{});
- assert.equal(paid.status,403);assert.equal((await paid.json()).error,'source_locked');
- const foreign=await worker.fetch(post({kind:'episode',path:episodePath,html:episodePage({book_id:'ffffffffffffffffffffffff'})}),{},{});
- assert.equal(foreign.status,503);assert.equal((await foreign.json()).error,'provider_empty_or_changed');
+test('client-supplied episode HTML never establishes playback access',async()=>{
+ for (const html of [episodePage(),episodePage({is_paid:1,paid_start:1}),episodePage({book_id:'ffffffffffffffffffffffff'})]) {
+  const r=await worker.fetch(post({kind:'episode',path:episodePath,html}),{},{});
+  assert.equal(r.status,403); assert.equal((await r.json()).error,'access_unknown');
+ }
 });
 test('parses a client-fetched homepage into catalog items with source links',async()=>{
  for (const [path,expected] of [['/','https://www.reelshort.com/movie/'+bookId],['/id/','https://www.reelshort.com/id/movie/'+bookId]]) {

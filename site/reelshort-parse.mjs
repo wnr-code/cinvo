@@ -1,11 +1,10 @@
-import { parseReelshortDetail, parseReelshortEpisode } from './reelshort-reference.mjs';
+import { parseReelshortDetail } from './reelshort-reference.mjs';
 import { parseReelshortHome } from './reelshort-catalog.mjs';
 
 const ORIGIN = 'https://www.reelshort.com';
 const MAX_HTML = 2_000_000;
 const MAX_BODY = 2_200_000;
 const BOOK_PATH = /^\/(id\/)?movie\/([0-9a-f]{24})\/?$/i;
-const EPISODE_PATH = /^\/(id\/)?episodes\/episode-([1-9][0-9]{0,4})-show-([0-9a-f]{24})-([a-z0-9]{5,40})$/i;
 const HOME_PATH = /^\/(id\/)?\/?$/;
 const NEXT_DATA = /<script\b(?=[^>]*\bid=["']__NEXT_DATA__["'])[^>]*>([\s\S]*?)<\/script\s*>/i;
 
@@ -39,21 +38,10 @@ export async function handleReelshortParse(request) {
     const parsed = parseReelshortDetail(html, m[2]);
     if (parsed.error) return reply(parsed);
 
-    parsed.episodes = parsed.episodes.map(({number, chapterId, locked}) => ({originalId:chapterId, number, locked}));
+    parsed.episodes = parsed.episodes.map(({number, chapterId}) => ({originalId:chapterId, number, locked:null}));
     return reply(parsed);
   }
-  if (kind === 'episode') {
-    const m = EPISODE_PATH.exec(path);
-    if (!m) return reply({error:'invalid_path'}, 400);
-    const number = Number(m[2]), bookId = m[3], chapterId = m[4];
-    const media = parseReelshortEpisode(html, {bookId, chapterId, number});
-    if (!media || media.error === 'provider_identity_mismatch' || media.error === 'invalid_episode') return reply({error:'provider_empty_or_changed'});
-    if (media.error) return reply(media);
-    if (media.access === 'paid') return reply({error:'source_locked'});
-    if (media.access !== 'free') return reply({error:'access_unknown'});
-    if (media.format !== 'hls' && media.format !== 'mp4') return reply({error:'video_unavailable'});
-    return reply({provider:'reelshort', originalId:bookId, episodeId:chapterId, number, url:media.videoUrl, format:media.format, duration:media.duration});
-  }
+  if (kind === 'episode') return reply({error:'access_unknown'}, 403);
   if (!HOME_PATH.test(path)) return reply({error:'invalid_path'}, 400);
   const match = html.match(NEXT_DATA);
   if (!match) return reply({error:'provider_empty_or_changed'});
