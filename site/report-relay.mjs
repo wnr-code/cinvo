@@ -11,6 +11,11 @@ const REPORTS = Object.freeze({
   android_sereal_video_failure: {title:'Android: video Sereal+ gagal diputar',description:'Pemutar CINVO melaporkan kegagalan memuat atau memutar video Sereal+.'},
   android_video_failure: {title:'Android: video gagal diputar',description:'Pemutar CINVO melaporkan kegagalan memuat atau memutar video.'},
   android_image_failure: {title:'Android: gambar gagal dimuat',description:'Aplikasi CINVO melaporkan kegagalan memuat gambar katalog.'},
+  android_caption_speech_model_failure: {title:'Android: model pengenalan ucapan gagal dimuat',description:'Model pengenalan ucapan offline untuk subtitle otomatis gagal diunduh atau disiapkan.'},
+  android_caption_speech_recognition_failure: {title:'Android: pengenalan ucapan subtitle gagal',description:'Pemrosesan audio untuk menghasilkan teks subtitle otomatis mengalami kegagalan.'},
+  android_caption_translation_model_failure: {title:'Android: model terjemahan subtitle gagal dimuat',description:'Model terjemahan offline untuk subtitle otomatis gagal diunduh atau disiapkan.'},
+  android_caption_translation_inference_failure: {title:'Android: proses terjemahan subtitle gagal',description:'Teks hasil pengenalan ucapan gagal diterjemahkan ke Bahasa Indonesia.'},
+  android_caption_translation_empty_result: {title:'Android: hasil terjemahan subtitle kosong',description:'Proses terjemahan subtitle selesai tanpa menghasilkan teks yang dapat ditampilkan.'},
   netshort_catalog_failure: {title:'NetShort: katalog tidak dapat dimuat',description:'Backend CINVO gagal mengambil atau memproses katalog publik NetShort.'},
 });
 export async function reportServerFailure(kind, env, fetcher = fetch, timeoutMs = 8000) {
