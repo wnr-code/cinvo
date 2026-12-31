@@ -68,7 +68,7 @@ jobs:
         run: sdkmanager "platforms;android-37.1"
       - uses: gradle/actions/setup-gradle@v4
       - name: Uji persiapan pemutar
-        run: node --test android/tests/official-player-gate.test.mjs
+        run: node --test android/tests/*.test.mjs
       - name: Periksa, uji, dan build debug APK
         working-directory: android
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug

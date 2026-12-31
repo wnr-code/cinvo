@@ -199,6 +199,7 @@ class HomeScreenTest {
         val final=last.split('|')
         assertTrue("WeTV must expose initial and final video states",initial.size >= 5 && final.size >= 5)
         assertTrue("WeTV video must have non-zero dimensions",(final.getOrNull(0)?.toIntOrNull() ?: 0) > 0 && (final.getOrNull(1)?.toIntOrNull() ?: 0) > 0)
+        assertTrue("WeTV should use a 480p-class stream initially",minOf(final[0].toInt(),final[1].toInt()) <= 520)
         assertTrue("WeTV video position must advance by at least two seconds",(final.getOrNull(2)?.toDoubleOrNull() ?: 0.0) - (initial.getOrNull(2)?.toDoubleOrNull() ?: 0.0) >= 2.0)
         logPreparationState()
         compose.waitUntil(timeoutMillis=15000) { compose.onAllNodesWithTag("player-preparing").fetchSemanticsNodes().isEmpty() }
@@ -228,6 +229,15 @@ class HomeScreenTest {
         assertTrue("WeTV footer should be hidden",footerDone.await(5,TimeUnit.SECONDS) && footerHidden.get()=="true")
         compose.onNodeWithText("Layar video").performClick()
         compose.waitUntil(timeoutMillis=15000) { compose.onAllNodesWithTag("player-preparing").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithTag("wetv-quality").performClick()
+        compose.onNodeWithText("720p",substring=false).performClick()
+        val preference=AtomicReference("")
+        val prefDone=CountDownLatch(1)
+        compose.runOnIdle {
+            val view=findWebView(compose.activity.window.decorView)
+            if(view==null) prefDone.countDown() else view.evaluateJavascript("localStorage.getItem('txp-history-definition')") { value -> preference.set(value.orEmpty());prefDone.countDown() }
+        }
+        assertTrue("The selected 720p preference must be stored",prefDone.await(5,TimeUnit.SECONDS) && preference.get()=="\"shd\"")
         val clicked=AtomicReference("")
         val clickDone=CountDownLatch(1)
         compose.runOnIdle {
@@ -245,6 +255,9 @@ class HomeScreenTest {
             if(view==null) nextDone.countDown() else view.evaluateJavascript("(() => !!document.querySelector('video') && /EP02|t4102tkc4gf/i.test(location.pathname) && !document.querySelector('video').paused && document.documentElement.classList.contains('cinvo-focus'))()") { value -> next.set(value.orEmpty());nextDone.countDown() }
         }
         assertTrue("WeTV episode 2 should play in focus",nextDone.await(5,TimeUnit.SECONDS) && next.get()=="true")
+        val second=wetvVideoState().split('|')
+        assertTrue("The next WeTV episode must stay within 720p",second.size>=2 && minOf(second[0].toIntOrNull() ?: 9999,second[1].toIntOrNull() ?: 9999) in 1..720)
+
     }
     @Test fun liveCatalogOpensAnInAppDetailNotExternalBrowser() {
         openNetshort()

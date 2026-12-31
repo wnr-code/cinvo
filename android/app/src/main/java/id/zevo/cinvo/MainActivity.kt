@@ -80,6 +80,9 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import androidx.webkit.ScriptHandler
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -1045,6 +1048,27 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@Composable private fun WeTVQualityWatcher(view: WebView?, onResult: (String) -> Unit) {
+    val callback by rememberUpdatedState(onResult)
+    DisposableEffect(view) {
+        val handler=Handler(Looper.getMainLooper())
+        var active=true
+        val poll=object:Runnable {
+            override fun run() {
+                val target=view ?: return
+                if(!active) return
+                target.evaluateJavascript("window.__cinvoWeTVQualityStorageError ? 'storage' : window.__cinvoWeTVQualityBlocked ? 'blocked' : 'ok'") { result ->
+                    val status=result?.removeSurrounding("\"")
+                    if(active && status in setOf("storage","blocked","ok")) callback(status!!)
+                }
+                handler.postDelayed(this,1000)
+            }
+        }
+        if(view!=null) handler.post(poll)
+        onDispose { active=false;handler.removeCallbacks(poll) }
+    }
+}
+
 @Composable private fun PlayerPreparationScreen(provider: String, language: AppLanguage, slow: Boolean = false, failed: Boolean = false, onRetry: (() -> Unit)? = null, onPage: (() -> Unit)? = null, onBack: (() -> Unit)? = null) {
     Box(Modifier.fillMaxSize().background(Background).clickable { }.testTag("player-preparing"),contentAlignment=Alignment.Center) {
         Column(Modifier.fillMaxWidth().padding(horizontal=32.dp),horizontalAlignment=Alignment.CenterHorizontally) {
@@ -1178,6 +1202,13 @@ class MainActivity : ComponentActivity() {
 
 @Composable private fun WeTVPlayer(url: String, language: AppLanguage, onBack: () -> Unit) {
     val activity = LocalContext.current as? ComponentActivity
+    val preferences=remember(activity) { activity?.getSharedPreferences("cinvo_settings",0) }
+    var quality by remember { mutableStateOf(WeTVQuality.preference(preferences?.getString("wetv_quality","480").orEmpty())) }
+    var qualityMenu by remember { mutableStateOf(false) }
+    var qualityScript by remember { mutableStateOf<ScriptHandler?>(null) }
+    val qualitySupported=remember { runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) }.getOrDefault(false) }
+    var qualityAvailable by remember { mutableStateOf(qualitySupported) }
+    var qualitySafety by remember(url) { mutableStateOf("ok") }
     val safeUrl = remember(url) { url.takeIf(WeTVEngine::validPage) }
     var playbackState by remember(url) { mutableStateOf<WeTVPlaybackState?>(null) }
     var focusWeTV by remember(url) { mutableStateOf(true) }
@@ -1196,6 +1227,7 @@ class MainActivity : ComponentActivity() {
         }
     }
     OfficialPreparationWatcher(currentWebView,preparing,attempt,onReady={preparing=false},onSlow={slow=true})
+    WeTVQualityWatcher(currentWebView) { qualitySafety=it }
     val monitor = remember(url) { WeTVMonitor { playbackState=it } }
     LaunchedEffect(playbackState?.error, pageFailure) {
         if ((playbackState?.error ?: 0) > 0 || pageFailure) Diagnostics.videoFailure(activity ?: return@LaunchedEffect, "wetv")
@@ -1217,6 +1249,11 @@ class MainActivity : ComponentActivity() {
             Box(Modifier.fillMaxSize(), contentAlignment=Alignment.Center) {
                 Text(tr(language,"Tautan episode WeTV tidak valid.","The WeTV episode link is invalid."),color=Muted)
             }
+        } else if (!qualityAvailable) {
+            Column(Modifier.align(Alignment.Center).padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                Text(tr(language,"Perbarui Android System WebView agar batas kualitas WeTV dapat diterapkan.","Update Android System WebView to enable the WeTV quality limit."),color=Color.White)
+                TextButton(onClick=onBack) { Text(tr(language,"Kembali","Back"),color=Cyan) }
+            }
         } else {
             AndroidView(
                 modifier=Modifier.fillMaxSize(),
@@ -1228,6 +1265,8 @@ class MainActivity : ComponentActivity() {
                         settings.allowFileAccess = false
                         settings.allowContentAccess = false
                         settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        qualityScript=runCatching { WebViewCompat.addDocumentStartJavaScript(this,WeTVQuality.documentScript(quality),setOf("https://wetv.vip")) }.getOrNull()
+                        if(qualityScript==null) qualityAvailable=false
                         CookieManager.getInstance().setAcceptCookie(true)
                         CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
                         webViewClient = object : WebViewClient() {
@@ -1291,11 +1330,12 @@ class MainActivity : ComponentActivity() {
                         }
                         currentWebView=this
                         monitor.start(this)
-                        loadUrl(safeUrl)
+                        if(qualityScript!=null) loadUrl(safeUrl)
                     }
                 },
                 onRelease={ view ->
                     monitor.stop()
+                    qualityScript?.remove();qualityScript=null
                     if(currentWebView === view) currentWebView=null
                     view.stopLoading()
                     view.loadUrl("about:blank")
@@ -1304,7 +1344,8 @@ class MainActivity : ComponentActivity() {
                     view.destroy()
                 }
             )
-            if(focusWeTV && (playbackState?.width ?: 0)>0 && (playbackState?.height ?: 0)>0 && (playbackState?.error ?: 0)==0) OfficialPlayerBrand(language,playbackState!!.width.toFloat()/playbackState!!.height)
+            val qualityBlocked=qualitySafety!="ok" || ((playbackState?.width ?: 0)>0 && (playbackState?.height ?: 0)>0 && minOf(playbackState!!.width,playbackState!!.height)>720)
+            if(focusWeTV && !qualityBlocked && (playbackState?.width ?: 0)>0 && (playbackState?.height ?: 0)>0 && (playbackState?.error ?: 0)==0) OfficialPlayerBrand(language,playbackState!!.width.toFloat()/playbackState!!.height)
             if (!hidePlayerError && (pageFailure || (playbackState?.error ?: 0) > 0)) Column(Modifier.align(Alignment.Center).background(Color.Black.copy(alpha=.88f),RoundedCornerShape(12.dp)).padding(16.dp).testTag("wetv-player-error"),horizontalAlignment=Alignment.CenterHorizontally) {
                 Text(tr(language,"Pemutar WeTV belum dapat memuat video.","The WeTV player could not load the video."),color=Color.White)
                 Row {
@@ -1318,7 +1359,36 @@ class MainActivity : ComponentActivity() {
                 modifier=Modifier.align(Alignment.TopStart).padding(8.dp),
                 colors=ButtonDefaults.textButtonColors(contentColor=Color.White)
             ) { Text("‹") }
-            if(preparing) PlayerPreparationScreen("wetv",language,slow,pageFailure || (playbackState?.error ?: 0)>0,onRetry={slow=false;pageFailure=false;playbackState=null;attempt++;currentWebView?.reload()},onPage={preparing=false;focusWeTV=false;currentWebView?.evaluateJavascript("window.__cinvoSetFocus?.(false)",null)},onBack=onBack)
+            Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+                TextButton(onClick={qualityMenu=true},modifier=Modifier.background(Color.Black.copy(alpha=.65f),RoundedCornerShape(18.dp)).testTag("wetv-quality")) { Text("${quality}p ▾",color=Color.White,fontSize=11.sp) }
+                DropdownMenu(expanded=qualityMenu,onDismissRequest={qualityMenu=false}) {
+                    listOf("480","720").forEach { option ->
+                        DropdownMenuItem(text={Text(option+"p"+(if(option==quality) " ✓" else ""))},onClick={
+                            qualityMenu=false
+                            if(option!=quality) {
+                                quality=option
+                                preferences?.edit()?.putString("wetv_quality",option)?.apply()
+                                currentWebView?.let { view ->
+                                    val updated=runCatching { WebViewCompat.addDocumentStartJavaScript(view,WeTVQuality.documentScript(option),setOf("https://wetv.vip")) }.getOrNull()
+                                    if(updated==null) qualityAvailable=false else {
+                                        qualityScript?.remove();qualityScript=updated
+                                        view.evaluateJavascript(WeTVQuality.applyPreferenceScript(option),null)
+                                    }
+                                }
+                                activity?.let { Toast.makeText(it,tr(language,"Kualitas berlaku pada episode berikutnya.","Quality applies to the next episode."),Toast.LENGTH_LONG).show() }
+                            }
+                        })
+                    }
+                }
+            }
+            if(preparing && !qualityBlocked) PlayerPreparationScreen("wetv",language,slow,pageFailure || (playbackState?.error ?: 0)>0,onRetry={slow=false;pageFailure=false;playbackState=null;attempt++;currentWebView?.reload()},onPage={preparing=false;focusWeTV=false;currentWebView?.evaluateJavascript("window.__cinvoSetFocus?.(false)",null)},onBack=onBack)
+            if(qualityBlocked) Column(Modifier.fillMaxSize().background(Background).padding(30.dp).testTag("wetv-quality-limit"),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+                Image(painterResource(R.drawable.cinvo_brand),contentDescription="CINVO logo",modifier=Modifier.size(88.dp))
+                Spacer(Modifier.height(18.dp))
+                Text(if(qualitySafety=="storage") tr(language,"Pengaturan kualitas belum dapat diterapkan. Coba lagi.","The quality setting could not be applied. Try again.") else tr(language,"Resolusi melebihi batas 720p. Pemutaran dijeda untuk menghemat kuota.","Resolution exceeds the 720p limit. Playback is paused to save data."),color=Color.White)
+                TextButton(onClick={quality="480";preferences?.edit()?.putString("wetv_quality","480")?.apply();currentWebView?.let { view -> val updated=runCatching { WebViewCompat.addDocumentStartJavaScript(view,WeTVQuality.documentScript("480"),setOf("https://wetv.vip")) }.getOrNull();if(updated==null) qualityAvailable=false else { qualityScript?.remove();qualityScript=updated;qualitySafety="ok";playbackState=null;preparing=true;slow=false;attempt++;view.reload() } }}) { Text(tr(language,"Coba 480p","Try 480p"),color=Cyan) }
+                TextButton(onClick=onBack) { Text(tr(language,"Kembali","Back"),color=Muted) }
+            }
         }
     }
 }

@@ -4,6 +4,7 @@ import org.json.JSONObject
 
 internal object OfficialPlayerLayout {
     val readinessScript = """(() => {
+        if(window.__cinvoWeTVQualityBlocked || window.__cinvoWeTVQualityStorageError) return false;
         const video=document.querySelector('video');
         const root=video?.closest('[data-cinvo-player=true]');
         if(!video || !root || !root.contains(video) || !document.documentElement.classList.contains('cinvo-focus')) return false;
