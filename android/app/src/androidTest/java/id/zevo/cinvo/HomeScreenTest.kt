@@ -216,12 +216,10 @@ class HomeScreenTest {
         assertTrue(done.await(5,TimeUnit.SECONDS))
         Log.i("CinvoOfficialProbe", "$provider ${result.get()}")
         assertTrue(result.get().isNotBlank())
-        if(provider=="ShortMax") {
-            val parsed=org.json.JSONObject(org.json.JSONTokener(result.get()).nextValue() as String)
-            assertTrue("ShortMax player container must be visible",parsed.optDouble("playerHeight") > 0)
-            assertTrue("ShortMax video must have dimensions",parsed.optInt("width") > 0 && parsed.optInt("height") > 0 && parsed.optDouble("videoRectWidth") > 0 && parsed.optDouble("videoRectHeight") > 0)
-            assertTrue("ShortMax video must advance",parsed.optDouble("time") >= 2)
-        }
+        val parsed=org.json.JSONObject(org.json.JSONTokener(result.get()).nextValue() as String)
+        if(provider=="ShortMax") assertTrue("ShortMax player container must be visible",parsed.optDouble("playerHeight") > 0)
+        assertTrue("$provider video must have dimensions",parsed.optInt("width") > 0 && parsed.optInt("height") > 0 && parsed.optDouble("videoRectWidth") > 0 && parsed.optDouble("videoRectHeight") > 0)
+        assertTrue("$provider video must advance",parsed.optDouble("time") >= 2)
     }
     @Test fun probeOfficialShortmaxPage() { probeOfficialPlayer("ShortMax") }
     @Test fun probeOfficialReelshortPage() { probeOfficialPlayer("ReelShort") }

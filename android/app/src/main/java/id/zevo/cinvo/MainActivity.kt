@@ -1038,7 +1038,20 @@ class MainActivity : ComponentActivity() {
                                     style.id = 'cinvo-shortmax-player-size';
                                     (document.head || document.documentElement).appendChild(style);
                                   }
-                                  style.textContent = '.player-video-container,#player-video{height:min(177.78vw,calc(100vh - 56px))!important;min-height:240px!important}#player-core{width:100%!important;height:100%!important}';
+                                  style.textContent = '.player-video-container,#player-video{height:min(177.78vw,85vh)!important;min-height:240px!important;max-height:none!important}#player-core{width:100%!important;height:100%!important}';
+                                })();
+                            """.trimIndent(), null)
+                        }
+                        if (provider == "reelshort" && page.host == "www.reelshort.com" && page.path.orEmpty().contains("/episodes/")) {
+                            view.evaluateJavascript("""
+                                (() => {
+                                  let style = document.getElementById('cinvo-reelshort-player-size');
+                                  if (!style) {
+                                    style = document.createElement('style');
+                                    style.id = 'cinvo-reelshort-player-size';
+                                    (document.head || document.documentElement).appendChild(style);
+                                  }
+                                  style.textContent = 'div:has(>[class*="VideoPlayer_videoPlayer"]){height:min(177.78vw,85vh)!important;min-height:240px!important;max-height:none!important}[class*="VideoPlayer_videoPlayer"],[class*="VideoPlayer_videoPlayer"] .xgplayer{height:100%!important;min-height:240px!important;max-height:none!important}';
                                 })();
                             """.trimIndent(), null)
                         }
