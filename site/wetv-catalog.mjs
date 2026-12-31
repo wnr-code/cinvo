@@ -1,7 +1,12 @@
 const ORIGIN = 'https://wetv.vip';
 const MAX_HTML_BYTES = 2_000_000;
 const MAX_ITEMS = 500;
-const VERIFIED_SNAPSHOT = Object.freeze([Object.freeze({provider:'wetv',originalId:'vtj6oydkwttx1pa',title:'He Divorced the Wrong Dragon Princess',sourceUrl:'https://wetv.vip/id/play/vtj6oydkwttx1pa',coverUrl:'https://vcover-vt-pic.wetvinfo.com/vcover_vt_pic/0/vtj6oydkwttx1pa1798015930476/0'})]);
+const VERIFIED_SNAPSHOT = Object.freeze([
+  Object.freeze({provider:'wetv',originalId:'vtj6oydkwttx1pa',title:'He Divorced the Wrong Dragon Princess',sourceUrl:'https://wetv.vip/id/play/vtj6oydkwttx1pa',coverUrl:'https://vcover-vt-pic.wetvinfo.com/vcover_vt_pic/0/vtj6oydkwttx1pa1798015930476/0'}),
+  Object.freeze({provider:'wetv',originalId:'870uyol5lt02ide',title:'Cinta terlarang siluman rubah',sourceUrl:'https://wetv.vip/id/play/870uyol5lt02ide',coverUrl:'https://puui.wetvinfo.com/wetv/cms/opspic/tasks/39/cover/cover_hz_1491988.jpg'}),
+  Object.freeze({provider:'wetv',originalId:'aotlc30cpo6hbkw',title:'Terlahir Kembali Jadi Bintang di Istana Selir',sourceUrl:'https://wetv.vip/id/play/aotlc30cpo6hbkw',coverUrl:'https://puui.wetvinfo.com/wetv/cms/opspic/tasks/77/cover/cover_hz_1491988_large.jpg'}),
+  Object.freeze({provider:'wetv',originalId:'b8y91cf93lj2u0q',title:'Malam Ini, Tidur Nyenyak karena Ada Kamu',sourceUrl:'https://wetv.vip/id/play/b8y91cf93lj2u0q',coverUrl:'https://puui.wetvinfo.com/wetv/cms/opspic/tasks/76/cover/cover_hz_1491988_large.jpg'})
+]);
 
 function safePath(value, kind) {
   if (typeof value !== 'string' || value.length > 500 || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return null;
@@ -117,7 +122,7 @@ async function verifyShortCandidate(candidate, fetcher, Rewriter) {
 export async function getWeTVCatalog(fetcher = fetch, Rewriter = globalThis.HTMLRewriter, language = 'id', snapshot = VERIFIED_SNAPSHOT) {
   const fallback = () => snapshot.length ? {provider:'wetv',items:snapshot.map(item=>({...item,sourceUrl:language==='en'?item.sourceUrl.replace('/id/play/','/en/play/'):item.sourceUrl})),catalogSource:'snapshot'} : {provider:'wetv',error:'provider_empty_or_changed'};
   if (!Rewriter) return fallback();
-  const path = language === 'en' ? '/en/' : '/id/';
+  const path = language === 'en' ? '/en/channel/10336?id=10336' : '/id/channel/10336?id=10336';
   const fetched = await fetchOfficial(path, fetcher);
   if (fetched.error) return fallback();
   const candidates = new Map();
@@ -144,11 +149,33 @@ export async function getWeTVCatalog(fetcher = fetch, Rewriter = globalThis.HTML
       } catch {}
     }
   };
-  const transformed = new Rewriter().on('a[href]',handler).on('a[href] img',{element:element=>handler.image(element)}).transform(fetched.html);
+  let channelVerified = false;
+  let inlineScript = '';
+  const scripts = {
+    element(element) {
+      inlineScript = '';
+      element.onEndTag(() => {
+        const match = /^self\.__next_f\.push\((.*)\)\s*;?$/s.exec(inlineScript.trim());
+        if (!match) return;
+        try {
+          const payload = JSON.parse(match[1]);
+          const body = Array.isArray(payload) && typeof payload[1] === 'string' ? payload[1].replace(/^[0-9a-f]+:/i,'') : '';
+          const parsed = JSON.parse(body);
+          if (Array.isArray(parsed) && parsed[3]?.data?.channelId === '10336') channelVerified = true;
+        } catch {}
+      });
+    },
+    text(chunk) { if (inlineScript.length <= 500000) inlineScript += chunk.text; }
+  };
+  const transformed = new Rewriter().on('a[href]',handler).on('a[href] img',{element:element=>handler.image(element)}).on('script',scripts).transform(fetched.html);
   await transformed.arrayBuffer();
+  if (!channelVerified) return fallback();
   const verified = await Promise.all([...candidates.values()].map(item => verifyShortCandidate(item, fetcher, Rewriter)));
   const items = verified.filter(Boolean);
-  return items.length ? {provider:'wetv',items,catalogSource:'live'} : fallback();
+  if (!items.length) return fallback();
+  const seen = new Set(items.map(item=>item.originalId));
+  for (const item of fallback().items || []) if (!seen.has(item.originalId)) items.push(item);
+  return {provider:'wetv',items,catalogSource:'live'};
 }
 
 export async function getWeTVDetail(value, fetcher = fetch, Rewriter = globalThis.HTMLRewriter) {

@@ -185,6 +185,13 @@ class HomeScreenTest {
         }
         assertTrue(done.await(5,TimeUnit.SECONDS))
         assertTrue("WeTV engine must parse the live player state",(WeTVEngine.parseSnapshot(snapshot.get())?.width ?: 0) > 0)
+        val focused=AtomicReference("")
+        val focusedDone=CountDownLatch(1)
+        compose.runOnIdle {
+            val view=findWebView(compose.activity.window.decorView)
+            if(view==null) focusedDone.countDown() else view.evaluateJavascript("document.documentElement.classList.contains('cinvo-focus')") { value -> focused.set(value.orEmpty());focusedDone.countDown() }
+        }
+        assertTrue(focusedDone.await(5,TimeUnit.SECONDS) && focused.get()=="true")
     }
     @Test fun liveCatalogOpensAnInAppDetailNotExternalBrowser() {
         openNetshort()
@@ -224,7 +231,7 @@ class HomeScreenTest {
         val done=CountDownLatch(1)
         compose.runOnIdle {
             val webView=findWebView(compose.activity.window.decorView)
-            if(webView==null) done.countDown() else webView.evaluateJavascript("(() => { const v=document.querySelector('video');const p=document.querySelector('#player-video');const rect=p?.getBoundingClientRect();const vr=v?.getBoundingClientRect();let a=v,parents=[];for(let i=0;a&&i<6;i++,a=a.parentElement){let r=a.getBoundingClientRect();parents.push([a.tagName,String(a.className).slice(0,140),Math.round(r.width),Math.round(r.height),getComputedStyle(a).position]);}return JSON.stringify({viewport:[innerWidth,innerHeight],parents,videoRectWidth:vr?.width||0,videoRectHeight:vr?.height||0,videos:document.querySelectorAll('video').length,width:v?.videoWidth||0,height:v?.videoHeight||0,time:v?.currentTime||0,paused:v?.paused??null,ready:v?.readyState??null,playerWidth:rect?.width||0,playerHeight:rect?.height||0,playerTop:rect?.top??null,scrollY:window.scrollY}); })()") { value -> result.set(value.orEmpty());done.countDown() }
+            if(webView==null) done.countDown() else webView.evaluateJavascript("(() => { const v=document.querySelector('video');const p=document.querySelector('#player-video');const rect=p?.getBoundingClientRect();const vr=v?.getBoundingClientRect();let a=v,parents=[];for(let i=0;a&&i<6;i++,a=a.parentElement){let r=a.getBoundingClientRect();parents.push([a.tagName,String(a.className).slice(0,140),Math.round(r.width),Math.round(r.height),getComputedStyle(a).position]);}return JSON.stringify({focus:document.documentElement.classList.contains('cinvo-focus'),viewport:[innerWidth,innerHeight],parents,videoRectWidth:vr?.width||0,videoRectHeight:vr?.height||0,videos:document.querySelectorAll('video').length,width:v?.videoWidth||0,height:v?.videoHeight||0,time:v?.currentTime||0,paused:v?.paused??null,ready:v?.readyState??null,playerWidth:rect?.width||0,playerHeight:rect?.height||0,playerTop:rect?.top??null,scrollY:window.scrollY}); })()") { value -> result.set(value.orEmpty());done.countDown() }
         }
         assertTrue(done.await(5,TimeUnit.SECONDS))
         Log.i("CinvoOfficialProbe", "$provider ${result.get()}")
@@ -233,6 +240,7 @@ class HomeScreenTest {
         if(provider=="ShortMax") assertTrue("ShortMax player container must be visible",parsed.optDouble("playerHeight") > 0)
         assertTrue("$provider video must have dimensions",parsed.optInt("width") > 0 && parsed.optInt("height") > 0 && parsed.optDouble("videoRectWidth") > 0 && parsed.optDouble("videoRectHeight") > 0)
         assertTrue("$provider video must advance",parsed.optDouble("time") >= 2)
+        assertTrue("$provider player must enter focused view",parsed.optBoolean("focus"))
     }
     @Test fun probeOfficialShortmaxPage() { probeOfficialPlayer("ShortMax") }
     @Test fun probeOfficialReelshortPage() { probeOfficialPlayer("ReelShort") }

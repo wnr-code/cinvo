@@ -1,0 +1,45 @@
+package id.zevo.cinvo
+
+import org.json.JSONObject
+
+internal object OfficialPlayerLayout {
+    fun script(provider: String): String? {
+        val selector = when(provider) {
+            "wetv" -> "#player-wrapper"
+            "shortmax" -> "#player-video"
+            "reelshort" -> "[class*=\"VideoPlayer_videoPlayer\"]"
+            else -> return null
+        }
+        val promo = when(provider) {
+            "wetv" -> ".wetv-m-banner,.sidebar__download,.download__wrapper"
+            "shortmax" -> ".download-bottom"
+            else -> "[class*=\"DownloadBanner\"],[class*=\"downloadBanner\"]"
+        }
+        val css = "html,body{background:#000!important} $promo{display:none!important} html.cinvo-focus [data-cinvo-player=true]{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;min-height:100vh!important;max-height:none!important;margin:0!important;border-radius:0!important;z-index:9999!important;background:#000!important} html.cinvo-focus [data-cinvo-player=true] video{object-fit:contain!important} html.cinvo-focus [data-cinvo-player=true] #player-core,html.cinvo-focus [data-cinvo-player=true] .xgplayer,html.cinvo-focus [data-cinvo-player=true] [class*=VideoPlayer_videoPlayer]{width:100%!important;height:100%!important;min-height:100%!important;max-height:none!important}"
+        val root = JSONObject.quote(selector)
+        val style = JSONObject.quote(css)
+        val parent = if(provider == "reelshort") "true" else "false"
+        return """(() => {
+            let style=document.getElementById('cinvo-official-layout');
+            if(!style){style=document.createElement('style');style.id='cinvo-official-layout';(document.head||document.documentElement).appendChild(style);}
+            style.textContent=$style;
+            window.__cinvoFocusEnabled=window.__cinvoFocusEnabled!==false;
+            window.__cinvoUpdateFocus=()=>{
+                const video=document.querySelector('video');
+                let root=document.querySelector($root);
+                if($parent && root)root=root.parentElement;
+                const active=!!(window.__cinvoFocusEnabled && root && video && root.contains(video) && video.videoWidth>0 && video.videoHeight>0 && !video.error && !video.ended);
+                if(root)root.setAttribute('data-cinvo-player','true');
+                document.documentElement.classList.toggle('cinvo-focus',active);
+            };
+            window.__cinvoSetFocus=(enabled)=>{window.__cinvoFocusEnabled=enabled;window.__cinvoUpdateFocus();};
+            if(!window.__cinvoFocusObserver){
+                window.__cinvoFocusObserver=new MutationObserver(()=>window.__cinvoUpdateFocus?.());
+                window.__cinvoFocusObserver.observe(document.documentElement,{childList:true,subtree:true});
+                ['loadedmetadata','playing','error','ended'].forEach(name=>document.addEventListener(name,()=>window.__cinvoUpdateFocus?.(),true));
+                window.setInterval(()=>window.__cinvoUpdateFocus?.(),2000);
+            }
+            window.__cinvoUpdateFocus();
+        })();""".trimIndent()
+    }
+}

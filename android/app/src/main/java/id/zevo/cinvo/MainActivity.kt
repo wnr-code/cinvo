@@ -562,7 +562,8 @@ class MainActivity : ComponentActivity() {
                         verticalArrangement=Arrangement.spacedBy(4.dp),
                         modifier=Modifier.width(54.dp)
                     ) {
-                        AsyncImage(
+                        if(name=="WeTV") Image(painterResource(R.drawable.wetv_logo),contentDescription="WeTV official app logo",contentScale=ContentScale.Crop,modifier=Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)))
+                        else AsyncImage(
                             model=logoUrl,
                             contentDescription="$name official app logo",
                             contentScale=ContentScale.Crop,
@@ -1013,6 +1014,14 @@ class MainActivity : ComponentActivity() {
         val expectedHost = when (provider) { "shortmax" -> "www.shorttv.live"; "reelshort" -> "www.reelshort.com"; else -> "" }
         url.takeIf { expectedHost.isNotEmpty() && uri.scheme == "https" && uri.host == expectedHost && uri.userInfo == null && uri.port == -1 }
     }
+    val activity = LocalContext.current as? ComponentActivity
+    var currentOfficialView by remember(provider,url) { mutableStateOf<WebView?>(null) }
+    var focusOfficial by remember(provider,url) { mutableStateOf(true) }
+    DisposableEffect(activity) {
+        val controller=activity?.window?.let { WindowCompat.getInsetsController(it,it.decorView) }
+        controller?.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
+    }
     BackHandler { onBack() }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (safeUrl == null) Text(tr(language,"Halaman resmi tidak tersedia.","Official page unavailable."),color=Muted,modifier=Modifier.align(Alignment.Center))
@@ -1020,7 +1029,7 @@ class MainActivity : ComponentActivity() {
             WebView(context).apply {
                 settings.javaScriptEnabled=true
                 settings.domStorageEnabled=true
-                settings.mediaPlaybackRequiresUserGesture=true
+                settings.mediaPlaybackRequiresUserGesture=false
                 settings.allowFileAccess=false
                 settings.allowContentAccess=false
                 settings.mixedContentMode=android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
@@ -1029,6 +1038,7 @@ class MainActivity : ComponentActivity() {
                     override fun onPageFinished(view: WebView, pageUrl: String) {
                         super.onPageFinished(view, pageUrl)
                         val page = Uri.parse(pageUrl)
+                        if (page.scheme=="https" && page.host==Uri.parse(safeUrl).host) { OfficialPlayerLayout.script(provider)?.let { view.evaluateJavascript(it,null) };if(!focusOfficial)view.evaluateJavascript("window.__cinvoSetFocus?.(false)",null) }
                         if (provider == "shortmax" && page.host == "www.shorttv.live" && page.path.orEmpty().contains("/episode/")) {
                             view.evaluateJavascript("""
                                 (() => {
@@ -1062,10 +1072,12 @@ class MainActivity : ComponentActivity() {
                         return destination.scheme!="https" || destination.host!=Uri.parse(safeUrl).host || destination.userInfo!=null || destination.port != -1
                     }
                 }
+                currentOfficialView=this
                 loadUrl(safeUrl)
             }
-        }, onRelease={ view -> view.stopLoading();view.loadUrl("about:blank");view.clearHistory();view.removeAllViews();view.destroy() })
+        }, onRelease={ view -> if(currentOfficialView===view)currentOfficialView=null;view.stopLoading();view.loadUrl("about:blank");view.clearHistory();view.removeAllViews();view.destroy() })
         TextButton(onClick=onBack,modifier=Modifier.align(Alignment.TopStart).statusBarsPadding(),colors=ButtonDefaults.textButtonColors(contentColor=Color.White)) { Text("‹") }
+        TextButton(onClick={focusOfficial=!focusOfficial;currentOfficialView?.evaluateJavascript("window.__cinvoSetFocus?.("+focusOfficial+")",null)},modifier=Modifier.align(Alignment.TopEnd).statusBarsPadding().background(Color.Black.copy(alpha=.55f),RoundedCornerShape(18.dp))) { Text(if(focusOfficial) tr(language,"Halaman / akun","Page / account") else tr(language,"Layar video","Video view"),color=Color.White,fontSize=11.sp) }
     }
 }
 
@@ -1073,6 +1085,7 @@ class MainActivity : ComponentActivity() {
     val activity = LocalContext.current as? ComponentActivity
     val safeUrl = remember(url) { url.takeIf(WeTVEngine::validPage) }
     var playbackState by remember(url) { mutableStateOf<WeTVPlaybackState?>(null) }
+    var focusWeTV by remember(url) { mutableStateOf(true) }
     var pageFailure by remember(url) { mutableStateOf(false) }
     var hidePlayerError by remember(url) { mutableStateOf(false) }
     var currentWebView by remember(url) { mutableStateOf<WebView?>(null) }
@@ -1131,10 +1144,11 @@ class MainActivity : ComponentActivity() {
                             }
                             override fun onPageFinished(view: WebView, url: String) {
                                 super.onPageFinished(view, url)
+                                if(Uri.parse(url).host=="wetv.vip") { OfficialPlayerLayout.script("wetv")?.let { view.evaluateJavascript(it,null) };if(!focusWeTV)view.evaluateJavascript("window.__cinvoSetFocus?.(false)",null) }
                                 view.evaluateJavascript("""
                                     (() => {
                                       const styleId = 'cinvo-wetv-clean-style';
-                                      const css = 'html,body{background:#000!important;margin:0!important}header.newHeader__wrapper,.sidebar__download,.download__wrapper,footer{display:none!important;visibility:hidden!important}';
+                                      const css = 'html,body{background:#000!important;margin:0!important}.sidebar__download,.download__wrapper,footer{display:none!important;visibility:hidden!important}';
                                       let style = document.getElementById(styleId);
                                       if (!style) {
                                         style = document.createElement('style');
@@ -1143,7 +1157,7 @@ class MainActivity : ComponentActivity() {
                                       }
                                       style.textContent = css;
                                       const clean = () => {
-                                        document.querySelectorAll('header.newHeader__wrapper,.sidebar__download,.download__wrapper,footer').forEach(node => {
+                                        document.querySelectorAll('.sidebar__download,.download__wrapper,footer').forEach(node => {
                                           if (node.closest('#player-wrapper')) return;
                                           node.style.setProperty('display','none','important');
                                         });
@@ -1184,6 +1198,7 @@ class MainActivity : ComponentActivity() {
                     TextButton(onClick={hidePlayerError=true}) { Text(tr(language,"Tutup","Close"),color=Muted) }
                 }
             }
+            TextButton(onClick={focusWeTV=!focusWeTV;currentWebView?.evaluateJavascript("window.__cinvoSetFocus?.("+focusWeTV+")",null)},modifier=Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color.Black.copy(alpha=.55f),RoundedCornerShape(18.dp))) { Text(if(focusWeTV) tr(language,"Halaman / akun","Page / account") else tr(language,"Layar video","Video view"),color=Color.White,fontSize=11.sp) }
             TextButton(
                 onClick=onBack,
                 modifier=Modifier.align(Alignment.TopStart).padding(8.dp),

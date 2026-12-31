@@ -58,13 +58,13 @@ function sourcePage(id, duration, opts={}) {
 function catalogFetcher(catalog, pages) {
   return async url=>{
     const path=new URL(url).pathname;
-    return response(path==='/id/' ? catalog : (pages[path] || ''));
+    return response(path==='/id/channel/10336' ? '<script>self.__next_f.push('+JSON.stringify([1,'7:'+JSON.stringify(['$','$x',null,{data:{channelId:'10336'}}])+'\n'])+')</script>'+catalog : (pages[path] || ''));
   };
 }
 test('WeTV catalog verifies the first episode duration from the same official series',async()=>{
   const html='<a href="/id/play/abcdefghijklmno"><img src="https://vcover-vt-pic.wetvinfo.com/poster.jpg">A drama</a><a href="/id/play/longseriesid123">Long</a><a href="https://evil.test/id/play/foreignsource12">Bad</a>';
   const pages={'/id/play/abcdefghijklmno':sourcePage('abcdefghijklmno','PT0H3M4S'),'/id/play/longseriesid123':sourcePage('longseriesid123','PT0H42M17S')};
-  const result=await getWeTVCatalog(catalogFetcher(html,pages),FakeHTMLRewriter,'id');
+  const result=await getWeTVCatalog(catalogFetcher(html,pages),FakeHTMLRewriter,'id',[]);
   assert.equal(result.provider,'wetv');
   assert.equal(result.items.length,1);
   assert.equal(result.items[0].originalId,'abcdefghijklmno');
@@ -107,6 +107,9 @@ test('WeTV catalog falls back to real verified snapshot when the source is unava
   assert.equal(result.items[0].originalId,'vtj6oydkwttx1pa');
   assert.equal(result.items[0].sourceUrl,'https://wetv.vip/id/play/vtj6oydkwttx1pa');
   assert.equal(Object.hasOwn(result.items[0],'locked'),false);
+  assert.ok(result.items.some(item=>item.originalId==='870uyol5lt02ide'));
+  assert.ok(result.items.some(item=>item.originalId==='aotlc30cpo6hbkw'));
+  assert.ok(result.items.some(item=>item.originalId==='b8y91cf93lj2u0q'));
 });
 
 test('WeTV detail safely reads additional episodes from source metadata without assuming access',async()=>{
@@ -126,4 +129,10 @@ test('WeTV detail rejects embedded metadata for a different series',async()=>{
  const html='<a href="/id/play/'+id+'/abcdefghij1-EP01%3A_Drama">1</a><script>'+script+'</script>';
  const result=await getWeTVDetail('/id/play/'+id,async()=>response(html),FakeHTMLRewriter);
  assert.deepEqual(result.episodes.map(e=>e.number),[1]);
+});
+
+test('WeTV catalog rejects the general-home response when the requested channel falls back',async()=>{
+  const page='<script>self.__next_f.push('+JSON.stringify([1,'7:'+JSON.stringify(['$','$x',null,{data:{channelId:'1001'}}])+'\n'])+')</script><a href="/id/play/abcdefghijklmno">Home</a>';
+  const result=await getWeTVCatalog(async()=>response(page),FakeHTMLRewriter,'id',[]);
+  assert.equal(result.error,'provider_empty_or_changed');
 });
