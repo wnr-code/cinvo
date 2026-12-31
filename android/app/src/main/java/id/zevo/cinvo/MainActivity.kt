@@ -1041,7 +1041,7 @@ class MainActivity : ComponentActivity() {
                 if(loaded!=null) {
                     Text(tr(language,"Riwayat tersimpan di perangkat · ","History stored on this device · ")+started.size+tr(language," episode pernah diputar"," episodes played"),modifier=Modifier.padding(horizontal=20.dp),color=Muted,fontSize=11.sp)
                     val lastIndex=loaded.episodes.indexOfFirst { it.id==lastEpisode }
-                    if(lastIndex>=0) TextButton(onClick={onPlay(loaded,lastIndex)},modifier=Modifier.padding(horizontal=16.dp).testTag("episode-continue")) { Text(tr(language,"Lanjutkan episode ","Continue episode ")+loaded.episodes[lastIndex].number,color=Cyan) }
+                    if(lastIndex>=0) TextButton(onClick={onPlay(loaded,lastIndex)},modifier=Modifier.padding(horizontal=16.dp).testTag("episode-continue")) { Text(tr(language,"Putar lagi episode terakhir: ","Replay last episode: ")+loaded.episodes[lastIndex].number,color=Cyan) }
                     if(loaded.episodes.size>50) {
                         LazyRow(contentPadding=PaddingValues(horizontal=20.dp),horizontalArrangement=Arrangement.spacedBy(6.dp),modifier=Modifier.fillMaxWidth().testTag("episode-ranges")) {
                             items((0 until (loaded.episodes.size+49)/50).toList()) { range ->
