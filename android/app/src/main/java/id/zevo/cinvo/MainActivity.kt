@@ -549,13 +549,13 @@ class MainActivity : ComponentActivity() {
                 verticalAlignment=Alignment.CenterVertically
             ) {
                 listOf(
-                    "NetShort" to "https://play-lh.googleusercontent.com/pcsb/AEecphZAe4EayqYMAhxoqQZJH2MGB7d1Jw8gaNdsWF8WNd7YXABtjV6qPIRzUu4AEzFFmZG9CB4TMTYNlnBEBeBPmUAEjIxQUa4E",
-                    "ShortMax" to "https://play-lh.googleusercontent.com/qFAWc6vT4KKSCK_SAek_9Zr8Q1KQ7wHxLB_AT1pU6fqRFHvUPU7R1ZtlUqD0qdOF17M5jGI50qbJ4n7JQ2FOrto",
-                    "FlickReels" to "https://play-lh.googleusercontent.com/CmQ5EeRcDO_gIzXMTCcgdleypz8fJtQFX2q4rE5P_cmP5cTzV58rFoZy9m0VJueR9uME098gvcW3GBw6wFS-",
-                    "ReelShort" to "https://play-lh.googleusercontent.com/mzo4PnyNudAfdPmD7kPGoX0-OWqPgngejYRmiEkva1WCPvLfnA5n7CQWYJErwFGnGw-cg4zBXf8JOVVtrKM0HmI",
-                    "MoboReels" to "https://play-lh.googleusercontent.com/ddOvSpN--bMJGQ7ZBPLneDDYR7AjSQNPXyYyvMW9rucIK2i-wYS3VKkJkAEEOWRH_ZLKnQb7PscTE_sKzy0H",
-                    "Sereal+" to "https://play-lh.googleusercontent.com/KY2Nj9t9YPWHCca9L-bE7i9kS7B18A91zq1q4dgjKLbJO159r5kr2gyVrSBWmU7DCgf9cMcz__jsu9UicD0xrw",
-                    "WeTV" to "https://play-lh.googleusercontent.com/5JLdeSShdqWgjwNk1Abeof3jjlSQghP3BM_5W-y0WBMtMI0AZYe2GnXwKVFUWqdX2ZwlQ4LkRAnWbnRM7Dcg"
+                    "NetShort" to "https://play-lh.googleusercontent.com/pcsb/AEecphZAe4EayqYMAhxoqQZJH2MGB7d1Jw8gaNdsWF8WNd7YXABtjV6qPIRzUu4AEzFFmZG9CB4TMTYNlnBEBeBPmUAEjIxQUa4E=w96-h96",
+                    "ShortMax" to "https://play-lh.googleusercontent.com/qFAWc6vT4KKSCK_SAek_9Zr8Q1KQ7wHxLB_AT1pU6fqRFHvUPU7R1ZtlUqD0qdOF17M5jGI50qbJ4n7JQ2FOrto=w96-h96",
+                    "FlickReels" to "https://play-lh.googleusercontent.com/CmQ5EeRcDO_gIzXMTCcgdleypz8fJtQFX2q4rE5P_cmP5cTzV58rFoZy9m0VJueR9uME098gvcW3GBw6wFS-=w96-h96",
+                    "ReelShort" to "https://play-lh.googleusercontent.com/mzo4PnyNudAfdPmD7kPGoX0-OWqPgngejYRmiEkva1WCPvLfnA5n7CQWYJErwFGnGw-cg4zBXf8JOVVtrKM0HmI=w96-h96",
+                    "MoboReels" to "https://play-lh.googleusercontent.com/ddOvSpN--bMJGQ7ZBPLneDDYR7AjSQNPXyYyvMW9rucIK2i-wYS3VKkJkAEEOWRH_ZLKnQb7PscTE_sKzy0H=w96-h96",
+                    "Sereal+" to "https://play-lh.googleusercontent.com/KY2Nj9t9YPWHCca9L-bE7i9kS7B18A91zq1q4dgjKLbJO159r5kr2gyVrSBWmU7DCgf9cMcz__jsu9UicD0xrw=w96-h96",
+                    "WeTV" to "https://play-lh.googleusercontent.com/5JLdeSShdqWgjwNk1Abeof3jjlSQghP3BM_5W-y0WBMtMI0AZYe2GnXwKVFUWqdX2ZwlQ4LkRAnWbnRM7Dcg=w96-h96"
                 ).forEach { (name, logoUrl) ->
                     Column(
                         horizontalAlignment=Alignment.CenterHorizontally,
