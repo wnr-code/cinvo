@@ -205,3 +205,23 @@ test('WeTV source pages preserve channel and verified pagination',async()=>{
  data.filters[0].options[0].value='3';data.pageCtx='from=30&size=30';assert.equal((await getWeTVExplorePage('anime','all','id',30,fetcher)).error,'provider_pagination_unverified');
  assert.equal((await getWeTVExplorePage('anime','all','id',31,fetcher)).error,'invalid_filter');
 });
+test('WeTV resolves text references following another flight record and supports more than 500 episodes',async()=>{
+ const id='mun1x5gdwe30r9q',ids=Array.from({length:647},(_,i)=>'v'+String(i+1).padStart(10,'0'));
+ const state={cid:id,album:{id,video_ids_country:'$bc',episode_updated_country:'647'},episodes:ids.slice(0,50).map((id,i)=>({id,episode:String(i+1)}))};
+ const chunk=ids.join(','),script=x=>'<script>self.__next_f.push('+JSON.stringify([1,x])+')</script>';
+ const html=script('3:[]\nbc:T'+Buffer.byteLength(chunk).toString(16)+',')+script(chunk)+script('aa:'+JSON.stringify(['$','$x',null,state]));
+ const result=await getWeTVDetail('/id/play/'+id,async()=>response(html),FakeHTMLRewriter);
+ assert.equal(result.episodes.length,647);assert.equal(result.episodes[646].number,647);assert.equal(result.episodesComplete,true);
+});
+test('WeTV uses official paginated episodes when ordered metadata also includes trailers',async()=>{
+ const id='wu7vz4vgfi8ugan',ids=Array.from({length:120},(_,i)=>'v'+String(i+1).padStart(10,'0'));
+ const ep=(id,i)=>({id,episode:String(i+1),title:'EP'+(i+1),cover_list:['wu7vz4vgfi8ugan']});
+ const state={cid:id,album:{id,video_ids_country:'not aligned',episode_updated_country:'120'},episodes:ids.slice(0,50).map(ep)};
+ const script='<script>self.__next_f.push('+JSON.stringify([1,'aa:'+JSON.stringify(['$','$x',null,state])])+')</script>';
+ const data=ids.map(ep).concat([{id:'trailer0001',episode:'99',title:'Trailer EP99',cover_list:[id]}]);
+ const fetcher=async url=>{const u=new URL(url);if(u.pathname!='/api/getVideoInfoListByCid')return response(script);const page=Number(u.searchParams.get('page'));return Response.json({retCode:0,data:{page,total:data.length,hasNext:page*50<data.length,data:data.slice((page-1)*50,page*50)}})};
+ const result=await getWeTVDetail('/id/play/'+id,fetcher,FakeHTMLRewriter);
+ assert.equal(result.episodes.length,120);assert.equal(result.episodes.at(-1).number,120);assert.equal(result.episodesComplete,true);
+ const partial=await getWeTVDetail('/id/play/'+id,async url=>new URL(url).pathname.startsWith('/api/')?new Response(null,{status:503}):response(script),FakeHTMLRewriter);
+ assert.equal(partial.episodes.length,50);assert.equal(partial.episodesComplete,false);
+});

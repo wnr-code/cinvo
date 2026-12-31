@@ -1,3 +1,4 @@
+import { getProviderTrending } from "./provider-trending.mjs";
 import page from "./landing-page.mjs";
 import donationPage from "./donation-page.mjs";
 import { donationMethods, createDonation, donationStatus } from "./donation.mjs";
@@ -40,6 +41,16 @@ export default { async scheduled(controller,env,ctx) { ctx.waitUntil(flushReport
   if (url.pathname === "/api/donasi/metode") return donationMethods(request, env);
   if (url.pathname === "/api/donasi/buat") return createDonation(request, env);
   if (url.pathname === "/api/donasi/status") return donationStatus(request, env);
+  if (/^\/api\/v1\/providers\/(?:netshort|moboreels|flickreels|sereal)\/trending$/.test(url.pathname)) {
+    if(request.method!=="GET")return new Response("Method Not Allowed",{status:405,headers:{Allow:"GET"}});
+    const provider=url.pathname.split('/')[4],language=url.searchParams.get('lang')==='en'?'en':'id';
+    const cache=globalThis.caches?.default,cacheKey=new Request(`https://cinvo.zevo.biz.id/api/v1/providers/${provider}/trending-cache-v1?lang=${language}`);
+    if(cache){try{const hit=await cache.match(cacheKey);if(hit)return hit}catch{}}
+    const result=await getProviderTrending(provider,language);
+    const response=Response.json(result,{status:result.error?503:200,headers:{"Cache-Control":result.error?"no-store":"public, max-age=300"}});
+    if(cache && !result.error && ctx?.waitUntil)ctx.waitUntil(cache.put(cacheKey,response.clone()).catch(()=>{}));
+    return response;
+  }
   if (url.pathname === "/api/v1/providers/wetv/catalog") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
     const language=url.searchParams.get('lang')==='en'?'en':'id';

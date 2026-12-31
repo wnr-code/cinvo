@@ -160,7 +160,7 @@ private data class SourceTitle(val provider: String, val sourceId: String, val t
 private data class SourceSubtitle(val url: String, val language: String)
 private data class Episode(val id: String, val number: Int, val locked: Boolean?, val officialUrl: String? = null, val access: String? = null)
 private data class ReelSession(val detail: SeriesDetail, val initialPage: Int)
-private data class SeriesDetail(val source: SourceTitle, val title: String, val synopsis: String, val episodes: List<Episode>, val localized: Boolean)
+private data class SeriesDetail(val source: SourceTitle, val title: String, val synopsis: String, val episodes: List<Episode>, val localized: Boolean, val episodesComplete:Boolean = true)
 private sealed interface DetailState {
     data object Loading : DetailState
     data object Unavailable : DetailState
@@ -285,7 +285,7 @@ private suspend fun loadDetail(title: SourceTitle, preferIndonesian: Boolean): D
     }
     val arr = json.optJSONArray("episodes") ?: return DetailState.Unavailable
     val seen = mutableSetOf<Int>()
-    val episodes = (0 until minOf(arr.length(), 1000)).mapNotNull { i ->
+    val episodes = (0 until minOf(arr.length(), 2000)).mapNotNull { i ->
         val e = arr.optJSONObject(i) ?: return@mapNotNull null
         val n = e.optInt("number", 0); val rawId = if(e.isNull("originalId")) null else e.optString("originalId")
         val id = episodeIdentity(title.provider, rawId, n) ?: return@mapNotNull null
@@ -299,7 +299,7 @@ private suspend fun loadDetail(title: SourceTitle, preferIndonesian: Boolean): D
         },e.optString("access").takeIf { title.provider=="wetv" && it in setOf("free","vip","rent") })
     }
     if (episodes.isEmpty()) return DetailState.Unavailable
-    return DetailState.Ready(SeriesDetail(source, json.optString("title", title.title), json.optString("synopsis", ""), episodes, localized))
+    return DetailState.Ready(SeriesDetail(source, json.optString("title", title.title), json.optString("synopsis", ""), episodes, localized, arr.length()<=2000 && json.optBoolean("episodesComplete",true)))
 }
 private suspend fun loadPlayback(title: SourceTitle, episode: Episode): SourceTitle? {
     if (episode.locked != false) return null
@@ -358,13 +358,13 @@ private sealed interface CatalogState {
     data class Ready(val titles: List<SourceTitle>, val hasNextPage:Boolean = false) : CatalogState
     data object Unavailable : CatalogState
 }
-private suspend fun loadProviderCatalog(provider: String, language: AppLanguage, wetvChannel: String = "collection", wetvAccess: String = "free", wetvPage: Int? = null): CatalogState = withContext(Dispatchers.IO) {
+private suspend fun loadProviderCatalog(provider: String, language: AppLanguage, wetvChannel: String = "collection", wetvAccess: String = "free", wetvPage: Int? = null, providerTrending:Boolean = false): CatalogState = withContext(Dispatchers.IO) {
     val route = when(provider) { "netshort", "shortmax", "flickreels", "reelshort", "moboreels", "sereal", "wetv" -> provider; else -> return@withContext CatalogState.Unavailable }
     var connection: HttpURLConnection? = null
     try {
         val lang=if(language==AppLanguage.ID) "id" else "en"
         val explore=provider=="wetv" && wetvChannel in setOf("all","series","variety","movies","anime","documentary","children") && wetvAccess in setOf("all","free","vip")
-        val endpoint=if(explore && wetvPage!=null) "explore-page?channel=$wetvChannel&access=$wetvAccess&lang=$lang&offset=$wetvPage" else if(explore) "explore?channel=$wetvChannel&access=$wetvAccess&lang=$lang" else "catalog?release=2&lang=$lang"
+        val endpoint=if(providerTrending && provider in listOf("netshort","moboreels","flickreels","sereal")) "trending?lang=$lang" else if(explore && wetvPage!=null) "explore-page?channel=$wetvChannel&access=$wetvAccess&lang=$lang&offset=$wetvPage" else if(explore) "explore?channel=$wetvChannel&access=$wetvAccess&lang=$lang" else "catalog?release=2&lang=$lang"
         connection = (URL("https://cinvo.zevo.biz.id/api/v1/providers/$route/$endpoint").openConnection() as HttpURLConnection).apply {
             connectTimeout = 10000; readTimeout = 15000; instanceFollowRedirects = false
             requestMethod = "GET"; setRequestProperty("Accept", "application/json")
@@ -613,17 +613,18 @@ class MainActivity : ComponentActivity() {
     var wetvAccess by remember { mutableStateOf("free") }
     LaunchedEffect(provider, reload, language, showHome, wetvChannel, wetvAccess) { if(!showHome && provider.id!="wetv") { state = CatalogState.Loading; state = loadProviderCatalog(provider.id, language, wetvChannel, wetvAccess) } }
     var selected by remember { mutableStateOf<SourceTitle?>(null) }
+    var episodeRange by remember(selected?.key) { mutableIntStateOf(0) }
     var playing by remember { mutableStateOf<ReelSession?>(null) }
     var playingWeTV by remember { mutableStateOf<ReelSession?>(null) }
     var officialPage by remember { mutableStateOf<Pair<String, String>?>(null) }
     BackHandler(enabled = officialPage != null) { officialPage = null }
     if (officialPage != null) { ArchivedOfficialPlayer(officialPage!!.first, officialPage!!.second, language) { officialPage = null }; return }
     BackHandler(enabled = playingWeTV != null) { playingWeTV = null }
-    if (playingWeTV != null) { WeTVSessionPlayer(playingWeTV!!,language) { playingWeTV = null }; return }
+    if (playingWeTV != null) { WeTVSessionPlayer(playingWeTV!!,language,onEpisodeIndex={episodeRange=it/50}) { playingWeTV = null }; return }
     BackHandler(enabled = playing != null) { playing = null }
-    if (playing != null) { ReelPlayer(playing!!,language) { playing = null }; return }
+    if (playing != null) { ReelPlayer(playing!!,language,onEpisodeIndex={episodeRange=it/50}) { playing = null }; return }
     BackHandler(enabled = selected != null) { selected = null }
-    if (selected != null) { SeriesScreen(selected!!, language, onBack = { selected = null }, onOfficial = { title, url -> officialPage = title.provider to url }, onPlay = { detail, page -> if (detail.source.provider == "wetv") playingWeTV = ReelSession(detail,page) else playing = ReelSession(detail, page) }); return }
+    if (selected != null) { SeriesScreen(selected!!, language, selectedRange=episodeRange, onRangeChange={episodeRange=it}, onBack = { selected = null }, onOfficial = { title, url -> officialPage = title.provider to url }, onPlay = { detail, page -> episodeRange=page/50;if (detail.source.provider == "wetv") playingWeTV = ReelSession(detail,page) else playing = ReelSession(detail, page) }); return }
     BackHandler(enabled = showLibrary) { showLibrary=false;showHome=true }
     if(showLibrary) { LibraryScreen(language,onBack={showLibrary=false;showHome=true},onOpen={ selected=it }); return }
     if(showHome) {
@@ -1002,11 +1003,16 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
 ) {
     val sources=remember { platforms.filter { it.ready && it.id !in listOf("shortmax","reelshort") } }
     val catalogs=remember(language) { mutableStateMapOf<String,CatalogState>() }
+    val trends=remember(language) { mutableStateMapOf<String,CatalogState>() }
+    val context=LocalContext.current
+    val weekly=remember { WeeklyTrending(context).ranked().map { it.entry }.map { SourceTitle(it.provider,it.id,it.title,it.sourceUrl,null,it.coverUrl) } }
     LaunchedEffect(language) {
-        sources.forEach { catalogs[it.id]=CatalogState.Loading }
-        supervisorScope { sources.forEach { source -> launch {
-            catalogs[source.id]=loadProviderCatalog(source.id,language)
-        } } }
+        sources.forEach { catalogs[it.id]=CatalogState.Loading;trends[it.id]=CatalogState.Loading }
+        supervisorScope { sources.forEach { source ->
+            launch { catalogs[source.id]=loadProviderCatalog(source.id,language) }
+            if(source.id in listOf("netshort","flickreels","moboreels","sereal")) launch { trends[source.id]=loadProviderCatalog(source.id,language,providerTrending=true) }
+            if(source.id=="wetv") launch { trends[source.id]=loadProviderCatalog("wetv",language,"all","all",0) }
+        } }
     }
     val featured= sources.flatMap { (catalogs[it.id] as? CatalogState.Ready)?.titles.orEmpty().take(20) }.filter { it.coverUrl!=null }.distinctBy { it.key }
     var currentKey by remember(language) { mutableStateOf<String?>(null) }
@@ -1051,13 +1057,39 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
                 }
                 Spacer(Modifier.height(10.dp))
             }
+            item(key="weekly-trending") {
+                Row(Modifier.fillMaxWidth().padding(start=20.dp,end=20.dp,top=16.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(tr(language,"🔥 Trending CINVO · Minggu ini","🔥 CINVO trending · This week"),fontSize=18.sp,fontWeight=FontWeight.Black)
+                        Text(tr(language,"Berdasarkan tontonan di perangkat ini, 7 hari terakhir","Based on plays on this device over the last 7 days"),fontSize=10.sp,color=Muted)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                if(weekly.isEmpty()) Text(tr(language,"Mulai menonton untuk melihat tren pribadimu.","Start watching to see your personal trends."),color=Muted,fontSize=12.sp,modifier=Modifier.padding(horizontal=20.dp,vertical=10.dp))
+                else LazyRow(contentPadding=PaddingValues(horizontal=18.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),modifier=Modifier.testTag("cinvo-weekly-trending")) {
+                    items(weekly.take(20).withIndex().toList(),key={it.value.key}) { (index,title) ->
+                        Box {MiniPoster(title,language){onOpen(title)};Text("${index+1}",modifier=Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha=.8f)).padding(horizontal=7.dp,vertical=3.dp),color=Color.White,fontWeight=FontWeight.Black,fontSize=13.sp)}
+                    }
+                }
+            }
             items(sources,key={it.id}) { source ->
                 val result=catalogs[source.id]
+                val trending=(trends[source.id] as? CatalogState.Ready)?.titles.orEmpty()
+                val allCatalog=(result as? CatalogState.Ready)?.titles.orEmpty().associateBy { it.key }
+                val ranked=trending.map { title -> if(title.coverUrl==null) allCatalog[title.key]?.let { title.copy(coverUrl=it.coverUrl) } ?: title else title }
                 Column(Modifier.fillMaxWidth().padding(top=14.dp,bottom=8.dp)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal=20.dp),verticalAlignment=Alignment.CenterVertically) {
                         Box(Modifier.width(3.dp).height(34.dp).clip(RoundedCornerShape(4.dp)).background(Brush.verticalGradient(listOf(Pink,Purple))))
                         Spacer(Modifier.width(10.dp));ProviderLogo(source.id,32.dp);Spacer(Modifier.width(8.dp));Column(Modifier.weight(1f)) {Text(source.display + if(source.id=="shortmax") tr(language," · Arsip"," · Archived") else "",fontSize=19.sp,fontWeight=FontWeight.Black,color=Color.White);Text(tr(language,"KOLEKSI PLATFORM","PLATFORM COLLECTION"),fontSize=9.sp,color=Muted,letterSpacing=.8.sp)}
                         TextButton(onClick={onBrowse(source.id)},contentPadding=PaddingValues(horizontal=8.dp)) {Text(tr(language,"Lihat semua ›","View all ›"),fontSize=11.sp,color=Cyan,fontWeight=FontWeight.Bold)}
+                    }
+                    if(ranked.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(tr(language,"🔥 Populer menurut ","🔥 Popular on ")+source.display,modifier=Modifier.padding(horizontal=20.dp),fontSize=12.sp,fontWeight=FontWeight.Bold,color=Color.White)
+                        Spacer(Modifier.height(8.dp))
+                        LazyRow(contentPadding=PaddingValues(horizontal=18.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),modifier=Modifier.fillMaxWidth().testTag("trending-"+source.id)) {
+                            items(ranked.take(20),key={it.key}) { title -> MiniPoster(title,language){onOpen(title)} }
+                        }
                     }
                     Spacer(Modifier.height(10.dp))
                     when(result) {
@@ -1157,19 +1189,22 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
     }
 }
 
-@Composable private fun SeriesScreen(title: SourceTitle, language: AppLanguage, onBack: () -> Unit, onOfficial: (SourceTitle, String) -> Unit, onPlay: (SeriesDetail, Int) -> Unit) {
+@Composable private fun SeriesScreen(title: SourceTitle, language: AppLanguage, selectedRange:Int, onRangeChange:(Int)->Unit, onBack: () -> Unit, onOfficial: (SourceTitle, String) -> Unit, onPlay: (SeriesDetail, Int) -> Unit) {
     val context=LocalContext.current
     val library=remember(context) { LocalLibrary(context) }
     val history=remember(context) { EpisodeHistory(context) }
     val started=remember(title.key) { history.started(title.provider,title.sourceId) }
     val lastEpisode=remember(title.key) { history.last(title.provider,title.sourceId) }
-    var selectedRange by remember(title.key) { mutableIntStateOf(0) }
     var saved by remember(title.key) { mutableStateOf(library.read("saved").any { it.provider==title.provider && it.id==title.sourceId }) }
     var state by remember(title.key) { mutableStateOf<DetailState>(DetailState.Loading) }
     var retry by remember { mutableIntStateOf(0) }
     LaunchedEffect(title.key, retry, language) { state = DetailState.Loading; state = loadDetail(title, language == AppLanguage.ID) }
+    LaunchedEffect(state,selectedRange) {
+        val count=(state as? DetailState.Ready)?.value?.episodes?.size ?: 0
+        if(count>0 && selectedRange>(count-1)/50) onRangeChange((count-1)/50)
+    }
     Surface(Modifier.fillMaxSize(), color=Background) {
-        LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding=PaddingValues(bottom=32.dp)) {
+        LazyColumn(Modifier.fillMaxSize().statusBarsPadding().testTag("series-episode-list"), contentPadding=PaddingValues(bottom=32.dp)) {
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal=14.dp, vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
                     TextButton(onClick=onBack) { Text(tr(language,"‹  Kembali","‹  Back"),color=Color.White) }
@@ -1196,6 +1231,8 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
                 Spacer(Modifier.height(10.dp))
                 val loaded=(state as? DetailState.Ready)?.value
                 if(loaded!=null) {
+                    if(!loaded.episodesComplete) Text(tr(language,"Daftar episode belum lengkap dari sumber. Coba muat ulang.","The source episode list is incomplete. Try reloading."),modifier=Modifier.padding(horizontal=20.dp),color=Pink,fontSize=11.sp)
+                    if(!loaded.episodesComplete) TextButton(onClick={retry++},modifier=Modifier.padding(horizontal=16.dp)) {Text(tr(language,"Muat ulang episode","Reload episodes"),color=Cyan)}
                     Text(tr(language,"Riwayat tersimpan di perangkat · ","History stored on this device · ")+started.size+tr(language," episode pernah diputar"," episodes played"),modifier=Modifier.padding(horizontal=20.dp),color=Muted,fontSize=11.sp)
                     val lastIndex=loaded.episodes.indexOfFirst { it.id==lastEpisode }
                     if(lastIndex>=0) TextButton(onClick={onPlay(loaded,lastIndex)},modifier=Modifier.padding(horizontal=16.dp).testTag("episode-continue")) { Text(tr(language,"Putar lagi episode terakhir: ","Replay last episode: ")+loaded.episodes[lastIndex].number,color=Cyan) }
@@ -1204,7 +1241,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
                             items((0 until (loaded.episodes.size+49)/50).toList()) { range ->
                                 val first=loaded.episodes[range*50].number
                                 val last=loaded.episodes[minOf(range*50+49,loaded.episodes.lastIndex)].number
-                                FilterChip(selected=selectedRange==range,onClick={selectedRange=range},label={Text("$first–$last")},modifier=Modifier.testTag("episode-range-$range"))
+                                FilterChip(selected=selectedRange==range,onClick={onRangeChange(range)},label={Text("$first–$last")},modifier=Modifier.testTag("episode-range-$range"))
                             }
                         }
                     }
@@ -1402,7 +1439,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
     }
 }
 
-@Composable private fun WeTVSessionPlayer(session: ReelSession, language: AppLanguage, onBack: () -> Unit) {
+@Composable private fun WeTVSessionPlayer(session: ReelSession, language: AppLanguage, onEpisodeIndex:(Int)->Unit, onBack: () -> Unit) {
     var page by remember(session) { mutableIntStateOf(session.initialPage) }
     val context=LocalContext.current
     val episode=session.detail.episodes.getOrNull(page)
@@ -1418,9 +1455,11 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
         WeTVPlayer(target,language,onBack,onPlaybackReady={
             episode?.let {
                 EpisodeHistory(context).record(session.detail.source.provider,session.detail.source.sourceId,it.id)
-                LocalLibrary(context).add("history",LibraryEntry(session.detail.source.provider,session.detail.source.sourceId,session.detail.source.title,session.detail.source.sourceUrl,session.detail.source.coverUrl,it.number))
+                val entry=LibraryEntry(session.detail.source.provider,session.detail.source.sourceId,session.detail.source.title,session.detail.source.sourceUrl,session.detail.source.coverUrl,it.number)
+                LocalLibrary(context).add("history",entry)
+                WeeklyTrending(context).record(entry)
             }
-        },onSwipeEpisode={direction -> page=(page+direction).coerceIn(0,session.detail.episodes.lastIndex) },onOfficialEpisode={officialUrl ->
+        },onSwipeEpisode={direction -> page=(page+direction).coerceIn(0,session.detail.episodes.lastIndex);onEpisodeIndex(page) },onOfficialEpisode={officialUrl ->
             fun parts(value:String): Pair<String?,String?> {
                 val segments=Uri.parse(value).pathSegments
                 val index=segments.indexOfFirst { it=="play" || it=="fullplay" }
@@ -1428,7 +1467,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
             }
             val (series,identity)=parts(officialUrl)
             val next=session.detail.episodes.indexOfFirst { item -> item.id==identity && parts(item.officialUrl.orEmpty()).first==series }
-            if(next>=0) page=next
+            if(next>=0) {page=next;onEpisodeIndex(page)}
         })
     }
 }
@@ -1747,10 +1786,11 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable private fun ReelPlayer(session: ReelSession, language: AppLanguage, onBack: () -> Unit) {
+@Composable private fun ReelPlayer(session: ReelSession, language: AppLanguage, onEpisodeIndex:(Int)->Unit, onBack: () -> Unit) {
     val activity = LocalContext.current as? ComponentActivity
     val pager = rememberPagerState(initialPage=session.initialPage, pageCount={session.detail.episodes.size})
     val scope = rememberCoroutineScope()
+    LaunchedEffect(pager.settledPage) { onEpisodeIndex(pager.settledPage) }
     var autoLanguage by remember(session.detail.source.key) { mutableStateOf<AutoCaptionConfig?>(null) }
     var screenTranslation by remember(session.detail.source.key) { mutableStateOf<SubtitleTranslationConfig?>(null) }
     var trackTranslation by remember(session.detail.source.key) { mutableStateOf<SubtitleTranslationConfig?>(null) }
@@ -2203,7 +2243,9 @@ private data class SubtitleTranslationConfig(val source: String, val target: Str
             while(true) {
                 if(!recorded && player.currentPosition >= 2000 && frameRendered) {
                     EpisodeHistory(context).record(detail.source.provider,detail.source.sourceId,episode.id)
-                    LocalLibrary(context).add("history",LibraryEntry(detail.source.provider,detail.source.sourceId,detail.source.title,detail.source.sourceUrl,detail.source.coverUrl,episode.number))
+                    val entry=LibraryEntry(detail.source.provider,detail.source.sourceId,detail.source.title,detail.source.sourceUrl,detail.source.coverUrl,episode.number)
+                    LocalLibrary(context).add("history",entry)
+                    WeeklyTrending(context).record(entry)
                     recorded=true
                 }
                 delay(1000)

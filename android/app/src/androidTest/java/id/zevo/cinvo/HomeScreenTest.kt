@@ -352,6 +352,33 @@ class HomeScreenTest {
         compose.runOnIdle { findWebView(compose.activity.window.decorView)?.evaluateJavascript("document.querySelector('[class^=login_] [class*=modal__close]')?.click()",null) }
 
     }
+    @Test fun longWeTVEpisodeRangesSurviveReturningFromPlayer() {
+        val weekly=WeeklyTrending(compose.activity)
+        val sample=LibraryEntry("wetv","trend-test","Trend test","https://wetv.vip/id/play/trendtestid1",null)
+        val now=System.currentTimeMillis()
+        weekly.record(sample,now-8L*24*60*60*1000)
+        weekly.record(sample,now)
+        assertTrue(weekly.ranked(now).first { it.entry.id=="trend-test" }.plays==1)
+        openNetshort()
+        compose.onNodeWithText("NetShort · ",substring=true).performClick()
+        compose.onNodeWithTag("platform-picker-list").performScrollToNode(hasText("WeTV",substring=false))
+        compose.onNodeWithText("WeTV",substring=false).performClick()
+        compose.waitUntil(timeoutMillis=60000) {compose.onAllNodesWithTag("wetv-featured").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithTag("catalog-list").performScrollToNode(hasTestTag("wetv-see-all-anime"))
+        compose.onNodeWithTag("wetv-see-all-anime").performClick()
+        compose.waitUntil(timeoutMillis=45000) {compose.onAllNodesWithText("Penakluk Bintang",substring=false).fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithText("Penakluk Bintang",substring=false).performClick()
+        compose.waitUntil(timeoutMillis=45000) {try {compose.onNodeWithTag("series-episode-list").performScrollToNode(hasTestTag("episode-ranges"));true} catch (_:AssertionError) {false}}
+        compose.onNodeWithTag("episode-ranges").performScrollToNode(hasTestTag("episode-range-4"))
+        compose.onNodeWithTag("episode-range-4").performClick()
+        compose.onNodeWithTag("series-episode-list").performScrollToNode(hasTestTag("episode-row-201"))
+        compose.onNodeWithTag("episode-row-201").performClick()
+        compose.waitUntil(timeoutMillis=30000) {compose.onAllNodesWithTag("wetv-webview").fetchSemanticsNodes().isNotEmpty()}
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitUntil(timeoutMillis=45000) {try {compose.onNodeWithTag("series-episode-list").performScrollToNode(hasTestTag("episode-row-201"));true} catch (_:AssertionError) {false}}
+        compose.onNodeWithTag("series-episode-list").performScrollToNode(hasTestTag("episode-row-201"))
+        compose.onNodeWithTag("episode-row-201").assertIsDisplayed()
+    }
     @Test fun liveCatalogOpensAnInAppDetailNotExternalBrowser() {
         openNetshort()
         compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("NETSHORT · SHORT DRAMA"))

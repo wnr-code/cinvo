@@ -1,6 +1,6 @@
 const ORIGIN = 'https://wetv.vip';
 const MAX_HTML_BYTES = 2_000_000;
-const MAX_ITEMS = 500;
+const MAX_ITEMS = 2000;
 const VERIFIED_SNAPSHOT = Object.freeze([
   Object.freeze({provider:'wetv',originalId:'870uyol5lt02ide',title:'Cinta terlarang siluman rubah',sourceUrl:'https://wetv.vip/id/play/870uyol5lt02ide',category:'Mini Series',coverUrl:'https://puui.wetvinfo.com/wetv/cms/opspic/tasks/39/cover/cover_hz_1491988.jpg'}),
   Object.freeze({provider:'wetv',originalId:'aotlc30cpo6hbkw',title:'Terlahir Kembali Jadi Bintang di Istana Selir',sourceUrl:'https://wetv.vip/id/play/aotlc30cpo6hbkw',category:'Mini Series',coverUrl:'https://puui.wetvinfo.com/wetv/cms/opspic/tasks/77/cover/cover_hz_1491988_large.jpg'}),
@@ -278,6 +278,40 @@ function episodeAccess(entry) {
   return null;
 }
 
+async function fetchWeTVEpisodes(seriesId,language,fetcher,known) {
+  async function page(number) {
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);
+    try {
+      const params=new URLSearchParams({cid:seriesId,type:'episode',size:'50',page:String(number)});
+      const response=await fetcher(ORIGIN+'/api/getVideoInfoListByCid?'+params,{headers:{Accept:'application/json',Cookie:'wetv_lang='+language},redirect:'manual',signal:controller.signal});
+      if(!response.ok || response.redirected) return null;
+      const text=await response.text();if(text.length>1000000)return null;
+      const json=JSON.parse(text),data=json?.data;
+      if(json.retCode!==0 || !Array.isArray(data?.data) || data.data.length>50 || data.page!==number || !Number.isSafeInteger(data.total) || data.total<0 || typeof data.hasNext!=='boolean')return null;
+      return data;
+    } catch {return null;} finally {clearTimeout(timer);}
+  }
+  const first=await page(1);if(!first)return null;
+  const maxPages=Math.ceil(first.total/50);
+  if(maxPages<1 || first.hasNext!==(maxPages>1))return null;
+  const count=Math.min(maxPages,38),pages=[first];
+  for(let start=2;start<=count;start+=6) {
+    const batch=await Promise.all(Array.from({length:Math.min(6,count-start+1)},(_,i)=>page(start+i)));
+    if(batch.some((item,index)=>!item || item.total!==first.total || item.hasNext!==(start+index<maxPages)))return null;
+    pages.push(...batch);
+  }
+  const entries=[],byNumber=new Map(),seen=new Set();
+  for(const entry of pages.flatMap(p=>p.data)) {
+    const id=typeof entry?.id==='string'?entry.id:'',number=/^[0-9]{1,4}$/.test(String(entry?.episode??''))?Number(entry.episode):0;
+    if(!/^[a-z0-9]{8,40}$/i.test(id) || !number || /trailer|preview/i.test(String(entry.title||'')) || !Array.isArray(entry.cover_list) || !entry.cover_list.includes(seriesId) || seen.has(id) || byNumber.has(number))continue;
+    const access=episodeAccess(entry),item={originalId:id,number,title:cleanText(entry.title)||'Episode '+number,locked:null,url:ORIGIN+'/'+language+'/play/'+seriesId+'/'+id,...(access?{access}:{})};
+    entries.push(item);seen.add(id);byNumber.set(number,id);
+  }
+  const aligned=known.filter(entry=>byNumber.get(entry.number)===entry.originalId).length;
+  if(aligned<Math.min(2,known.length) || known.some(entry=>byNumber.has(entry.number) && byNumber.get(entry.number)!==entry.originalId))return null;
+  return {episodes:entries,complete:count===maxPages};
+}
+
 export async function getWeTVDetail(value, fetcher = fetch, Rewriter = globalThis.HTMLRewriter) {
   const path = safePath(value,'detail');
   if (!path) return {provider:'wetv',error:'invalid_path'};
@@ -364,11 +398,11 @@ export async function getWeTVDetail(value, fetcher = fetch, Rewriter = globalThi
   await transformed.arrayBuffer();
   const textRefs = new Map();
   for (let i=0;i<flightChunks.length-1;i++) {
-    const match=/^([a-f0-9]+):T([a-f0-9]+),$/i.exec(flightChunks[i]);
+    const match=/(?:^|\n)([a-f0-9]+):T([a-f0-9]+),$/i.exec(flightChunks[i]);
     if (!match) continue;
     const length=parseInt(match[2],16);
     const content=flightChunks[i+1];
-    if (length>0 && length<=10000 && new TextEncoder().encode(content).length===length && !textRefs.has(match[1])) textRefs.set(match[1],content);
+    if (length>0 && length<=30000 && new TextEncoder().encode(content).length===length && !textRefs.has(match[1])) textRefs.set(match[1],content);
   }
   for (const album of deferredAlbums) {
     const raw = album?.video_ids_country;
@@ -385,8 +419,23 @@ export async function getWeTVDetail(value, fetcher = fetch, Rewriter = globalThi
       });
     }
   }
+  const expected = deferredAlbums.reduce((max,album)=>album?.id===seriesId && Number.isSafeInteger(Number(album.episode_updated_country)) ? Math.max(max,Number(album.episode_updated_country)) : max,0);
+  let episodesComplete = !expected || episodes.size>=expected;
+  if(!episodesComplete) {
+    const extra=await fetchWeTVEpisodes(seriesId,path.startsWith('/en/')?'en':'id',fetcher,[...episodes.values()]);
+    if(extra) {
+      const byNumber=new Map([...episodes.values()].map(entry=>[entry.number,entry]));
+      for(const entry of extra.episodes) {
+        const existing=byNumber.get(entry.number);
+        if(existing && existing.originalId!==entry.originalId) continue;
+        if(existing) {if(entry.access) existing.access=entry.access;continue;}
+        if(!episodes.has(entry.originalId) && episodes.size<MAX_ITEMS) {episodes.set(entry.originalId,entry);byNumber.set(entry.number,entry);}
+      }
+      episodesComplete=extra.complete && episodes.size>=expected;
+    }
+  }
   const list = [...episodes.values()].sort((a,b)=>a.number-b.number);
-  return list.length ? {provider:'wetv',originalId:seriesId,title,synopsis,episodes:list,playbackMode:'official_webview'} : {provider:'wetv',originalId:seriesId,title,synopsis,error:'provider_empty_or_changed'};
+  return list.length ? {provider:'wetv',originalId:seriesId,title,synopsis,episodes:list,episodesComplete,playbackMode:'official_webview'} : {provider:'wetv',originalId:seriesId,title,synopsis,error:'provider_empty_or_changed'};
 }
 
 export async function getWeTVExplorePage(channel,access,language='id',offset=0,fetcher=fetch) {
