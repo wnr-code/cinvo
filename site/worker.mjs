@@ -43,7 +43,7 @@ export default { async fetch(request, env, ctx) {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
     const language=url.searchParams.get('lang')==='en'?'en':'id';
     const cache=globalThis.caches?.default;
-    const cacheKey=new Request(`https://cinvo.zevo.biz.id/api/v1/providers/wetv/cache-v2/catalog?lang=${language}`);
+    const cacheKey=new Request(`https://cinvo.zevo.biz.id/api/v1/providers/wetv/cache-v3/catalog?lang=${language}`);
     if (cache) { try { const hit=await cache.match(cacheKey);if(hit) return hit; } catch {} }
     const result=await getWeTVCatalog(fetch,globalThis.HTMLRewriter,language);
     queueProviderFailure(ctx,env,"wetv","catalog",result);

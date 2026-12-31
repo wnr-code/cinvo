@@ -111,6 +111,9 @@ test('WeTV catalog falls back to real verified snapshot when the source is unava
   assert.ok(result.items.some(item=>item.originalId==='aotlc30cpo6hbkw'));
   assert.ok(result.items.some(item=>item.originalId==='b8y91cf93lj2u0q'));
   assert.ok(result.items.some(item=>item.originalId==='r8s0kuzi1zzulwi'));
+  for (const id of ['vtj6oydkwttx1pa','54g83eqg0at2i31','0hh3wjai17pl61p','mela7x5p6zp0jig','7743sd3e3p9s3qr','pwtt4eua3ebrzwc','nblb2xzybxeayij']) assert.ok(result.items.some(item=>item.originalId===id));
+  assert.ok(!result.items.some(item=>item.originalId==='pzk4qf2zu5td6gr'));
+  assert.equal(new Set(result.items.map(item=>item.originalId)).size,result.items.length);
 });
 
 test('WeTV detail safely reads additional episodes from source metadata without assuming access',async()=>{
