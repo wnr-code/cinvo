@@ -177,23 +177,22 @@ class HomeScreenTest {
         compose.onNodeWithText("NetShort · ", substring=true).performClick()
         compose.onNodeWithTag("platform-picker-list").performScrollToNode(hasText("WeTV", substring=false))
         compose.onNodeWithText("WeTV", substring=false).performClick()
-        compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("WeTV · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("catalog-list").performScrollToNode(hasTestTag("wetv-channels"))
-        compose.onNodeWithTag("wetv-channel-anime").performScrollTo().performClick()
-        compose.waitUntil(timeoutMillis=45000) { compose.onAllNodesWithText("Penakluk Langit",substring=false).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("wetv-access-free").assertIsDisplayed()
-        compose.onNodeWithTag("wetv-channel-collection").performScrollTo().performClick()
-        compose.waitUntil(timeoutMillis=45000) { compose.onAllNodesWithTag("wetv-categories").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("catalog-list").performScrollToNode(hasTestTag("wetv-categories"))
-        compose.onNodeWithTag("wetv-category-Drama").performClick()
-        compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("WETV · DRAMA"))
-        compose.onAllNodesWithText("WETV · DRAMA")[0].assertIsDisplayed()
-        compose.onNodeWithTag("catalog-list").performScrollToNode(hasTestTag("wetv-categories"))
-        compose.onNodeWithTag("wetv-category-Mini Series").performClick()
-        compose.waitUntil(timeoutMillis = 60000) {
-            try { compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("WETV · MINI SERIES")); true }
-            catch (_: AssertionError) { false }
+        compose.waitUntil(timeoutMillis=60000) { compose.onAllNodesWithTag("wetv-featured").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("catalog-list").performScrollToNode(hasTestTag("wetv-see-all-anime"))
+        compose.onNodeWithTag("wetv-see-all-anime").performClick()
+        compose.waitUntil(timeoutMillis=45000) { compose.onAllNodesWithTag("wetv-load-more").fetchSemanticsNodes().isNotEmpty() || compose.onAllNodesWithText("Penakluk Bintang",substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("catalog-list").performScrollToNode(hasTestTag("wetv-load-more"))
+        compose.onNodeWithTag("wetv-load-more").performClick()
+        compose.waitUntil(timeoutMillis=45000) {
+            val view=compose.onAllNodesWithText("Slay The Gods",substring=true).fetchSemanticsNodes()
+            view.isNotEmpty() || compose.onAllNodesWithText("Pembantai Dewa",substring=true).fetchSemanticsNodes().isNotEmpty()
         }
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitUntil(timeoutMillis=60000) {
+            try { compose.onNodeWithTag("catalog-list").performScrollToNode(hasTestTag("wetv-collection-Mini Series"));true } catch (_: AssertionError) { false }
+        }
+        compose.onNodeWithTag("wetv-collection-Mini Series").performClick()
+        compose.waitUntil(timeoutMillis=45000) { compose.onAllNodesWithText("WETV · MINI SERIES").fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithText("WETV · MINI SERIES")[0].performClick()
         compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithTag("episode-row-1").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("episode-row-1").performClick()

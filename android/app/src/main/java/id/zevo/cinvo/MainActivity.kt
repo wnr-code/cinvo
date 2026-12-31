@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -354,16 +355,16 @@ private suspend fun loadPlayback(title: SourceTitle, episode: Episode): SourceTi
 }
 private sealed interface CatalogState {
     data object Loading : CatalogState
-    data class Ready(val titles: List<SourceTitle>) : CatalogState
+    data class Ready(val titles: List<SourceTitle>, val hasNextPage:Boolean = false) : CatalogState
     data object Unavailable : CatalogState
 }
-private suspend fun loadProviderCatalog(provider: String, language: AppLanguage, wetvChannel: String = "collection", wetvAccess: String = "free"): CatalogState = withContext(Dispatchers.IO) {
+private suspend fun loadProviderCatalog(provider: String, language: AppLanguage, wetvChannel: String = "collection", wetvAccess: String = "free", wetvPage: Int? = null): CatalogState = withContext(Dispatchers.IO) {
     val route = when(provider) { "netshort", "shortmax", "flickreels", "reelshort", "moboreels", "sereal", "wetv" -> provider; else -> return@withContext CatalogState.Unavailable }
     var connection: HttpURLConnection? = null
     try {
         val lang=if(language==AppLanguage.ID) "id" else "en"
         val explore=provider=="wetv" && wetvChannel in setOf("all","series","variety","movies","anime","documentary","children") && wetvAccess in setOf("all","free","vip")
-        val endpoint=if(explore) "explore?channel=$wetvChannel&access=$wetvAccess&lang=$lang" else "catalog?release=2&lang=$lang"
+        val endpoint=if(explore && wetvPage!=null) "explore-page?channel=$wetvChannel&access=$wetvAccess&lang=$lang&offset=$wetvPage" else if(explore) "explore?channel=$wetvChannel&access=$wetvAccess&lang=$lang" else "catalog?release=2&lang=$lang"
         connection = (URL("https://cinvo.zevo.biz.id/api/v1/providers/$route/$endpoint").openConnection() as HttpURLConnection).apply {
             connectTimeout = 10000; readTimeout = 15000; instanceFollowRedirects = false
             requestMethod = "GET"; setRequestProperty("Accept", "application/json")
@@ -410,7 +411,7 @@ private suspend fun loadProviderCatalog(provider: String, language: AppLanguage,
                 SourceTitle(provider, id, title, link, playback, cover, category = item.optString("category").takeIf { provider == "wetv" && it in setOf("Drama", "Mini Series") })
             }
         }.distinctBy { it.key }
-        if (titles.isEmpty() && !explore) CatalogState.Unavailable else CatalogState.Ready(titles)
+        if (titles.isEmpty() && !explore) CatalogState.Unavailable else CatalogState.Ready(titles,if(wetvPage!=null && explore) json.optBoolean("hasNextPage",false) else false)
     } catch (_: Exception) { CatalogState.Unavailable } finally { connection?.disconnect() }
 }
 
@@ -610,7 +611,7 @@ class MainActivity : ComponentActivity() {
     var shortLoading by remember { mutableStateOf(false) }
     var wetvChannel by remember { mutableStateOf("collection") }
     var wetvAccess by remember { mutableStateOf("free") }
-    LaunchedEffect(provider, reload, language, showHome, wetvChannel, wetvAccess) { if(!showHome) { state = CatalogState.Loading; state = loadProviderCatalog(provider.id, language, wetvChannel, wetvAccess) } }
+    LaunchedEffect(provider, reload, language, showHome, wetvChannel, wetvAccess) { if(!showHome && provider.id!="wetv") { state = CatalogState.Loading; state = loadProviderCatalog(provider.id, language, wetvChannel, wetvAccess) } }
     var selected by remember { mutableStateOf<SourceTitle?>(null) }
     var playing by remember { mutableStateOf<ReelSession?>(null) }
     var playingWeTV by remember { mutableStateOf<ReelSession?>(null) }
@@ -650,6 +651,10 @@ class MainActivity : ComponentActivity() {
                     else if(platform.id==provider.id) Text("✓",color=Cyan)
                 }
             } } }, confirmButton={TextButton(onClick={pickerOpen=false}){Text(tr(language,"Tutup","Close"))}})
+    }
+    if(provider.id=="wetv") {
+        WeTVCatalogScreen(language,onBack={showHome=true;query=""},onPicker={pickerOpen=true},onLanguage={onLanguage(if(language==AppLanguage.ID) AppLanguage.EN else AppLanguage.ID)},onOpen={selected=it})
+        return
     }
     var selectedCategory by remember(provider.id) { mutableStateOf("all") }
     val allTitles = (state as? CatalogState.Ready)?.titles.orEmpty()
@@ -758,6 +763,158 @@ class MainActivity : ComponentActivity() {
                 }
             }
             item { Spacer(Modifier.height(16.dp));Text(tr(language,"Katalog dari platform terpilih. Ketersediaan video dan subtitle mengikuti sumber.","Catalog from the selected platform. Video and subtitle availability depends on the source."),color=Muted,fontSize=11.sp,lineHeight=17.sp,modifier=Modifier.padding(horizontal=20.dp)) }
+        }
+    }
+}
+
+private val wetvBrowseChannels=listOf("all","anime","movies","series","variety","documentary","children")
+private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(channel) {
+    "all" -> tr(language,"🔥 Populer di WeTV","🔥 Popular on WeTV")
+    "anime" -> "Anime"
+    "movies" -> tr(language,"Film","Movies")
+    "series" -> tr(language,"Serial","TV Series")
+    "variety" -> "Variety Show"
+    "documentary" -> tr(language,"Dokumenter","Documentary")
+    "children" -> tr(language,"Anak","Children")
+    else -> if(channel.startsWith("collection:")) channel.substringAfter(":")+" · CINVO" else tr(language,"Koleksi CINVO","CINVO collection")
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable private fun WeTVCatalogScreen(language:AppLanguage,onBack:()->Unit,onPicker:()->Unit,onLanguage:()->Unit,onOpen:(SourceTitle)->Unit) {
+    var channel by remember { mutableStateOf<String?>(null) }
+    var access by remember { mutableStateOf("all") }
+    var query by remember { mutableStateOf("") }
+    var retry by remember { mutableIntStateOf(0) }
+    var shelves by remember(language,retry) { mutableStateOf<Map<String,CatalogState>>(emptyMap()) }
+    var collection by remember(language,retry) { mutableStateOf<CatalogState>(CatalogState.Loading) }
+    var browse by remember { mutableStateOf<CatalogState>(CatalogState.Loading) }
+    var pageOffset by remember { mutableIntStateOf(0) }
+    var loadingMore by remember { mutableStateOf(false) }
+    var moreError by remember { mutableStateOf(false) }
+    var browseGeneration by remember { mutableIntStateOf(0) }
+    val scope=rememberCoroutineScope()
+    LaunchedEffect(language,retry) {
+        supervisorScope {
+            (wetvBrowseChannels.map { key -> async { val loaded=loadProviderCatalog("wetv",language,key,"all",0);shelves=shelves+(key to loaded) } }+async { collection=loadProviderCatalog("wetv",language) }).awaitAll()
+        }
+    }
+    LaunchedEffect(channel,access,language,retry) {
+        browseGeneration++
+        val selected=channel ?: return@LaunchedEffect
+        browse=CatalogState.Loading;pageOffset=0;moreError=false;loadingMore=false
+        browse=if(selected.startsWith("collection:")) {
+            val loaded=loadProviderCatalog("wetv",language)
+            if(loaded is CatalogState.Ready) CatalogState.Ready(loaded.titles.filter { it.category==selected.substringAfter(":") }) else loaded
+        } else loadProviderCatalog("wetv",language,selected,access,0)
+    }
+    BackHandler(enabled=channel!=null) { channel=null;query="" }
+    val popular=(shelves["all"] as? CatalogState.Ready)?.titles.orEmpty().filter { it.coverUrl!=null }.take(8)
+    val hero=rememberPagerState(pageCount={popular.size})
+    LaunchedEffect(popular) {
+        if(popular.size>1) while(true) {delay(5000);if(!hero.isScrollInProgress) hero.animateScrollToPage((hero.currentPage+1)%popular.size)}
+    }
+    val active=channel
+    val displayed=(browse as? CatalogState.Ready)?.titles.orEmpty().filter { matchesQuery(query,it.title,it.provider) }
+    Surface(Modifier.fillMaxSize(),color=Background) {
+        LazyColumn(Modifier.fillMaxSize().statusBarsPadding().testTag("catalog-list"),contentPadding=PaddingValues(bottom=36.dp)) {
+            item {
+                Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                    TextButton(onClick={if(active!=null){channel=null;query=""}else onBack()},contentPadding=PaddingValues(horizontal=5.dp)) {Text("‹",fontSize=25.sp,color=Color.White)}
+                    ProviderLogo("wetv",32.dp);Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {Text("WeTV",fontSize=20.sp,fontWeight=FontWeight.Black);Text("CINVO",color=Pink,fontSize=9.sp,letterSpacing=1.sp)}
+                    TextButton(onClick=onLanguage) {Text(if(language==AppLanguage.ID) "ID / EN" else "EN / ID",color=Cyan,fontSize=11.sp)}
+                    TextButton(onClick=onPicker) {Text("WeTV ▾",color=Color.White,fontSize=11.sp)}
+                }
+                if(active==null && popular.isNotEmpty()) {
+                    HorizontalPager(state=hero,modifier=Modifier.fillMaxWidth().padding(horizontal=18.dp).height(225.dp).clip(RoundedCornerShape(22.dp)).testTag("wetv-featured")) { index ->
+                        val title=popular[index]
+                        Box(Modifier.fillMaxSize().background(Panel).clickable {onOpen(title)}) {
+                            CinvoPosterImage(title.coverUrl,modifier=Modifier.fillMaxSize())
+                            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x33100B19),Color(0xEE100B19)))))
+                            Column(Modifier.align(Alignment.BottomStart).padding(18.dp)) {
+                                Text(tr(language,"🔥 POPULER DI WETV","🔥 POPULAR ON WETV"),color=Cyan,fontSize=10.sp,fontWeight=FontWeight.Bold)
+                                Spacer(Modifier.height(6.dp));Text(title.title,color=Color.White,fontSize=22.sp,fontWeight=FontWeight.Black,maxLines=2,overflow=TextOverflow.Ellipsis)
+                                Spacer(Modifier.height(8.dp));Text(tr(language,"Lihat episode  →","View episodes  →"),color=Color.White,fontSize=11.sp)
+                            }
+                            Text("${index+1} / ${popular.size}",modifier=Modifier.align(Alignment.BottomEnd).padding(15.dp),color=Color.White,fontSize=10.sp)
+                        }
+                    }
+                }
+                if(active!=null) {
+                    Text(wetvChannelLabel(active,language),modifier=Modifier.padding(horizontal=20.dp,vertical=10.dp),fontSize=23.sp,fontWeight=FontWeight.Black)
+                    if(!active.startsWith("collection:")) {
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=18.dp).testTag("wetv-access-filters"),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            listOf("all","free","vip").forEach { item ->
+                                val label=when(item){"all"->tr(language,"Semua","All");"free"->tr(language,"Gratis","Free");else->"VIP"}
+                                FilterChip(selected=access==item,onClick={access=item;query=""},label={Text(label)},modifier=Modifier.testTag("wetv-access-$item"))
+                            }
+                        }
+                    }
+                    OutlinedTextField(value=query,onValueChange={query=it},modifier=Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=6.dp),singleLine=true,placeholder={Text(tr(language,"Cari di judul yang sudah dimuat","Search loaded titles"),fontSize=12.sp)},leadingIcon={Text("⌕",color=Cyan)},shape=RoundedCornerShape(14.dp))
+                } else {
+                    Spacer(Modifier.height(20.dp))
+                    Text(tr(language,"Jelajahi saluran","Explore channels"),modifier=Modifier.padding(horizontal=20.dp),fontWeight=FontWeight.Bold,fontSize=16.sp)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=18.dp,vertical=8.dp).testTag("wetv-channels"),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        wetvBrowseChannels.forEach { key -> FilterChip(selected=false,onClick={access="all";channel=key;query=""},label={Text(wetvChannelLabel(key,language).removePrefix("🔥 "))},modifier=Modifier.testTag("wetv-channel-$key")) }
+                    }
+                }
+            }
+            if(active==null) {
+                wetvBrowseChannels.forEach { key ->
+                    item(key="shelf-$key") {
+                        val content=shelves[key]
+                        Row(Modifier.fillMaxWidth().padding(start=20.dp,end=12.dp,top=12.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Text(wetvChannelLabel(key,language),modifier=Modifier.weight(1f),fontSize=17.sp,fontWeight=FontWeight.Bold)
+                            TextButton(onClick={access="all";channel=key;query=""},modifier=Modifier.testTag("wetv-see-all-$key")){Text(tr(language,"Lihat semua","See all"),color=Cyan,fontSize=11.sp)}
+                        }
+                        when(content) {
+                            null, CatalogState.Loading -> LazyRow(contentPadding=PaddingValues(horizontal=18.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){items(4){PosterLoadingCard()}}
+                            CatalogState.Unavailable -> TextButton(onClick={retry++},modifier=Modifier.padding(start=12.dp)){Text(tr(language,"Gagal memuat · Coba lagi","Could not load · Retry"),color=Muted)}
+                            is CatalogState.Ready -> if(content.titles.isEmpty()) Text(tr(language,"Belum ada judul.","No titles available."),modifier=Modifier.padding(horizontal=20.dp),color=Muted,fontSize=12.sp) else LazyRow(contentPadding=PaddingValues(horizontal=18.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),modifier=Modifier.testTag("wetv-shelf-$key")){items(content.titles,key={it.key}){title->MiniPoster(title,language){onOpen(title)}}}
+                        }
+                        Spacer(Modifier.height(10.dp))
+                    }
+                }
+                val items=(collection as? CatalogState.Ready)?.titles.orEmpty()
+                listOf("Mini Series","Drama").forEach { category ->
+                    val list=items.filter { it.category==category }
+                    if(list.isNotEmpty()) item(key="collection-$category") {
+                        Row(Modifier.fillMaxWidth().padding(start=20.dp,end=12.dp,top=12.dp),verticalAlignment=Alignment.CenterVertically) {
+                            Text("$category · CINVO",modifier=Modifier.weight(1f),fontSize=17.sp,fontWeight=FontWeight.Bold)
+                            TextButton(onClick={channel="collection:$category";query=""},modifier=Modifier.testTag("wetv-collection-$category")){Text(tr(language,"Lihat semua","See all"),color=Cyan,fontSize=11.sp)}
+                        }
+                        LazyRow(contentPadding=PaddingValues(horizontal=18.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){items(list,key={it.key}){title->MiniPoster(title,language){onOpen(title)}}}
+                    }
+                }
+            } else when(val result=browse) {
+                CatalogState.Loading -> item {LazyRow(contentPadding=PaddingValues(horizontal=18.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){items(4){PosterLoadingCard()}}}
+                CatalogState.Unavailable -> item {TextButton(onClick={retry++},modifier=Modifier.padding(20.dp)){Text(tr(language,"Gagal memuat · Coba lagi","Could not load · Retry"))}}
+                is CatalogState.Ready -> {
+                    if(displayed.isEmpty()) item {Text(tr(language,"Tidak ada judul yang cocok di halaman yang dimuat.","No matching titles in loaded pages."),color=Muted,modifier=Modifier.padding(20.dp))}
+                    items(displayed.chunked(2),key={it.first().key}) { row ->
+                        Row(Modifier.fillMaxWidth().padding(horizontal=18.dp,vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                            row.forEach { title -> Box(Modifier.weight(1f)){SourceCard(title,language){onOpen(title)}} };if(row.size==1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                    if(result.hasNextPage && !active.startsWith("collection:")) item {
+                        Column(Modifier.fillMaxWidth().padding(16.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                            if(moreError) Text(tr(language,"Halaman berikutnya belum dapat dimuat.","Could not load the next page."),color=Muted,fontSize=11.sp)
+                            TextButton(enabled=!loadingMore,onClick={
+                                loadingMore=true;moreError=false
+                                val expectedChannel=active;val expectedAccess=access;val expectedGeneration=browseGeneration;val next=pageOffset+30
+                                scope.launch {
+                                    val page=loadProviderCatalog("wetv",language,expectedChannel,expectedAccess,next)
+                                    if(channel==expectedChannel && access==expectedAccess && browseGeneration==expectedGeneration) {
+                                        if(page is CatalogState.Ready) {browse=CatalogState.Ready((result.titles+page.titles).distinctBy{it.key},page.hasNextPage);pageOffset=next} else moreError=true
+                                        loadingMore=false
+                                    }
+                                }
+                            },modifier=Modifier.testTag("wetv-load-more")){Text(if(loadingMore) tr(language,"Memuat…","Loading…") else tr(language,"Muat lebih banyak","Load more"),color=Cyan)}
+                        }
+                    }
+                }
+            }
+            item {Text(tr(language,"Urutan dan saluran mengikuti WeTV. Akses episode mengikuti sumber.","Order and channels follow WeTV. Episode access follows the source."),modifier=Modifier.padding(20.dp),fontSize=10.sp,color=Muted)}
         }
     }
 }

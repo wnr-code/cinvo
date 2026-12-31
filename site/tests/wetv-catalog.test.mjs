@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {getWeTVCatalog,getWeTVDetail,getWeTVExplore} from '../wetv-catalog.mjs';
+import {getWeTVCatalog,getWeTVDetail,getWeTVExplore,getWeTVExplorePage} from '../wetv-catalog.mjs';
 
 class FakeHTMLRewriter {
   handlers=[];
@@ -193,4 +193,15 @@ test('WeTV resolves a validated referenced ordered video list beyond the first 5
  const result=await getWeTVDetail('/id/play/'+id,async()=>response(html),FakeHTMLRewriter);
  assert.equal(result.episodes.length,173);assert.equal(result.episodes[172].originalId,'r4103w6gsqk');assert.equal(result.episodes[172].locked,null);
  const invalid=await getWeTVDetail('/id/play/'+id,async()=>response(html.replace('bc:T','bd:T')),FakeHTMLRewriter);assert.equal(invalid.episodes.length,50);
+});
+
+test('WeTV source pages preserve channel and verified pagination',async()=>{
+ const filter=(key,value)=>({key,options:[{value,selected:true}]});
+ const data={filters:[filter('first_category','3'),filter('pay_status','0'),filter('sort','2')],items:[{id:'19q8yj9d3bzqfqk',title:'Pemberontak Abadi',href:'/album/19q8yj9d3bzqfqk',imageUrl:'https://vcover-vt-pic.wetvinfo.com/a.jpg'}],pageCtx:'from=60&size=30',hasNextPage:true};
+ let request='';const fetcher=async(url,options)=>{request=url;assert.equal(options.headers.Cookie,'wetv_lang=id');return Response.json(data)};
+ const result=await getWeTVExplorePage('anime','all','id',30,fetcher);
+ assert.equal(result.items[0].originalId,'19q8yj9d3bzqfqk');assert.equal(result.hasNextPage,true);assert.match(request,/first_category=3/);assert.match(request,/from%3D30/);
+ data.filters[0].options[0].value='1';assert.equal((await getWeTVExplorePage('anime','all','id',30,fetcher)).error,'provider_filter_unverified');
+ data.filters[0].options[0].value='3';data.pageCtx='from=30&size=30';assert.equal((await getWeTVExplorePage('anime','all','id',30,fetcher)).error,'provider_pagination_unverified');
+ assert.equal((await getWeTVExplorePage('anime','all','id',31,fetcher)).error,'invalid_filter');
 });

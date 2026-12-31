@@ -388,3 +388,27 @@ export async function getWeTVDetail(value, fetcher = fetch, Rewriter = globalThi
   const list = [...episodes.values()].sort((a,b)=>a.number-b.number);
   return list.length ? {provider:'wetv',originalId:seriesId,title,synopsis,episodes:list,playbackMode:'official_webview'} : {provider:'wetv',originalId:seriesId,title,synopsis,error:'provider_empty_or_changed'};
 }
+
+export async function getWeTVExplorePage(channel,access,language='id',offset=0,fetcher=fetch) {
+  if(!Object.hasOwn(EXPLORE_CHANNELS,channel) || !Object.hasOwn(EXPLORE_ACCESS,access) || !['id','en'].includes(language) || !Number.isSafeInteger(offset) || offset<0 || offset>99990 || offset%30!==0) return {provider:'wetv',error:'invalid_filter'};
+  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),10000);
+  try {
+    const params=new URLSearchParams({first_category:EXPLORE_CHANNELS[channel][0],pay_status:EXPLORE_ACCESS[access][0],sort:'2',pageCtx:'from='+offset+'&size=30'});
+    const response=await fetcher(ORIGIN+'/api/explorar?'+params,{headers:{Accept:'application/json',Cookie:'wetv_lang='+language},redirect:'manual',signal:controller.signal});
+    if(!response.ok || response.redirected) return {provider:'wetv',error:'provider_unavailable'};
+    const text=await response.text();if(text.length>1000000) return {provider:'wetv',error:'provider_response_too_large'};
+    const data=JSON.parse(text);
+    const selected=(key,value)=>Array.isArray(data.filters) && data.filters.some(f=>f.key===key && Array.isArray(f.options) && f.options.filter(o=>o.selected===true).length===1 && f.options.some(o=>o.value===value && o.selected===true));
+    if(!selected('first_category',EXPLORE_CHANNELS[channel][0]) || !selected('pay_status',EXPLORE_ACCESS[access][0]) || !selected('sort','2') || !Array.isArray(data.items) || data.items.length>30 || typeof data.hasNextPage!=='boolean') return {provider:'wetv',error:'provider_filter_unverified'};
+    if(data.hasNextPage && data.pageCtx!=='from='+(offset+30)+'&size=30') return {provider:'wetv',error:'provider_pagination_unverified'};
+    const items=[],seen=new Set();
+    for(const item of data.items) {
+      const id=typeof item?.id==='string'?item.id:'';const title=cleanText(item?.title,240);
+      if(!/^[a-z0-9]{8,40}$/i.test(id) || !title || !new RegExp('^/(?:id/|en/)?(?:album|play)/'+id+'/?$','i').test(item.href||'') || seen.has(id)) continue;
+      const entry={provider:'wetv',originalId:id,title,sourceUrl:ORIGIN+'/'+language+'/play/'+id};
+      try {const image=new URL(item.imageUrl);if(image.protocol==='https:' && ['wetv.vip','puui.wetvinfo.com','puui.qpic.cn','vcover-vt-pic.wetvinfo.com','vcover-vt-pic.puui.qpic.cn'].includes(image.hostname) && !image.username && !image.password && !image.port) entry.coverUrl=image.href;} catch {}
+      seen.add(id);items.push(entry);
+    }
+    return {provider:'wetv',channel,access,items,offset,hasNextPage:data.hasNextPage,catalogSource:'official_explore'};
+  } catch(error) {return {provider:'wetv',error:error?.name==='AbortError'?'provider_timeout':'provider_unavailable'};} finally {clearTimeout(timer);}
+}

@@ -24,7 +24,7 @@ import { getPublicCatalog } from "./public-catalog.mjs";
 import { mergeFlickreelsCatalog, flickreelsSnapshotFor } from "./flickreels-catalog.mjs";
 import { mergeShortmaxCatalog, shortmaxSnapshotFor } from "./shortmax-catalog.mjs";
 import { shortmaxSnapshotDetail } from "./shortmax-snapshot-detail.mjs";
-import { getWeTVCatalog, getWeTVDetail, getWeTVExplore } from "./wetv-catalog.mjs";
+import { getWeTVCatalog, getWeTVDetail, getWeTVExplore, getWeTVExplorePage } from "./wetv-catalog.mjs";
 function queueProviderFailure(ctx, env, provider, operation, result) {
   const ignored = new Set(["invalid_path","invalid_filter","invalid_episode","episode_not_found","source_locked","access_unknown"]);
   if (!result?.error || ignored.has(result.error) || !env?.LAPORAN_APP_KEY || !ctx?.waitUntil) return;
@@ -60,6 +60,21 @@ export default { async scheduled(controller,env,ctx) { ctx.waitUntil(flushReport
     const cacheKey=new Request(`https://cinvo.zevo.biz.id/api/v1/providers/wetv/explore-cache-v1?channel=${channel}&access=${access}&lang=${language}`);
     if(cache) { try { const hit=await cache.match(cacheKey);if(hit)return hit; } catch {} }
     const result=await getWeTVExplore(channel,access,language);
+    queueProviderFailure(ctx,env,"wetv","catalog",result);
+    const response=Response.json(result,{status:result.error?503:200,headers:{"Cache-Control":result.error?"no-store":"public, max-age=300"}});
+    if(cache && !result.error && ctx?.waitUntil)ctx.waitUntil(cache.put(cacheKey,response.clone()).catch(()=>{}));
+    return response;
+  }
+  if (url.pathname === "/api/v1/providers/wetv/explore-page") {
+    if (request.method !== "GET") return new Response("Method Not Allowed",{status:405,headers:{Allow:"GET"}});
+    const channel=url.searchParams.get('channel')||'all',access=url.searchParams.get('access')||'all',language=url.searchParams.get('lang')==='en'?'en':'id';
+    const raw=url.searchParams.get('offset')||'0';
+    if(!/^(0|[1-9][0-9]{0,4})$/.test(raw)) return Response.json({provider:'wetv',error:'invalid_filter'},{status:400,headers:{"Cache-Control":"no-store"}});
+    const offset=Number(raw);
+    if(!['all','series','variety','movies','anime','documentary','children'].includes(channel) || !['all','vip','free'].includes(access) || offset>99990 || offset%30!==0) return Response.json({provider:'wetv',error:'invalid_filter'},{status:400,headers:{"Cache-Control":"no-store"}});
+    const cache=globalThis.caches?.default,cacheKey=new Request(`https://cinvo.zevo.biz.id/api/v1/providers/wetv/explore-page-cache-v1?channel=${channel}&access=${access}&lang=${language}&offset=${offset}`);
+    if(cache) {try {const hit=await cache.match(cacheKey);if(hit)return hit;}catch{}}
+    const result=await getWeTVExplorePage(channel,access,language,offset);
     queueProviderFailure(ctx,env,"wetv","catalog",result);
     const response=Response.json(result,{status:result.error?503:200,headers:{"Cache-Control":result.error?"no-store":"public, max-age=300"}});
     if(cache && !result.error && ctx?.waitUntil)ctx.waitUntil(cache.put(cacheKey,response.clone()).catch(()=>{}));
