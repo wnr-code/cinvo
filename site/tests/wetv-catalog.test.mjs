@@ -110,6 +110,7 @@ test('WeTV catalog falls back to real verified snapshot when the source is unava
   assert.ok(result.items.some(item=>item.originalId==='870uyol5lt02ide'));
   assert.ok(result.items.some(item=>item.originalId==='aotlc30cpo6hbkw'));
   assert.ok(result.items.some(item=>item.originalId==='b8y91cf93lj2u0q'));
+  assert.ok(result.items.some(item=>item.originalId==='r8s0kuzi1zzulwi'));
 });
 
 test('WeTV detail safely reads additional episodes from source metadata without assuming access',async()=>{
@@ -135,4 +136,24 @@ test('WeTV catalog rejects the general-home response when the requested channel 
   const page='<script>self.__next_f.push('+JSON.stringify([1,'7:'+JSON.stringify(['$','$x',null,{data:{channelId:'1001'}}])+'\n'])+')</script><a href="/id/play/abcdefghijklmno">Home</a>';
   const result=await getWeTVCatalog(async()=>response(page),FakeHTMLRewriter,'id',[]);
   assert.equal(result.error,'provider_empty_or_changed');
+});
+
+test('WeTV detail fills missing episodes from the same series ordered video metadata',async()=>{
+ const id='870uyol5lt02ide';
+ const ids=['a4102y7l6np','t4102tkc4gf','e4102qiie5w','o4102ye61xd'];
+ const state={cid:id,album:{id,video_ids_country:ids.join(','),episode_updated_country:'4'},episodes:ids.slice(0,2).map((id,i)=>({id,episode:String(i+1),title:'EP0'+(i+1)}))};
+ const script='self.__next_f.push('+JSON.stringify([1,'16:'+JSON.stringify(['$','$x',null,state])+'\n'])+')';
+ const result=await getWeTVDetail('/id/play/'+id,async()=>response('<script>'+script+'</script>'),FakeHTMLRewriter);
+ assert.deepEqual(result.episodes.map(e=>e.originalId),ids);
+ assert.deepEqual(result.episodes.map(e=>e.number),[1,2,3,4]);
+ assert.equal(result.episodes[3].locked,null);
+});
+test('WeTV detail rejects unaligned or foreign ordered metadata',async()=>{
+ const id='870uyol5lt02ide',ids=['a4102y7l6np','t4102tkc4gf','e4102qiie5w'];
+ for(const album of [{id:'otherforeignid1',video_ids_country:ids.join(','),episode_updated_country:'3'},{id,video_ids_country:[ids[1],ids[0],ids[2]].join(','),episode_updated_country:'3'},{id,video_ids_country:ids.join(','),episode_updated_country:'4'}]) {
+  const state={cid:id,album,episodes:ids.slice(0,2).map((id,i)=>({id,episode:String(i+1)}))};
+  const script='self.__next_f.push('+JSON.stringify([1,'16:'+JSON.stringify(['$','$x',null,state])+'\n'])+')';
+  const result=await getWeTVDetail('/id/play/'+id,async()=>response('<script>'+script+'</script>'),FakeHTMLRewriter);
+  assert.deepEqual(result.episodes.map(e=>e.number),[1,2]);
+ }
 });

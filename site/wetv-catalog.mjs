@@ -4,7 +4,8 @@ const MAX_ITEMS = 500;
 const VERIFIED_SNAPSHOT = Object.freeze([
   Object.freeze({provider:'wetv',originalId:'870uyol5lt02ide',title:'Cinta terlarang siluman rubah',sourceUrl:'https://wetv.vip/id/play/870uyol5lt02ide',coverUrl:'https://puui.wetvinfo.com/wetv/cms/opspic/tasks/39/cover/cover_hz_1491988.jpg'}),
   Object.freeze({provider:'wetv',originalId:'aotlc30cpo6hbkw',title:'Terlahir Kembali Jadi Bintang di Istana Selir',sourceUrl:'https://wetv.vip/id/play/aotlc30cpo6hbkw',coverUrl:'https://puui.wetvinfo.com/wetv/cms/opspic/tasks/77/cover/cover_hz_1491988_large.jpg'}),
-  Object.freeze({provider:'wetv',originalId:'b8y91cf93lj2u0q',title:'Malam Ini, Tidur Nyenyak karena Ada Kamu',sourceUrl:'https://wetv.vip/id/play/b8y91cf93lj2u0q',coverUrl:'https://puui.wetvinfo.com/wetv/cms/opspic/tasks/76/cover/cover_hz_1491988_large.jpg'})
+  Object.freeze({provider:'wetv',originalId:'b8y91cf93lj2u0q',title:'Malam Ini, Tidur Nyenyak karena Ada Kamu',sourceUrl:'https://wetv.vip/id/play/b8y91cf93lj2u0q',coverUrl:'https://puui.wetvinfo.com/wetv/cms/opspic/tasks/76/cover/cover_hz_1491988_large.jpg'}),
+  Object.freeze({provider:'wetv',originalId:'r8s0kuzi1zzulwi',title:'Lukisan Bermata, Penghubung Dua Alam',sourceUrl:'https://wetv.vip/id/play/r8s0kuzi1zzulwi',coverUrl:'https://puui.wetvinfo.com/wetv/cms/opspic/tasks/75/cover/cover_hz_1491988_large.jpg'})
 ]);
 
 function safePath(value, kind) {
@@ -246,6 +247,16 @@ export async function getWeTVDetail(value, fetcher = fetch, Rewriter = globalThi
             seenNumbers.add(number);
             episodes.set(id,{originalId:id,number,title:cleanText(entry.title) || 'Episode ' + number,locked:null,url:ORIGIN+prefix+'/play/'+seriesId+'/'+id});
           }
+          const album = state.album;
+          const rawIds = album?.video_ids_country;
+          const ids = typeof rawIds === 'string' ? rawIds.split(/[+,]/).map(id=>id.trim()) : Array.isArray(rawIds) ? rawIds.map(id=>String(id).trim()) : [];
+          const count = Number(album?.episode_updated_country);
+          const known = [...episodes.values()];
+          const reliable = album?.id === seriesId && Number.isSafeInteger(count) && count >= 2 && count <= MAX_ITEMS && ids.length === count && ids.every(id=>/^[a-z0-9]{11}$/i.test(id)) && new Set(ids).size === ids.length && known.length >= 2 && known.every(entry=>ids[entry.number-1] === entry.originalId);
+          if (reliable) ids.forEach((id,index)=>{
+            const number=index+1;
+            if (!episodes.has(id) && episodes.size < MAX_ITEMS) episodes.set(id,{originalId:id,number,title:'Episode '+number,locked:null,url:ORIGIN+prefix+'/play/'+seriesId+'/'+id});
+          });
         } catch {}
       });
     },
