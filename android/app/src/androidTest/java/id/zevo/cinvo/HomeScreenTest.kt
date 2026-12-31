@@ -17,6 +17,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import android.view.View
 import android.view.ViewGroup
@@ -171,6 +172,12 @@ class HomeScreenTest {
         compose.onNodeWithTag("platform-picker-list").performScrollToNode(hasText("WeTV", substring=false))
         compose.onNodeWithText("WeTV", substring=false).performClick()
         compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("WeTV · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("catalog-list").performScrollToNode(hasTestTag("wetv-channels"))
+        compose.onNodeWithTag("wetv-channel-anime").performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis=45000) { compose.onAllNodesWithText("Penakluk Langit",substring=false).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("wetv-access-free").assertIsDisplayed()
+        compose.onNodeWithTag("wetv-channel-collection").performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis=45000) { compose.onAllNodesWithTag("wetv-categories").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("catalog-list").performScrollToNode(hasTestTag("wetv-categories"))
         compose.onNodeWithTag("wetv-category-Drama").performClick()
         compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("WETV · DRAMA"))

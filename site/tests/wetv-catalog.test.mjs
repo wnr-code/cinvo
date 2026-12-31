@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {getWeTVCatalog,getWeTVDetail} from '../wetv-catalog.mjs';
+import {getWeTVCatalog,getWeTVDetail,getWeTVExplore} from '../wetv-catalog.mjs';
 
 class FakeHTMLRewriter {
   handlers=[];
@@ -170,4 +170,18 @@ test('WeTV access labels require consistent verified source statuses and remain 
  const result=await getWeTVDetail('/id/play/'+id,async()=>response('<script>'+script+'</script>'),FakeHTMLRewriter);
  assert.deepEqual(result.episodes.map(x=>x.access??null),['free','vip','rent',null,null]);
  assert.ok(result.episodes.every(x=>x.locked===null));
+});
+
+test('WeTV explore verifies filters and keeps only official poster records',async()=>{
+ const html='<a class="selected" dt-params="mod_id=mod_filter" href="/id/explorar?pay_status=2&first_category=3">Anime</a><a class="selected" dt-params="mod_id=mod_filter" href="/id/explorar?pay_status=2&first_category=3">Gratis</a><a dt-eid="poster" dt-params="mod_id=roll_poster" href="/id/play/hxbo2n9ddthgr29"><img alt="Penakluk Langit" src="https://vcover-vt-pic.wetvinfo.com/image.jpg"></a><a dt-eid="poster" dt-params="mod_id=roll_poster" href="https://evil.example/id/play/badtitle12345"><img alt="Bad"></a>';
+ const result=await getWeTVExplore('anime','free','id',async()=>response(html),FakeHTMLRewriter);
+ assert.equal(result.channel,'anime');assert.equal(result.access,'free');assert.equal(result.items.length,1);
+ assert.equal(result.items[0].title,'Penakluk Langit');assert.equal(result.items[0].sourceUrl,'https://wetv.vip/id/play/hxbo2n9ddthgr29');
+ const invalid=await getWeTVExplore('anime&evil','free','id',async()=>response(html),FakeHTMLRewriter);assert.equal(invalid.error,'invalid_filter');
+ const fallback=await getWeTVExplore('movies','free','id',async()=>response(html),FakeHTMLRewriter);assert.equal(fallback.error,'provider_filter_unverified');
+});
+test('WeTV explore represents an official empty category without fabricating titles',async()=>{
+ const html='<a class="selected" dt-params="mod_id=mod_filter" href="/en/explorar?pay_status=1&first_category=106">Children</a><a class="selected" dt-params="mod_id=mod_filter" href="/en/explorar?pay_status=1&first_category=106">VIP</a>';
+ const result=await getWeTVExplore('children','vip','en',async()=>response(html),FakeHTMLRewriter);
+ assert.equal(result.error,undefined);assert.deepEqual(result.items,[]);
 });

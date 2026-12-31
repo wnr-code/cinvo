@@ -211,6 +211,56 @@ export async function getWeTVCatalog(fetcher = fetch, Rewriter = globalThis.HTML
   return {provider:'wetv',items,catalogSource:'live'};
 }
 
+const EXPLORE_CHANNELS = Object.freeze({all:['0','Semua','All'],series:['2','Serial','TV Series'],variety:['10','Variety Show','Variety'],movies:['1','Film','Movies'],anime:['3','Anime','Anime'],documentary:['9','Dokumenter','Documentary'],children:['106','Anak','Children']});
+const EXPLORE_ACCESS = Object.freeze({all:['0','Semua','All'],vip:['1','VIP','VIP'],free:['2','Gratis','Free']});
+export async function getWeTVExplore(channel,access,language='id',fetcher=fetch,Rewriter=globalThis.HTMLRewriter) {
+  const selectedChannel=EXPLORE_CHANNELS[channel], selectedAccess=EXPLORE_ACCESS[access];
+  if(!Object.hasOwn(EXPLORE_CHANNELS,channel) || !Object.hasOwn(EXPLORE_ACCESS,access) || !['id','en'].includes(language)) return {provider:'wetv',error:'invalid_filter'};
+  if(!Rewriter) return {provider:'wetv',error:'provider_unavailable'};
+  const path='/'+language+'/explorar?pay_status='+selectedAccess[0]+'&first_category='+selectedChannel[0];
+  const fetched=await fetchOfficial(path,fetcher);
+  if(fetched.error) return {provider:'wetv',...fetched};
+  let current=null,filter=null,channelVerified=false,accessVerified=false;
+  const items=new Map();
+  const handlers={
+    element(element) {
+      const href=element.getAttribute('href')||'';
+      const cls=element.getAttribute('class')||'';
+      const selected=cls.split(/\s+/).includes('selected') || (cls.includes('font-bold') && cls.includes('text-[#ff4a22]'));
+      if(selected && (element.getAttribute('dt-params')||'').includes('mod_id=mod_filter')) {
+        try {
+          const u=new URL(href,ORIGIN);
+          if(u.origin===ORIGIN && u.pathname==='/'+language+'/explorar' && u.searchParams.get('first_category')===selectedChannel[0] && u.searchParams.get('pay_status')===selectedAccess[0]) {
+            const value={text:''};filter=value;
+            element.onEndTag(()=>{
+              const text=cleanText(value.text,100);
+              if(text===selectedChannel[language==='id'?1:2]) channelVerified=true;
+              if(text===selectedAccess[language==='id'?1:2]) accessVerified=true;
+              if(filter===value) filter=null;
+            });
+          }
+        } catch {}
+      }
+      const match=new RegExp('^/'+language+'/(?:play|fullplay)/([a-z0-9]{8,40})/?$','i').exec(href);
+      if(!match || element.getAttribute('dt-eid')!=='poster' || !(element.getAttribute('dt-params')||'').includes('mod_id=roll_poster')) return;
+      const item={provider:'wetv',originalId:match[1],title:'',sourceUrl:ORIGIN+href};current=item;
+      element.onEndTag(()=>{ if(item.title && !items.has(item.originalId) && items.size<60)items.set(item.originalId,item);if(current===item)current=null; });
+    },
+    text(chunk) { if(filter && filter.text.length<150) filter.text+=chunk.text; }
+  };
+  const images={element(element){
+    if(!current) return;
+    current.title=cleanText(element.getAttribute('alt')||'',240);
+    try {
+      const src=new URL(element.getAttribute('src')||'',ORIGIN);
+      if(src.protocol==='https:' && ['wetv.vip','puui.wetvinfo.com','puui.qpic.cn','vcover-vt-pic.wetvinfo.com','vcover-vt-pic.puui.qpic.cn'].includes(src.hostname) && !src.username && !src.password && !src.port) current.coverUrl=src.href;
+    } catch {}
+  }};
+  await new Rewriter().on('a[href]',handlers).on('a[href] img',images).transform(fetched.html).arrayBuffer();
+  if(!channelVerified || !accessVerified) return {provider:'wetv',error:'provider_filter_unverified'};
+  return {provider:'wetv',channel,access,items:[...items.values()],catalogSource:'explore'};
+}
+
 function episodeAccess(entry) {
   const status=entry?.default_pay_status;
   if(status===8 && entry.isFree===true) return 'free';

@@ -357,11 +357,14 @@ private sealed interface CatalogState {
     data class Ready(val titles: List<SourceTitle>) : CatalogState
     data object Unavailable : CatalogState
 }
-private suspend fun loadProviderCatalog(provider: String, language: AppLanguage): CatalogState = withContext(Dispatchers.IO) {
+private suspend fun loadProviderCatalog(provider: String, language: AppLanguage, wetvChannel: String = "collection", wetvAccess: String = "free"): CatalogState = withContext(Dispatchers.IO) {
     val route = when(provider) { "netshort", "shortmax", "flickreels", "reelshort", "moboreels", "sereal", "wetv" -> provider; else -> return@withContext CatalogState.Unavailable }
     var connection: HttpURLConnection? = null
     try {
-        connection = (URL("https://cinvo.zevo.biz.id/api/v1/providers/$route/catalog?release=2&lang=${if(language==AppLanguage.ID) "id" else "en"}").openConnection() as HttpURLConnection).apply {
+        val lang=if(language==AppLanguage.ID) "id" else "en"
+        val explore=provider=="wetv" && wetvChannel in setOf("all","series","variety","movies","anime","documentary","children") && wetvAccess in setOf("all","free","vip")
+        val endpoint=if(explore) "explore?channel=$wetvChannel&access=$wetvAccess&lang=$lang" else "catalog?release=2&lang=$lang"
+        connection = (URL("https://cinvo.zevo.biz.id/api/v1/providers/$route/$endpoint").openConnection() as HttpURLConnection).apply {
             connectTimeout = 10000; readTimeout = 15000; instanceFollowRedirects = false
             requestMethod = "GET"; setRequestProperty("Accept", "application/json")
         }
@@ -402,12 +405,12 @@ private suspend fun loadProviderCatalog(provider: String, language: AppLanguage)
                 val playback: String? = null
                 val cover = item.optString("coverUrl").takeIf { candidate ->
                     val image = Uri.parse(candidate)
-                    image.scheme == "https" && image.host in listOf("awscover.netshort.com", "akamai-static.shorttv.live", "shortweb-banner.shorttv.live", "zshipubcf.farsunpteltd.com", "v-img.crazymaplestudios.com", "video-cdn3.cdreader.com", "static.serealshort.com", "puui.wetvinfo.com", "puui.qpic.cn", "vcover-vt-pic.wetvinfo.com") && image.userInfo == null
+                    image.scheme == "https" && image.host in listOf("awscover.netshort.com", "akamai-static.shorttv.live", "shortweb-banner.shorttv.live", "zshipubcf.farsunpteltd.com", "v-img.crazymaplestudios.com", "video-cdn3.cdreader.com", "static.serealshort.com", "puui.wetvinfo.com", "puui.qpic.cn", "vcover-vt-pic.wetvinfo.com", "vcover-vt-pic.puui.qpic.cn") && image.userInfo == null
                 }
                 SourceTitle(provider, id, title, link, playback, cover, category = item.optString("category").takeIf { provider == "wetv" && it in setOf("Drama", "Mini Series") })
             }
         }.distinctBy { it.key }
-        if (titles.isEmpty()) CatalogState.Unavailable else CatalogState.Ready(titles)
+        if (titles.isEmpty() && !explore) CatalogState.Unavailable else CatalogState.Ready(titles)
     } catch (_: Exception) { CatalogState.Unavailable } finally { connection?.disconnect() }
 }
 
@@ -605,7 +608,9 @@ class MainActivity : ComponentActivity() {
     var showLibrary by remember { mutableStateOf(false) }
     val homeScope = rememberCoroutineScope()
     var shortLoading by remember { mutableStateOf(false) }
-    LaunchedEffect(provider, reload, language, showHome) { if(!showHome) { state = CatalogState.Loading; state = loadProviderCatalog(provider.id, language) } }
+    var wetvChannel by remember { mutableStateOf("collection") }
+    var wetvAccess by remember { mutableStateOf("free") }
+    LaunchedEffect(provider, reload, language, showHome, wetvChannel, wetvAccess) { if(!showHome) { state = CatalogState.Loading; state = loadProviderCatalog(provider.id, language, wetvChannel, wetvAccess) } }
     var selected by remember { mutableStateOf<SourceTitle?>(null) }
     var playing by remember { mutableStateOf<ReelSession?>(null) }
     var playingWeTV by remember { mutableStateOf<ReelSession?>(null) }
@@ -648,7 +653,7 @@ class MainActivity : ComponentActivity() {
     }
     var selectedCategory by remember(provider.id) { mutableStateOf("all") }
     val allTitles = (state as? CatalogState.Ready)?.titles.orEmpty()
-    val categories = if(provider.id=="wetv") listOf("Mini Series","Drama").filter { category -> allTitles.any { it.category==category } } else emptyList()
+    val categories = if(provider.id=="wetv" && wetvChannel=="collection") listOf("Mini Series","Drama").filter { category -> allTitles.any { it.category==category } } else emptyList()
     val titles = allTitles.filter { matchesQuery(query, it.title, it.provider) && (selectedCategory=="all" || it.category==selectedCategory) }
     Surface(Modifier.fillMaxSize(),color=Background) {
         LazyColumn(modifier=Modifier.fillMaxSize().statusBarsPadding().testTag("catalog-list"),contentPadding=PaddingValues(bottom=36.dp)) {
@@ -691,6 +696,27 @@ class MainActivity : ComponentActivity() {
                 }
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(value=query,onValueChange={query=it},modifier=Modifier.fillMaxWidth().padding(horizontal=18.dp),singleLine=true,placeholder={Text(tr(language,"Cari judul...","Search titles..."),color=Muted,fontSize=13.sp)},leadingIcon={Text("⌕",color=Cyan,fontSize=22.sp)},shape=RoundedCornerShape(14.dp),colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=Panel,focusedContainerColor=Panel,unfocusedBorderColor=Color.Transparent,focusedBorderColor=Purple))
+                if(provider.id=="wetv") {
+                    Spacer(Modifier.height(14.dp))
+                    Text(tr(language,"Saluran WeTV","WeTV channels"),modifier=Modifier.padding(horizontal=20.dp),fontSize=12.sp,fontWeight=FontWeight.Bold,color=Color.White)
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=18.dp).testTag("wetv-channels"),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        listOf("collection","all","series","variety","movies","anime","documentary","children").forEach { channel ->
+                            val label=when(channel) { "collection" -> tr(language,"Koleksi CINVO","CINVO collection");"all" -> tr(language,"Semua","All");"series" -> tr(language,"Serial","TV Series");"variety" -> "Variety Show";"movies" -> tr(language,"Film","Movies");"anime" -> "Anime";"documentary" -> tr(language,"Dokumenter","Documentary");else -> tr(language,"Anak","Children") }
+                            Text(label,modifier=Modifier.clip(RoundedCornerShape(50.dp)).background(if(wetvChannel==channel) Pink.copy(alpha=.25f) else Panel).clickable { if(wetvChannel!=channel){state=CatalogState.Loading;wetvChannel=channel;selectedCategory="all"} }.testTag("wetv-channel-$channel").padding(horizontal=15.dp,vertical=9.dp),fontSize=11.sp,color=if(wetvChannel==channel) Color.White else Muted,fontWeight=FontWeight.Bold)
+                        }
+                    }
+                    if(wetvChannel!="collection") {
+                        Spacer(Modifier.height(10.dp))
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=18.dp).testTag("wetv-access-filters"),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            listOf("all","free","vip").forEach { access ->
+                                val label=when(access) { "all" -> tr(language,"Semua konten","All content");"free" -> tr(language,"Gratis","Free");else -> "VIP" }
+                                Text(label,modifier=Modifier.clip(RoundedCornerShape(50.dp)).background(if(wetvAccess==access) Purple.copy(alpha=.4f) else Panel).clickable { if(wetvAccess!=access){state=CatalogState.Loading;wetvAccess=access} }.testTag("wetv-access-$access").padding(horizontal=15.dp,vertical=9.dp),fontSize=11.sp,color=Color.White)
+                            }
+                        }
+                        Text(tr(language,"Halaman pertama WeTV; akses tiap episode dapat berbeda.","First page from WeTV; access may vary by episode."),modifier=Modifier.padding(start=20.dp,end=20.dp,top=8.dp),fontSize=10.sp,color=Muted)
+                    }
+                }
                 if(categories.isNotEmpty()) {
                     Spacer(Modifier.height(14.dp))
                     Text(tr(language,"Kategori WeTV","WeTV categories"),modifier=Modifier.padding(horizontal=20.dp),fontSize=12.sp,fontWeight=FontWeight.Bold,color=Color.White)
@@ -993,7 +1019,7 @@ class MainActivity : ComponentActivity() {
                         CinvoPosterImage(title.coverUrl,modifier=Modifier.fillMaxSize())
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("CINVO  ·  SHORT DRAMA",color=Pink,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=.8.sp)
+                        Text(if(title.provider=="wetv") "CINVO  ·  WETV" else "CINVO  ·  SHORT DRAMA",color=Pink,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=.8.sp)
                         Spacer(Modifier.height(10.dp)); Text((state as? DetailState.Ready)?.value?.title ?: title.title,fontSize=22.sp,lineHeight=27.sp,fontWeight=FontWeight.Black)
                         Spacer(Modifier.height(12.dp)); Text(if ((state as? DetailState.Ready)?.value?.localized == true) tr(language,"Versi Indonesia dari "+(platforms.firstOrNull { it.id==title.provider }?.display ?: title.provider),"Indonesian version from "+(platforms.firstOrNull { it.id==title.provider }?.display ?: title.provider)) else tr(language,"Episode dan akses mengikuti sumber.","Episodes and access follow the source."),fontSize=12.sp,lineHeight=17.sp,color=Muted)
                     }
