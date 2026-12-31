@@ -159,6 +159,7 @@ class HomeScreenTest {
         compose.onAllNodesWithText("WETV · MINI SERIES")[0].performClick()
         compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("Buka pemutar resmi WeTV", substring=true).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithText("Buka pemutar resmi WeTV", substring=true)[0].performClick()
+        compose.onNodeWithTag("player-preparing").assertIsDisplayed()
         compose.waitUntil(timeoutMillis = 20000) {
             var found=false
             compose.runOnIdle { found = findWebView(compose.activity.window.decorView)?.url?.startsWith("https://wetv.vip/") == true }
@@ -191,6 +192,7 @@ class HomeScreenTest {
         assertTrue("WeTV must expose initial and final video states",initial.size >= 5 && final.size >= 5)
         assertTrue("WeTV video must have non-zero dimensions",(final.getOrNull(0)?.toIntOrNull() ?: 0) > 0 && (final.getOrNull(1)?.toIntOrNull() ?: 0) > 0)
         assertTrue("WeTV video position must advance by at least two seconds",(final.getOrNull(2)?.toDoubleOrNull() ?: 0.0) - (initial.getOrNull(2)?.toDoubleOrNull() ?: 0.0) >= 2.0)
+        compose.waitUntil(timeoutMillis=15000) { compose.onAllNodesWithTag("player-preparing").fetchSemanticsNodes().isEmpty() }
         val snapshot=AtomicReference("")
         val done=CountDownLatch(1)
         compose.runOnIdle {
@@ -241,6 +243,7 @@ class HomeScreenTest {
         compose.onAllNodesWithText("${provider.uppercase()} · SHORT DRAMA")[0].performClick()
         compose.waitUntil(timeoutMillis=30000) { compose.onAllNodesWithTag("official-player").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("official-player").performClick()
+        compose.onNodeWithTag("player-preparing").assertIsDisplayed()
         compose.waitUntil(timeoutMillis=30000) {
             var loaded=false
             compose.runOnIdle { loaded=findWebView(compose.activity.window.decorView)?.url?.startsWith("https://") == true }
@@ -266,6 +269,7 @@ class HomeScreenTest {
         assertTrue("$provider video must advance",parsed.optDouble("time") >= 2)
         assertTrue("$provider player must enter focused view",parsed.optBoolean("focus"))
         assertTrue("$provider video must fill most of the screen",parsed.optDouble("videoRectHeight") >= parsed.getJSONArray("viewport").optDouble(1)*0.8)
+        compose.waitUntil(timeoutMillis=15000) { compose.onAllNodesWithTag("player-preparing").fetchSemanticsNodes().isEmpty() }
         assertOfficialBrandAndDonation()
     }
     @Test fun probeOfficialShortmaxPage() { probeOfficialPlayer("ShortMax") }

@@ -3,6 +3,15 @@ package id.zevo.cinvo
 import org.json.JSONObject
 
 internal object OfficialPlayerLayout {
+    val readinessScript = """(() => {
+        const video=document.querySelector('video');
+        const root=document.querySelector('[data-cinvo-player=true]');
+        if(!video || !root || !root.contains(video) || !document.documentElement.classList.contains('cinvo-focus')) return false;
+        if(video.paused && !video.error && !video.ended && video.readyState>=2) { const play=video.play(); if(play && play.catch) play.catch(()=>{}); }
+        const rect=root.getBoundingClientRect();
+        const visible=getComputedStyle(root).visibility!=='hidden' && getComputedStyle(root).display!=='none';
+        return visible && rect.width>=innerWidth*.8 && rect.height>=innerHeight*.8 && video.videoWidth>0 && video.videoHeight>0 && video.readyState>=2 && !video.paused && !video.error && !video.ended;
+    })()""".trimIndent()
     fun script(provider: String): String? {
         val selector = when(provider) {
             "wetv" -> "#player-wrapper"

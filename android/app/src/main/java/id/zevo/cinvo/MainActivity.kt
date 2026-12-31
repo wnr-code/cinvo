@@ -429,9 +429,10 @@ private val platforms = listOf(
         "netshort"->R.drawable.provider_netshort;"flickreels"->R.drawable.provider_flickreels
         "moboreels"->R.drawable.provider_moboreels;"sereal"->R.drawable.provider_sereal
         "shortmax"->R.drawable.provider_shortmax;"reelshort"->R.drawable.provider_reelshort
+        "wetv"->R.drawable.wetv_logo
         else->null
     }
-    if(res!=null) Image(painterResource(res),contentDescription=null,modifier=Modifier.size(size).clip(RoundedCornerShape(7.dp)),contentScale=ContentScale.Fit)
+    if(res!=null) Image(painterResource(res),contentDescription="${provider} logo",modifier=Modifier.size(size).clip(RoundedCornerShape(7.dp)),contentScale=ContentScale.Fit)
 }
 private enum class AppLanguage { ID, EN }
 private fun tr(language: AppLanguage, id: String, en: String) = if (language == AppLanguage.ID) id else en
@@ -549,13 +550,13 @@ class MainActivity : ComponentActivity() {
                 verticalAlignment=Alignment.CenterVertically
             ) {
                 listOf(
+                    "WeTV" to "",
                     "NetShort" to "https://play-lh.googleusercontent.com/pcsb/AEecphZAe4EayqYMAhxoqQZJH2MGB7d1Jw8gaNdsWF8WNd7YXABtjV6qPIRzUu4AEzFFmZG9CB4TMTYNlnBEBeBPmUAEjIxQUa4E=w96-h96",
                     "ShortMax" to "https://play-lh.googleusercontent.com/qFAWc6vT4KKSCK_SAek_9Zr8Q1KQ7wHxLB_AT1pU6fqRFHvUPU7R1ZtlUqD0qdOF17M5jGI50qbJ4n7JQ2FOrto=w96-h96",
                     "FlickReels" to "https://play-lh.googleusercontent.com/CmQ5EeRcDO_gIzXMTCcgdleypz8fJtQFX2q4rE5P_cmP5cTzV58rFoZy9m0VJueR9uME098gvcW3GBw6wFS-=w96-h96",
                     "ReelShort" to "https://play-lh.googleusercontent.com/mzo4PnyNudAfdPmD7kPGoX0-OWqPgngejYRmiEkva1WCPvLfnA5n7CQWYJErwFGnGw-cg4zBXf8JOVVtrKM0HmI=w96-h96",
                     "MoboReels" to "https://play-lh.googleusercontent.com/ddOvSpN--bMJGQ7ZBPLneDDYR7AjSQNPXyYyvMW9rucIK2i-wYS3VKkJkAEEOWRH_ZLKnQb7PscTE_sKzy0H=w96-h96",
                     "Sereal+" to "https://play-lh.googleusercontent.com/KY2Nj9t9YPWHCca9L-bE7i9kS7B18A91zq1q4dgjKLbJO159r5kr2gyVrSBWmU7DCgf9cMcz__jsu9UicD0xrw=w96-h96",
-                    "WeTV" to "https://play-lh.googleusercontent.com/5JLdeSShdqWgjwNk1Abeof3jjlSQghP3BM_5W-y0WBMtMI0AZYe2GnXwKVFUWqdX2ZwlQ4LkRAnWbnRM7Dcg=w96-h96"
                 ).forEach { (name, logoUrl) ->
                     Column(
                         horizontalAlignment=Alignment.CenterHorizontally,
@@ -674,7 +675,7 @@ class MainActivity : ComponentActivity() {
                     platforms.filter { it.ready && it.id !in listOf("shortmax","reelshort") }.forEach { source ->
                         val active = provider.id == source.id
                         Row(Modifier.clip(RoundedCornerShape(50)).background(if(active) Pink.copy(alpha=.25f) else Panel).clickable { if(provider != source){state=CatalogState.Loading;provider=source;query=""} }.semantics { contentDescription="Platform ${source.display}" }.padding(horizontal=8.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {
-                            Text(if(active) "●  " else "○  ",color=if(active) Pink else Muted,fontSize=9.sp)
+                            ProviderLogo(source.id,20.dp);Spacer(Modifier.width(6.dp))
                             Text(source.display,modifier=Modifier.clearAndSetSemantics { },color=if(active) Color.White else Muted,fontSize=10.sp,fontWeight=FontWeight.Bold,maxLines=1)
                         }
                     }
@@ -860,7 +861,7 @@ class MainActivity : ComponentActivity() {
                     Column(Modifier.weight(1f)){Text(tr(language,"JELAJAHI PLATFORM","EXPLORE PLATFORMS"),fontSize=9.sp,color=Pink,fontWeight=FontWeight.Bold,letterSpacing=1.sp);Text(tr(language,"Cerita untuk setiap suasana","Stories for every mood"),fontSize=16.sp,color=Color.White,fontWeight=FontWeight.Bold)}
                 }
                 Spacer(Modifier.height(10.dp));LazyRow(contentPadding=PaddingValues(horizontal=18.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    items(sources,key={it.id}) { source -> Text(source.display,modifier=Modifier.clip(RoundedCornerShape(50)).background(Panel).clickable { onBrowse(source.id) }.padding(horizontal=15.dp,vertical=9.dp),fontSize=11.sp,color=Color.White,fontWeight=FontWeight.Bold) }
+                    items(sources,key={it.id}) { source -> Row(modifier=Modifier.clip(RoundedCornerShape(50)).background(Panel).clickable { onBrowse(source.id) }.padding(horizontal=12.dp,vertical=7.dp),verticalAlignment=Alignment.CenterVertically) { ProviderLogo(source.id,22.dp);Spacer(Modifier.width(6.dp));Text(source.display,fontSize=11.sp,color=Color.White,fontWeight=FontWeight.Bold) } }
                 }
                 Spacer(Modifier.height(10.dp))
             }
@@ -1023,6 +1024,45 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@Composable private fun OfficialPreparationWatcher(view: WebView?, preparing: Boolean, attempt: Int, onReady: () -> Unit, onSlow: () -> Unit) {
+    val readyCallback by rememberUpdatedState(onReady)
+    val slowCallback by rememberUpdatedState(onSlow)
+    LaunchedEffect(view,preparing,attempt) {
+        if(view==null || !preparing) return@LaunchedEffect
+        var active=true
+        val started=android.os.SystemClock.elapsedRealtime()
+        try {
+            while(true) {
+                view.evaluateJavascript(OfficialPlayerLayout.readinessScript) { result -> if(active && result=="true") readyCallback() }
+                if(android.os.SystemClock.elapsedRealtime()-started>=30000) slowCallback()
+                delay(1000)
+            }
+        } finally { active=false }
+    }
+}
+
+@Composable private fun PlayerPreparationScreen(provider: String, language: AppLanguage, slow: Boolean = false, failed: Boolean = false, onRetry: (() -> Unit)? = null, onPage: (() -> Unit)? = null, onBack: (() -> Unit)? = null) {
+    Box(Modifier.fillMaxSize().background(Background).clickable { }.testTag("player-preparing"),contentAlignment=Alignment.Center) {
+        Column(Modifier.fillMaxWidth().padding(horizontal=32.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+            Image(painterResource(R.drawable.cinvo_brand),contentDescription="CINVO logo",modifier=Modifier.size(94.dp),contentScale=ContentScale.Fit)
+            Spacer(Modifier.height(18.dp))
+            Text("CINVO",color=Color.White,fontSize=24.sp,fontWeight=FontWeight.Black,letterSpacing=3.sp)
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment=Alignment.CenterVertically) { ProviderLogo(provider,24.dp);Spacer(Modifier.width(8.dp));Text(provider.uppercase(),color=Cyan,fontWeight=FontWeight.Bold,fontSize=12.sp) }
+            Spacer(Modifier.height(20.dp))
+            Text(if(failed) tr(language,"Video belum dapat disiapkan","Video could not be prepared") else if(slow) tr(language,"Video masih disiapkan","Still preparing the video") else tr(language,"Menyiapkan pemutaran layar penuh…","Preparing fullscreen playback…"),color=Color.White,fontWeight=FontWeight.Bold)
+            Spacer(Modifier.height(9.dp))
+            Text(if(slow || failed) tr(language,"Sumber mungkin memerlukan tindakan atau masuk akun.","The source may require an action or sign-in.") else tr(language,"Mohon tunggu sebentar","Please wait a moment"),color=Muted,fontSize=12.sp)
+            Spacer(Modifier.height(24.dp))
+            PosterShimmer(Modifier.fillMaxWidth(.8f).height(8.dp).clip(RoundedCornerShape(8.dp)))
+            Spacer(Modifier.height(8.dp));PosterShimmer(Modifier.fillMaxWidth(.55f).height(8.dp).clip(RoundedCornerShape(8.dp)))
+            if((slow || failed) && onRetry!=null) TextButton(onClick=onRetry) { Text(tr(language,"Coba lagi","Try again"),color=Cyan) }
+            if(onPage!=null) TextButton(onClick=onPage) { Text(tr(language,"Buka halaman / akun","Open page / account"),color=Muted,fontSize=12.sp) }
+            if(onBack!=null) TextButton(onClick=onBack) { Text(tr(language,"Kembali","Back"),color=Muted,fontSize=12.sp) }
+        }
+    }
+}
+
 @Composable private fun ArchivedOfficialPlayer(provider: String, url: String, language: AppLanguage, onBack: () -> Unit) {
     val safeUrl = remember(provider, url) {
         val uri = Uri.parse(url)
@@ -1035,6 +1075,11 @@ class MainActivity : ComponentActivity() {
     val officialMonitor=remember(provider,url) { WeTVMonitor { officialState=it } }
     DisposableEffect(officialMonitor) { onDispose { officialMonitor.stop() } }
     var focusOfficial by remember(provider,url) { mutableStateOf(true) }
+    var preparing by remember(provider,url) { mutableStateOf(true) }
+    var slow by remember(provider,url) { mutableStateOf(false) }
+    var pageFailure by remember(provider,url) { mutableStateOf(false) }
+    var attempt by remember(provider,url) { mutableIntStateOf(0) }
+    OfficialPreparationWatcher(currentOfficialView,preparing,attempt,onReady={preparing=false},onSlow={slow=true})
     DisposableEffect(activity) {
         val controller=activity?.window?.let { WindowCompat.getInsetsController(it,it.decorView) }
         controller?.hide(WindowInsetsCompat.Type.systemBars())
@@ -1053,6 +1098,18 @@ class MainActivity : ComponentActivity() {
                 settings.mixedContentMode=android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 webChromeClient=android.webkit.WebChromeClient()
                 webViewClient=object:WebViewClient() {
+                    override fun onPageStarted(view: WebView, pageUrl: String, favicon: android.graphics.Bitmap?) {
+                        super.onPageStarted(view,pageUrl,favicon)
+                        if(focusOfficial) { preparing=true;slow=false;pageFailure=false;attempt++ }
+                    }
+                    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
+                        super.onReceivedError(view,request,error)
+                        if(request.isForMainFrame) pageFailure=true
+                    }
+                    override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                        super.onReceivedHttpError(view,request,response)
+                        if(request.isForMainFrame && response.statusCode>=400) pageFailure=true
+                    }
                     override fun onPageFinished(view: WebView, pageUrl: String) {
                         super.onPageFinished(view, pageUrl)
                         val page = Uri.parse(pageUrl)
@@ -1097,7 +1154,8 @@ class MainActivity : ComponentActivity() {
         }, onRelease={ view -> officialMonitor.stop();if(currentOfficialView===view)currentOfficialView=null;view.stopLoading();view.loadUrl("about:blank");view.clearHistory();view.removeAllViews();view.destroy() })
         if(focusOfficial && (officialState?.width ?: 0)>0 && (officialState?.height ?: 0)>0 && (officialState?.error ?: 0)==0) OfficialPlayerBrand(language,officialState!!.width.toFloat()/officialState!!.height)
         TextButton(onClick=onBack,modifier=Modifier.align(Alignment.TopStart).statusBarsPadding(),colors=ButtonDefaults.textButtonColors(contentColor=Color.White)) { Text("‹") }
-        TextButton(onClick={focusOfficial=!focusOfficial;currentOfficialView?.evaluateJavascript("window.__cinvoSetFocus?.("+focusOfficial+")",null)},modifier=Modifier.align(Alignment.BottomStart).padding(start=8.dp,bottom=8.dp).background(Color.Black.copy(alpha=.55f),RoundedCornerShape(18.dp))) { Text(if(focusOfficial) tr(language,"Halaman / akun","Page / account") else tr(language,"Layar video","Video view"),color=Color.White,fontSize=11.sp) }
+        TextButton(onClick={focusOfficial=!focusOfficial;currentOfficialView?.evaluateJavascript("window.__cinvoSetFocus?.("+focusOfficial+")",null);if(focusOfficial){preparing=true;slow=false;attempt++}},modifier=Modifier.align(Alignment.BottomStart).padding(start=8.dp,bottom=8.dp).background(Color.Black.copy(alpha=.55f),RoundedCornerShape(18.dp))) { Text(if(focusOfficial) tr(language,"Halaman / akun","Page / account") else tr(language,"Layar video","Video view"),color=Color.White,fontSize=11.sp) }
+        if(safeUrl!=null && preparing) PlayerPreparationScreen(provider,language,slow,pageFailure || (officialState?.error ?: 0)>0,onRetry={slow=false;pageFailure=false;attempt++;currentOfficialView?.reload()},onPage={preparing=false;focusOfficial=false;currentOfficialView?.evaluateJavascript("window.__cinvoSetFocus?.(false)",null)},onBack=onBack)
     }
 }
 
@@ -1109,6 +1167,10 @@ class MainActivity : ComponentActivity() {
     var pageFailure by remember(url) { mutableStateOf(false) }
     var hidePlayerError by remember(url) { mutableStateOf(false) }
     var currentWebView by remember(url) { mutableStateOf<WebView?>(null) }
+    var preparing by remember(url) { mutableStateOf(true) }
+    var slow by remember(url) { mutableStateOf(false) }
+    var attempt by remember(url) { mutableIntStateOf(0) }
+    OfficialPreparationWatcher(currentWebView,preparing,attempt,onReady={preparing=false},onSlow={slow=true})
     val monitor = remember(url) { WeTVMonitor { playbackState=it } }
     LaunchedEffect(playbackState?.error, pageFailure) {
         if ((playbackState?.error ?: 0) > 0 || pageFailure) Diagnostics.videoFailure(activity ?: return@LaunchedEffect, "wetv")
@@ -1149,6 +1211,7 @@ class MainActivity : ComponentActivity() {
                                 pageFailure=false
                                 hidePlayerError=false
                                 playbackState=null
+                                if(focusWeTV) { preparing=true;slow=false;attempt++ }
                             }
                             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
                                 super.onReceivedError(view, request, error)
@@ -1219,12 +1282,13 @@ class MainActivity : ComponentActivity() {
                     TextButton(onClick={hidePlayerError=true}) { Text(tr(language,"Tutup","Close"),color=Muted) }
                 }
             }
-            TextButton(onClick={focusWeTV=!focusWeTV;currentWebView?.evaluateJavascript("window.__cinvoSetFocus?.("+focusWeTV+")",null)},modifier=Modifier.align(Alignment.BottomStart).padding(start=8.dp,bottom=8.dp).background(Color.Black.copy(alpha=.55f),RoundedCornerShape(18.dp))) { Text(if(focusWeTV) tr(language,"Halaman / akun","Page / account") else tr(language,"Layar video","Video view"),color=Color.White,fontSize=11.sp) }
+            TextButton(onClick={focusWeTV=!focusWeTV;currentWebView?.evaluateJavascript("window.__cinvoSetFocus?.("+focusWeTV+")",null);if(focusWeTV){preparing=true;slow=false;attempt++}},modifier=Modifier.align(Alignment.BottomStart).padding(start=8.dp,bottom=8.dp).background(Color.Black.copy(alpha=.55f),RoundedCornerShape(18.dp))) { Text(if(focusWeTV) tr(language,"Halaman / akun","Page / account") else tr(language,"Layar video","Video view"),color=Color.White,fontSize=11.sp) }
             TextButton(
                 onClick=onBack,
                 modifier=Modifier.align(Alignment.TopStart).padding(8.dp),
                 colors=ButtonDefaults.textButtonColors(contentColor=Color.White)
             ) { Text("‹") }
+            if(preparing) PlayerPreparationScreen("wetv",language,slow,pageFailure || (playbackState?.error ?: 0)>0,onRetry={slow=false;pageFailure=false;playbackState=null;attempt++;currentWebView?.reload()},onPage={preparing=false;focusWeTV=false;currentWebView?.evaluateJavascript("window.__cinvoSetFocus?.(false)",null)},onBack=onBack)
         }
     }
 }
@@ -1754,7 +1818,7 @@ private data class SubtitleTranslationConfig(val source: String, val target: Str
             })
             post { if (isAttachedToWindow) playerView=this }
         }},update={it.player=player},modifier=Modifier.fillMaxSize())
-        if(loading) CircularProgressIndicator(color=Cyan)
+        if((loading || (player!=null && !frameRendered)) && !error && !noFrameWarning && episode.locked==false) PlayerPreparationScreen(detail.source.provider,language)
         if(episode.locked==true || episode.locked==null || error) Column(Modifier.padding(horizontal=36.dp),horizontalAlignment=Alignment.CenterHorizontally) {
             Text(when { episode.locked==true -> tr(language,"Terkunci oleh sumber","Locked by source");episode.locked==null -> tr(language,"Status akses belum diketahui","Access status unknown");else -> tr(language,"Video belum dapat diputar","Video cannot be played yet") },color=Color.White,fontWeight=FontWeight.Bold)
             if(error) { Spacer(Modifier.height(8.dp));Text(tr(language,"Sumber belum dapat dimuat di CINVO.","The source cannot be loaded in CINVO."),color=Muted,fontSize=12.sp);TextButton(onClick={retry++}) { Text(tr(language,"Coba lagi","Try again"),color=Cyan) } }
