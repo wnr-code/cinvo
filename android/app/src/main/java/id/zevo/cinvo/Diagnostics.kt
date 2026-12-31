@@ -11,6 +11,7 @@ import androidx.work.Worker
 import androidx.work.WorkerParameters
 import java.net.HttpURLConnection
 import java.net.URL
+import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 
@@ -66,6 +67,11 @@ internal object Diagnostics {
         }
         if(shouldSchedule) schedule(app)
     }
+    internal fun reportPayload(event:String,stage:String?,version:String):ByteArray {
+        val payload=JSONObject().put("event",event).put("version",version)
+        if(stage!=null) payload.put("stage",stage)
+        return payload.toString().toByteArray(Charsets.UTF_8)
+    }
     internal fun pending(context:Context):Set<String> = synchronized(lock) {
         context.getSharedPreferences("cinvo_diagnostics",Context.MODE_PRIVATE).getStringSet("pending",emptySet()).orEmpty().filter{ entry -> val parts=entry.split('|');parts.size<=2 && parts[0] in allowed && (parts.size==1 || (parts[0].contains("video_failure") && parts[1] in stages)) }.toSet()
     }
@@ -99,8 +105,7 @@ class ReportRetryWorker(context:Context,params:WorkerParameters):Worker(context,
                     requestMethod="POST";connectTimeout=5000;readTimeout=20000;instanceFollowRedirects=false;doOutput=true
                     setRequestProperty("Content-Type","application/json")
                 }
-                val stageJson=if(stage==null) "" else ",\"stage\":\"$stage\""
-                connection.outputStream.use { it.write("{\"event\":\"$event\",\"version\":\"${BuildConfig.VERSION_NAME}\"$stageJson}".toByteArray(Charsets.UTF_8)) }
+                connection.outputStream.use { it.write(Diagnostics.reportPayload(event,stage,BuildConfig.VERSION_NAME)) }
                 if(connection.responseCode==202 || connection.responseCode==429) Diagnostics.delivered(applicationContext,entry) else retry=true
             } catch (_:Exception) { retry=true } finally { connection?.disconnect() }
         }

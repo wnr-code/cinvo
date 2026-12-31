@@ -20,10 +20,12 @@ test('aggregates crash, video and image reports without identifiers',async()=>{
   assert.equal((await clientReport(req('{"event":"android_video_failure"}'),{LAPORAN_APP_KEY:'secret'},ctx,cache())).status,503);
  } finally {globalThis.fetch=old}
 });
-test('other existing reports preserve rate limit and retry on relay failure',async()=>{
- const env={LAPORAN_APP_KEY:'secret',DONATION_DB:db()},c=cache(),ctx={waitUntil:()=>{}};let calls=0;const old=globalThis.fetch;
- globalThis.fetch=async()=>{calls++;return new Response('',{status:503})};
- try {assert.equal((await clientReport(req('{"event":"android_caption_failure"}'),env,ctx,c)).status,503);assert.equal((await clientReport(req('{"event":"android_caption_failure"}'),env,ctx,c)).status,503);assert.equal(calls,2)} finally {globalThis.fetch=old}
+test('subtitle and caption events aggregate and retry when storage is unavailable',async()=>{
+ const store=db(),env={LAPORAN_APP_KEY:'secret',DONATION_DB:store},c=cache(),ctx={waitUntil:()=>{}};
+ assert.equal((await clientReport(req('{"event":"android_caption_failure"}'),env,ctx,c)).status,202);
+ assert.equal((await clientReport(req('{"event":"android_subtitle_track_failure"}'),env,ctx,c)).status,202);
+ const broken={prepare(){throw Error('unavailable')}};
+ assert.equal((await clientReport(req('{"event":"android_caption_failure"}'),{LAPORAN_APP_KEY:'secret',DONATION_DB:broken},ctx,cache())).status,503);
 });
 test('rejects missing limiter, missing IP, oversized payload and foreign origin',async()=>{
  const env={LAPORAN_APP_KEY:'secret',DONATION_DB:db()},ctx={waitUntil:()=>{}};

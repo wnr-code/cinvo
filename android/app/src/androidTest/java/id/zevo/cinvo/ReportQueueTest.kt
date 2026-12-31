@@ -3,11 +3,22 @@ package id.zevo.cinvo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
+import org.json.JSONObject
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ReportQueueTest {
+    @Test fun reportPayloadContainsOnlyValidJsonFields() {
+        val payload=JSONObject(String(Diagnostics.reportPayload("android_wetv_video_failure","login","0.3.0"),Charsets.UTF_8))
+        assertEquals("android_wetv_video_failure",payload.getString("event"))
+        assertEquals("0.3.0",payload.getString("version"))
+        assertEquals("login",payload.getString("stage"))
+        assertEquals(3,payload.length())
+        val withoutStage=JSONObject(String(Diagnostics.reportPayload("android_crash",null,"0.3.0"),Charsets.UTF_8))
+        assertEquals(2,withoutStage.length())
+        assertFalse(withoutStage.has("stage"))
+    }
     @Test fun queueStoresOnlyCategoriesAndRemovesOnlyDeliveredItem() {
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val prefs=context.getSharedPreferences("cinvo_diagnostics",0)

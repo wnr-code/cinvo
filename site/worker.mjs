@@ -17,9 +17,8 @@ import { getSerealDetail, getSerealPlayback } from "./sereal-detail.mjs";
 import { getShortmaxDetail } from "./shortmax-detail.mjs";
 import { handleShortmaxProxy } from "./shortmax-proxy.mjs";
 import { getFlickreelsDetail, getFlickreelsPlayback } from "./flickreels-detail.mjs";
-import { reportServerFailure } from "./report-relay.mjs";
 import { clientReport } from "./client-report.mjs";
-import { flushReportAggregates, flushOnTraffic } from "./report-aggregate.mjs";
+import { flushReportAggregates, flushOnTraffic, queueBackendReport } from "./report-aggregate.mjs";
 import { archiveCatalog } from "./archive-catalog.mjs";
 import { getPublicCatalog } from "./public-catalog.mjs";
 import { mergeFlickreelsCatalog, flickreelsSnapshotFor } from "./flickreels-catalog.mjs";
@@ -30,12 +29,12 @@ function queueProviderFailure(ctx, env, provider, operation, result) {
   const ignored = new Set(["invalid_path","invalid_episode","episode_not_found","source_locked","access_unknown"]);
   if (!result?.error || ignored.has(result.error) || !env?.LAPORAN_APP_KEY || !ctx?.waitUntil) return;
   const event = `provider_${provider}_${operation}_failure`;
-  ctx.waitUntil(reportServerFailure(event, env, Date.now(), fetch, 4000));
+  ctx.waitUntil(queueBackendReport(env,event));
 }
 
 export default { async scheduled(controller,env,ctx) { ctx.waitUntil(flushReportAggregates(env)); }, async fetch(request, env, ctx) {
   const url = new URL(request.url);
-  if ((url.pathname === "/" || url.pathname === "/api/v1/client-report") && ctx?.waitUntil) ctx.waitUntil(flushOnTraffic(env));
+  if ((url.pathname === "/" || url.pathname === "/api/v1/client-report" || url.pathname.startsWith("/api/v1/providers/")) && ctx?.waitUntil) ctx.waitUntil(flushOnTraffic(env));
   if (url.pathname === "/api/v1/client-report") return clientReport(request, env, ctx);
   if (url.pathname === "/api/zevo-pay/webhook") return handlePaymentWebhook(request, env);
   if (url.pathname === "/api/donasi/metode") return donationMethods(request, env);

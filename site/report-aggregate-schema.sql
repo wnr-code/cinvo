@@ -12,3 +12,7 @@ CREATE TABLE IF NOT EXISTS cinvo_report_buckets (
   PRIMARY KEY (event, stage, version, bucket)
 );
 CREATE INDEX IF NOT EXISTS cinvo_report_pending ON cinvo_report_buckets(sent_at, bucket, lease_until);
+CREATE TABLE IF NOT EXISTS cinvo_report_dispatch_budget (
+  bucket INTEGER PRIMARY KEY,
+  attempts INTEGER NOT NULL
+);
