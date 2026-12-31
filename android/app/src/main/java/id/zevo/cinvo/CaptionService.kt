@@ -32,23 +32,38 @@ internal class CaptionService : Service() {
         previous?.cancel()
         job = scope.launch {
             previous?.join()
+            var stage = "speech_model"
             try {
                 send(receiver, PREPARING)
                 val modelDir = OfflineSpeechModel.prepare(applicationContext, language)
                 val translator = LocalCaptionTranslator(if (language == SpeechLanguage.CHINESE) "zh" else "en")
                 try {
+                    stage = "translation_model"
                     translator.prepare(wifiOnly = false)
                     send(receiver, PROCESSING)
+                    stage = "speech_recognition"
                     transcribeEpisodeAudio(url, modelDir) { speech ->
+                        stage = "translation_inference"
                         val text = translator.translate(speech.text).trim()
+                        if (text.isBlank()) Diagnostics.send(applicationContext, "android_caption_translation_empty_result", mapOf("phase" to "translation_output", "source_language" to language.name))
                         if (text.isNotBlank() && text.length <= 1000) send(receiver, CUE, Bundle().apply {
                             putLong("start", speech.startMs); putLong("end", speech.endMs); putString("text", text)
                         })
+                        stage = "speech_recognition"
                     }
                     send(receiver, DONE)
                 } finally { translator.close() }
             } catch (cancelled: CancellationException) { throw cancelled }
-              catch (_: Exception) { send(receiver, ERROR) }
+              catch (_: Exception) {
+                  val event = when (stage) {
+                      "speech_model" -> "android_caption_speech_model_failure"
+                      "translation_model" -> "android_caption_translation_model_failure"
+                      "translation_inference" -> "android_caption_translation_inference_failure"
+                      else -> "android_caption_speech_recognition_failure"
+                  }
+                  Diagnostics.send(applicationContext, event, mapOf("phase" to stage, "source_language" to language.name))
+                  send(receiver, ERROR)
+              }
         }
         true
     })
