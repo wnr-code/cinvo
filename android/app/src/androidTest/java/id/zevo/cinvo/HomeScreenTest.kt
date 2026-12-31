@@ -429,8 +429,10 @@ class HomeScreenTest {
             original.set(player)
             if(player!=null) player.seekTo((player.duration-1500).coerceAtLeast(0L))
         }
-        compose.waitUntil(timeoutMillis=45000) { compose.onAllNodesWithTag("player-preparing").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("player-preparing").assertIsDisplayed()
+        compose.waitUntil(timeoutMillis=45000) {
+            val screen=compose.onRoot().fetchSemanticsNode().boundsInRoot
+            compose.onAllNodesWithTag("player-preparing").fetchSemanticsNodes().any { node -> val bounds=node.boundsInRoot;bounds.top<screen.bottom && bounds.bottom>screen.top && bounds.left<screen.right && bounds.right>screen.left }
+        }
         compose.waitUntil(timeoutMillis=45000) {
             showReelControls()
             compose.onAllNodesWithText("NETSHORT  ·  Episode 2",substring=false).fetchSemanticsNodes().isNotEmpty()
