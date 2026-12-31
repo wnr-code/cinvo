@@ -362,7 +362,7 @@ private sealed interface CatalogState {
     data class Ready(val titles: List<SourceTitle>, val hasNextPage:Boolean = false, val cachedSource:Boolean = false) : CatalogState
     data object Unavailable : CatalogState
 }
-private suspend fun loadProviderCatalog(provider: String, language: AppLanguage, wetvChannel: String = "collection", wetvAccess: String = "free", wetvPage: Int? = null, providerTrending:Boolean = false): CatalogState = withContext(Dispatchers.IO) {
+private suspend fun loadProviderCatalog(provider: String, language: AppLanguage, wetvChannel: String = "collection", wetvAccess: String = "free", wetvPage: Int? = null, providerTrending:Boolean = false, allowDeviceFallback:Boolean = true): CatalogState = withContext(Dispatchers.IO) {
     val route = when(provider) { "netshort", "shortmax", "flickreels", "reelshort", "moboreels", "sereal", "wetv" -> provider; else -> return@withContext CatalogState.Unavailable }
     var connection: HttpURLConnection? = null
     try {
@@ -383,7 +383,7 @@ private suspend fun loadProviderCatalog(provider: String, language: AppLanguage,
         if (json.optString("provider") != provider) return@withContext CatalogState.Unavailable
         var records = json.getJSONArray("items")
         var cachedSource=provider=="reelshort" && json.optString("catalogSource")=="snapshot"
-        if (cachedSource && json.optString("fallbackReason") == "source_refused") {
+        if (allowDeviceFallback && cachedSource && json.optString("fallbackReason") == "source_refused") {
             reelshortClientCatalog(language)?.let { live -> if(live.length()>0) { records=live;cachedSource=false } }
         }
         val titles = (0 until minOf(records.length(), 10000)).mapNotNull { index ->
@@ -960,7 +960,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
     }
 }
 
-@Composable private fun PosterShimmer(modifier: Modifier = Modifier) {
+@Composable private fun PosterShimmer(modifier: Modifier = Modifier,brandSize:androidx.compose.ui.unit.Dp? = null) {
     val transition = rememberInfiniteTransition(label="poster-shimmer")
     val shift by transition.animateFloat(
         initialValue=-1f,
@@ -975,8 +975,10 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
                 start=Offset(shift*420f,0f),
                 end=Offset((shift+1f)*420f,420f)
             )
-        )
-    )
+        ),contentAlignment=Alignment.Center
+    ) {
+        if(brandSize!=null) Image(painterResource(R.drawable.cinvo_brand),contentDescription=null,contentScale=ContentScale.Fit,modifier=Modifier.size(brandSize).clip(RoundedCornerShape(10.dp)).alpha(.72f).testTag("shimmer-cinvo-brand"))
+    }
 }
 
 @Composable private fun CinvoPosterImage(
@@ -999,13 +1001,13 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
             onError={ loading=false;onError?.invoke() },
             modifier=Modifier.fillMaxSize()
         )
-        if(loading) PosterShimmer(Modifier.fillMaxSize())
+        if(loading) PosterShimmer(Modifier.fillMaxSize(),brandSize=42.dp)
     }
 }
 
-@Composable private fun PosterLoadingCard(modifier: Modifier = Modifier) {
+@Composable internal fun PosterLoadingCard(modifier: Modifier = Modifier) {
     Column(modifier.width(114.dp).clip(RoundedCornerShape(14.dp)).background(Panel)) {
-        PosterShimmer(Modifier.fillMaxWidth().height(147.dp))
+        PosterShimmer(Modifier.fillMaxWidth().height(147.dp),brandSize=42.dp)
         Spacer(Modifier.height(8.dp))
         PosterShimmer(Modifier.fillMaxWidth(.78f).padding(horizontal=8.dp).height(9.dp))
         Spacer(Modifier.height(6.dp))
@@ -1021,7 +1023,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
                 Modifier.fillMaxWidth().padding(vertical=5.dp).clip(RoundedCornerShape(14.dp)).background(Panel).padding(14.dp),
                 verticalAlignment=Alignment.CenterVertically
             ) {
-                PosterShimmer(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)))
+                PosterShimmer(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)),brandSize=22.dp)
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(7.dp)) {
                     PosterShimmer(Modifier.fillMaxWidth(.46f).height(12.dp).clip(RoundedCornerShape(6.dp)))
@@ -1059,7 +1061,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
                 Spacer(Modifier.width(14.dp));Column { Text(tr(language,"Profil Tamu","Guest profile"),fontSize=18.sp,fontWeight=FontWeight.Black,color=Color.White);Spacer(Modifier.height(4.dp));Text(tr(language,"Data pustaka tersimpan di perangkat ini.","Library data stays on this device."),fontSize=11.sp,color=Muted,lineHeight=15.sp) }
             }
             Spacer(Modifier.height(14.dp))
-            Image(painterResource(R.drawable.cinvo_profile_donation),contentDescription=tr(language,"Donasi CINVO","Support CINVO"),contentScale=ContentScale.Fit,modifier=Modifier.fillMaxWidth().aspectRatio(836f/266f).clickable(role=Role.Button) { donationOpen=true }.testTag("profile-donation"))
+            Image(painterResource(R.drawable.cinvo_profile_donation),contentDescription=tr(language,"Donasi CINVO","Support CINVO"),contentScale=ContentScale.Fit,modifier=Modifier.fillMaxWidth(.68f).align(Alignment.CenterHorizontally).aspectRatio(836f/266f).clickable(role=Role.Button) { donationOpen=true }.testTag("profile-donation"))
             Spacer(Modifier.height(14.dp))
             ProfileMenu(R.drawable.ic_cinvo_heart,tr(language,"Pustaka saya","My library"),tr(language,"Judul yang disimpan","Saved titles")) { onLibrary("saved") }
             ProfileMenu(R.drawable.ic_cinvo_history,tr(language,"Riwayat tontonan","Watch history"),tr(language,"Lanjutkan cerita Anda","Continue your stories")) { onLibrary("history") }
@@ -1163,7 +1165,7 @@ private object PosterLookup {
     LaunchedEffect(language) {
         sources.forEach { catalogs[it.id]=CatalogState.Loading;trends[it.id]=CatalogState.Loading }
         supervisorScope { sources.forEach { source ->
-            launch { catalogs[source.id]=loadProviderCatalog(source.id,language) }
+            launch { catalogs[source.id]=loadProviderCatalog(source.id,language,allowDeviceFallback=false) }
             if(source.id in listOf("netshort","flickreels","moboreels","sereal")) launch { trends[source.id]=loadProviderCatalog(source.id,language,providerTrending=true) }
             if(source.id=="wetv") launch { trends[source.id]=loadProviderCatalog("wetv",language,"all","all",0) }
         } }

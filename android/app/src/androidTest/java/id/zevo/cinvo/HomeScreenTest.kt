@@ -139,7 +139,11 @@ class HomeScreenTest {
         compose.waitUntil(timeoutMillis=15000) { compose.onAllNodesWithTag("cinema-home").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Profil",substring=false).performClick()
         compose.onNodeWithTag("persistent-navigation").assertIsDisplayed()
-        compose.onNodeWithTag("profile-donation").performScrollTo().performClick()
+        compose.onNodeWithTag("profile-donation").performScrollTo().assertIsDisplayed()
+        val donationWidth=compose.onNodeWithTag("profile-donation").fetchSemanticsNode().size.width
+        val screenWidth=compose.onRoot().fetchSemanticsNode().size.width
+        assertTrue("Donation artwork should be smaller than the profile screen",donationWidth<screenWidth*.8f)
+        compose.onNodeWithTag("profile-donation").performClick()
         compose.onNodeWithText("Donasi CINVO").assertIsDisplayed()
         compose.onNodeWithText("✕").performClick()
         compose.onNodeWithTag("profile-providers").performScrollTo()
