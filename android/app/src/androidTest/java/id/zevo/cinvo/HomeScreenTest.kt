@@ -189,7 +189,7 @@ class HomeScreenTest {
         val focusedDone=CountDownLatch(1)
         compose.runOnIdle {
             val view=findWebView(compose.activity.window.decorView)
-            if(view==null) focusedDone.countDown() else view.evaluateJavascript("document.documentElement.classList.contains('cinvo-focus')") { value -> focused.set(value.orEmpty());focusedDone.countDown() }
+            if(view==null) focusedDone.countDown() else view.evaluateJavascript("(() => { const p=document.querySelector('#player-wrapper');return document.documentElement.classList.contains('cinvo-focus') && p && p.getBoundingClientRect().height>=innerHeight*0.8; })()") { value -> focused.set(value.orEmpty());focusedDone.countDown() }
         }
         assertTrue(focusedDone.await(5,TimeUnit.SECONDS) && focused.get()=="true")
     }
@@ -241,6 +241,7 @@ class HomeScreenTest {
         assertTrue("$provider video must have dimensions",parsed.optInt("width") > 0 && parsed.optInt("height") > 0 && parsed.optDouble("videoRectWidth") > 0 && parsed.optDouble("videoRectHeight") > 0)
         assertTrue("$provider video must advance",parsed.optDouble("time") >= 2)
         assertTrue("$provider player must enter focused view",parsed.optBoolean("focus"))
+        assertTrue("$provider video must fill most of the screen",parsed.optDouble("videoRectHeight") >= parsed.getJSONArray("viewport").optDouble(1)*0.8)
     }
     @Test fun probeOfficialShortmaxPage() { probeOfficialPlayer("ShortMax") }
     @Test fun probeOfficialReelshortPage() { probeOfficialPlayer("ReelShort") }
