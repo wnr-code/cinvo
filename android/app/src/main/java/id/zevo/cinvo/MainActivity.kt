@@ -1240,8 +1240,10 @@ private data class SubtitleTranslationConfig(val source: String, val target: Str
     Box(Modifier.fillMaxSize().background(Color.Black),contentAlignment=Alignment.Center) {
         if(player!=null) AndroidView(factory={PlayerView(it).apply {
             this.player=player;useController=true;controllerShowTimeoutMs=5000
-            setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility -> onControlsVisible(visibility == android.view.View.VISIBLE) })
-            playerView=this
+            setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility ->
+                post { if (isAttachedToWindow) onControlsVisible(visibility == android.view.View.VISIBLE) }
+            })
+            post { if (isAttachedToWindow) playerView=this }
         }},update={it.player=player},modifier=Modifier.fillMaxSize())
         if(loading) CircularProgressIndicator(color=Cyan)
         if(episode.locked==true || episode.locked==null || error) Column(Modifier.padding(horizontal=36.dp),horizontalAlignment=Alignment.CenterHorizontally) {
@@ -1284,7 +1286,7 @@ private data class SubtitleTranslationConfig(val source: String, val target: Str
             if(trackTranslated.isNotEmpty()) Text(trackTranslated, modifier=Modifier.align(Alignment.BottomCenter).padding(start=24.dp,end=24.dp,bottom=165.dp).background(Color.Black.copy(alpha=.72f),RoundedCornerShape(6.dp)).padding(horizontal=10.dp,vertical=5.dp).testTag("translated-track"),color=Color.White,fontSize=18.sp)
             if(controlsVisible && trackStatus.isNotEmpty()) Text(trackStatus,modifier=Modifier.align(Alignment.TopCenter).padding(start=12.dp,end=12.dp,top=130.dp).background(Color.Black.copy(alpha=.72f),RoundedCornerShape(6.dp)).padding(8.dp),color=Color.White,fontSize=11.sp)
             if(autoCaptionText.isNotEmpty()) Text(autoCaptionText, modifier=Modifier.align(Alignment.BottomCenter).padding(start=24.dp,end=24.dp,bottom=125.dp).background(Color.Black.copy(alpha=.72f),RoundedCornerShape(6.dp)).padding(horizontal=10.dp,vertical=5.dp).testTag("generated-caption"),color=Color.White,fontSize=18.sp)
-            if(autoCaptionStatusVisible && autoCaptionStatus.isNotEmpty()) Text(autoCaptionStatus,modifier=Modifier.align(Alignment.TopCenter).padding(start=12.dp,end=12.dp,top=105.dp).background(Color.Black.copy(alpha=.72f),RoundedCornerShape(6.dp)).padding(8.dp).testTag(autoTimeline.first()?.let { "caption-cue-${it.startMs}-${it.endMs}" } ?: "caption-status"),color=Color.White,fontSize=11.sp)
+            if((autoCaptionStatusVisible || controlsVisible) && autoCaptionStatus.isNotEmpty()) Text(autoCaptionStatus,modifier=Modifier.align(Alignment.TopCenter).padding(start=12.dp,end=12.dp,top=105.dp).background(Color.Black.copy(alpha=.72f),RoundedCornerShape(6.dp)).padding(8.dp).testTag(autoTimeline.first()?.let { "caption-cue-${it.startMs}-${it.endMs}" } ?: "caption-status"),color=Color.White,fontSize=11.sp)
             if(controlsVisible && isPlaying) Text(tr(language,"Memutar","Playing"),modifier=Modifier.align(Alignment.BottomEnd).padding(end=18.dp,bottom=85.dp).background(Color.Black.copy(alpha=.62f),RoundedCornerShape(8.dp)).padding(horizontal=8.dp,vertical=4.dp),color=Color.White,fontSize=10.sp)
             if(controlsVisible) Text(if(autoLanguage!=null) tr(language,"Terjemahan otomatis","Automatic translation") else if(subtitleSelected) (if(activeLabel=="Bahasa Indonesia") tr(language,"Subtitle Bahasa Indonesia aktif","Indonesian subtitles active") else "Subtitle: $activeLabel") else tr(language,"Subtitle belum aktif / tidak tersedia","Subtitles off or unavailable"),modifier=Modifier.align(Alignment.BottomStart).padding(start=18.dp,bottom=85.dp).background(Color.Black.copy(alpha=.62f),RoundedCornerShape(8.dp)).padding(horizontal=8.dp,vertical=4.dp),color=Color.White,fontSize=10.sp)
         }

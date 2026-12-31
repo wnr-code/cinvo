@@ -243,7 +243,7 @@ class HomeScreenTest {
     }
 
     @Test fun serealAutoTranslatedCaptionsAppearInPlayer() = verifyAutoCaption("Sereal+", "My L.A. Fireman", "SEREAL+ · SHORT DRAMA", "Inggris")
-    @Test fun moboreelsAutoTranslatedCaptionsAppearInPlayer() = verifyAutoCaption("MoboReels", "Menantu Terkuat Keluarga Milyarder", "MOBOREELS · SHORT DRAMA", "Mandarin")
+    @Test fun moboreelsAutoTranslatedCaptionsAppearInPlayer() = verifyAutoCaption("MoboReels", "Tawanan Cinta Sang Ratu Senjata", "MOBOREELS · SHORT DRAMA", "Mandarin")
     private fun verifyAutoCaption(provider: String, title: String, category: String, spokenLanguage: String) {
         openNetshort()
         compose.onNodeWithText("NetShort · ",substring=true).performClick()
