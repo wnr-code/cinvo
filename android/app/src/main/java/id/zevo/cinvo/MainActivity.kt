@@ -801,9 +801,9 @@ class MainActivity : ComponentActivity() {
     val catalogs=remember(language) { mutableStateMapOf<String,CatalogState>() }
     LaunchedEffect(language) {
         sources.forEach { catalogs[it.id]=CatalogState.Loading }
-        supervisorScope { sources.map { source -> async { source.id to loadProviderCatalog(source.id,language) } }.forEach { task ->
-            val (id,result)=task.await();catalogs[id]=result
-        } }
+        supervisorScope { sources.forEach { source -> launch {
+            catalogs[source.id]=loadProviderCatalog(source.id,language)
+        } } }
     }
     val featured= sources.flatMap { (catalogs[it.id] as? CatalogState.Ready)?.titles.orEmpty().take(20) }.filter { it.coverUrl!=null }.distinctBy { it.key }
     var currentKey by remember(language) { mutableStateOf<String?>(null) }
