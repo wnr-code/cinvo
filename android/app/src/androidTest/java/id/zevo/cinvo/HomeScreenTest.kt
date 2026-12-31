@@ -222,7 +222,7 @@ class HomeScreenTest {
         val headerFocusDone=CountDownLatch(1)
         compose.runOnIdle {
             val view=findWebView(compose.activity.window.decorView)
-            if(view==null) headerFocusDone.countDown() else view.evaluateJavascript("(() => { const h=document.querySelector('header.wetv-shell-header--mobile'); return !h || h.getClientRects().length===0; })()") { value -> headerFocus.set(value.orEmpty());headerFocusDone.countDown() }
+            if(view==null) headerFocusDone.countDown() else view.evaluateJavascript("(() => { const h=document.querySelector('header.wetv-shell-header--mobile,header[role=banner]'); return !h || h.getClientRects().length===0; })()") { value -> headerFocus.set(value.orEmpty());headerFocusDone.countDown() }
         }
         assertTrue("WeTV header should be hidden in video mode",headerFocusDone.await(5,TimeUnit.SECONDS) && headerFocus.get()=="true")
         assertOfficialBrandAndDonation()
@@ -231,7 +231,7 @@ class HomeScreenTest {
         val headerAccountDone=CountDownLatch(1)
         compose.runOnIdle {
             val view=findWebView(compose.activity.window.decorView)
-            if(view==null) headerAccountDone.countDown() else view.evaluateJavascript("(() => { const h=document.querySelector('header.wetv-shell-header--mobile'); return !h || h.getClientRects().length===0; })()") { value -> headerAccount.set(value.orEmpty());headerAccountDone.countDown() }
+            if(view==null) headerAccountDone.countDown() else view.evaluateJavascript("(() => { const h=document.querySelector('header.wetv-shell-header--mobile,header[role=banner]'); return !h || h.getClientRects().length===0; })()") { value -> headerAccount.set(value.orEmpty());headerAccountDone.countDown() }
         }
         assertTrue("WeTV header should stay hidden in page/account mode",headerAccountDone.await(5,TimeUnit.SECONDS) && headerAccount.get()=="true")
         val footerHidden=AtomicReference("")

@@ -15,7 +15,7 @@ internal class WeTVLogin {
         val poll=object:Runnable {
             override fun run() {
                 if(generation!=expected) return
-                view.evaluateJavascript("""(() => { if(location.origin!=='https://wetv.vip') return false; const target=document.querySelector('header[class*=wetv-shell-header] span.login[role=button]'); if(!target)return false;target.click();return true; })()""") { value ->
+                view.evaluateJavascript("""(() => { if(location.origin!=='https://wetv.vip') return false; const target=document.querySelector('header[class*=wetv-shell-header] span.login[role=button],header[role=banner] [dt-eid=profile_button][role=button]'); if(!target)return false;target.click();return true; })()""") { value ->
                     if(generation!=expected) return@evaluateJavascript
                     if(value=="true") done(true)
                     else if(++tries<24) handler.postDelayed(this,500)
