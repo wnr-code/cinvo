@@ -218,8 +218,22 @@ class HomeScreenTest {
             if(view==null) focusedDone.countDown() else view.evaluateJavascript("(() => { const p=document.querySelector('#player-wrapper');return document.documentElement.classList.contains('cinvo-focus') && p && p.getBoundingClientRect().height>=innerHeight*0.8; })()") { value -> focused.set(value.orEmpty());focusedDone.countDown() }
         }
         assertTrue(focusedDone.await(5,TimeUnit.SECONDS) && focused.get()=="true")
+        val headerFocus=AtomicReference("")
+        val headerFocusDone=CountDownLatch(1)
+        compose.runOnIdle {
+            val view=findWebView(compose.activity.window.decorView)
+            if(view==null) headerFocusDone.countDown() else view.evaluateJavascript("(() => { const h=document.querySelector('header.wetv-shell-header--mobile'); return !!h && h.getClientRects().length===0; })()") { value -> headerFocus.set(value.orEmpty());headerFocusDone.countDown() }
+        }
+        assertTrue("WeTV header should be hidden in video mode",headerFocusDone.await(5,TimeUnit.SECONDS) && headerFocus.get()=="true")
         assertOfficialBrandAndDonation()
         compose.onNodeWithText("Halaman / akun").performClick()
+        val headerAccount=AtomicReference("")
+        val headerAccountDone=CountDownLatch(1)
+        compose.runOnIdle {
+            val view=findWebView(compose.activity.window.decorView)
+            if(view==null) headerAccountDone.countDown() else view.evaluateJavascript("(() => { const h=document.querySelector('header.wetv-shell-header--mobile'); return !!h && h.getClientRects().length>0; })()") { value -> headerAccount.set(value.orEmpty());headerAccountDone.countDown() }
+        }
+        assertTrue("WeTV header should return in page/account mode",headerAccountDone.await(5,TimeUnit.SECONDS) && headerAccount.get()=="true")
         val footerHidden=AtomicReference("")
         val footerDone=CountDownLatch(1)
         compose.runOnIdle {
@@ -238,6 +252,15 @@ class HomeScreenTest {
             if(view==null) prefDone.countDown() else view.evaluateJavascript("localStorage.getItem('txp-history-definition')") { value -> preference.set(value.orEmpty());prefDone.countDown() }
         }
         assertTrue("The selected 720p preference must be stored",prefDone.await(5,TimeUnit.SECONDS) && preference.get()=="\"shd\"")
+        compose.onNodeWithTag("wetv-quality").performClick()
+        compose.onNodeWithText("144p",substring=false).performClick()
+        val lowPreference=AtomicReference("")
+        val lowPrefDone=CountDownLatch(1)
+        compose.runOnIdle {
+            val view=findWebView(compose.activity.window.decorView)
+            if(view==null) lowPrefDone.countDown() else view.evaluateJavascript("localStorage.getItem('txp-history-definition')") { value -> lowPreference.set(value.orEmpty());lowPrefDone.countDown() }
+        }
+        assertTrue("The selected 144p preference must be stored",lowPrefDone.await(5,TimeUnit.SECONDS) && lowPreference.get()=="\"ld\"")
         val clicked=AtomicReference("")
         val clickDone=CountDownLatch(1)
         compose.runOnIdle {
@@ -256,7 +279,7 @@ class HomeScreenTest {
         }
         assertTrue("WeTV episode 2 should play in focus",nextDone.await(5,TimeUnit.SECONDS) && next.get()=="true")
         val second=wetvVideoState().split('|')
-        assertTrue("The next WeTV episode must stay within 720p",second.size>=2 && minOf(second[0].toIntOrNull() ?: 9999,second[1].toIntOrNull() ?: 9999) in 1..720)
+        assertTrue("The next WeTV episode should use 144p-class video",second.size>=2 && minOf(second[0].toIntOrNull() ?: 9999,second[1].toIntOrNull() ?: 9999) in 1..180)
 
     }
     @Test fun liveCatalogOpensAnInAppDetailNotExternalBrowser() {

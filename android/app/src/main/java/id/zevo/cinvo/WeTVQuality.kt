@@ -1,10 +1,12 @@
 package id.zevo.cinvo
 
 internal object WeTVQuality {
-    fun preference(value: String): String = if(value=="720") "720" else "480"
+    fun preference(value: String): String = if(value in setOf("144","270","480","720")) value else "480"
+
+    private fun definition(value: String): String = when(preference(value)) { "144" -> "ld"; "270" -> "sd"; "720" -> "shd"; else -> "hd" }
 
     fun documentScript(value: String): String {
-        val definition=if(preference(value)=="720") "shd" else "hd"
+        val definition=definition(value)
         return """(() => {
             if(window.top!==window || location.origin!=='https://wetv.vip') return;
             try { localStorage.setItem('txp-history-definition','$definition'); } catch (_) { window.__cinvoWeTVQualityStorageError=true; }
@@ -21,7 +23,7 @@ internal object WeTVQuality {
     }
 
     fun applyPreferenceScript(value: String): String {
-        val definition=if(preference(value)=="720") "shd" else "hd"
+        val definition=definition(value)
         return """(() => { try { localStorage.setItem('txp-history-definition','$definition');return true; } catch (_) { return false; } })()"""
     }
 }

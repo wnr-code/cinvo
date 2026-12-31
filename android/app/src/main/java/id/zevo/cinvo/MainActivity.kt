@@ -1362,7 +1362,7 @@ class MainActivity : ComponentActivity() {
             Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
                 TextButton(onClick={qualityMenu=true},modifier=Modifier.background(Color.Black.copy(alpha=.65f),RoundedCornerShape(18.dp)).testTag("wetv-quality")) { Text("${quality}p ▾",color=Color.White,fontSize=11.sp) }
                 DropdownMenu(expanded=qualityMenu,onDismissRequest={qualityMenu=false}) {
-                    listOf("480","720").forEach { option ->
+                    listOf("144","270","480","720").forEach { option ->
                         DropdownMenuItem(text={Text(option+"p"+(if(option==quality) " ✓" else ""))},onClick={
                             qualityMenu=false
                             if(option!=quality) {
