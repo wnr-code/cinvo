@@ -333,6 +333,13 @@ class HomeScreenTest {
             if(view==null) headerAccountDone.countDown() else view.evaluateJavascript("(() => { const h=document.querySelector('header.wetv-shell-header--mobile,header[role=banner]'); return !h || h.getClientRects().length===0; })()") { value -> headerAccount.set(value.orEmpty());headerAccountDone.countDown() }
         }
         assertTrue("WeTV header should stay hidden in page/account mode",headerAccountDone.await(5,TimeUnit.SECONDS) && headerAccount.get()=="true")
+        val bannerCheck=AtomicReference("")
+        val bannerDone=CountDownLatch(1)
+        compose.runOnIdle {
+            val view=findWebView(compose.activity.window.decorView)
+            if(view==null) bannerDone.countDown() else view.evaluateJavascript("(() => { const host=document.createElement('div');host.className='wetv-m-play';host.innerHTML='<a id=\"cinvo-test-promo\" class=\"play-toapp\" dt-params=\"mod_id=open_app\" href=\"https://example.com/?af_channel=msite_vip_play_only\">Join VIP</a><a id=\"cinvo-test-vip\" href=\"/vip\">VIP</a>';document.body.appendChild(host);const a=getComputedStyle(host.firstElementChild).display==='none';const b=getComputedStyle(host.lastElementChild).display!=='none';host.remove();return a && b; })()") { value -> bannerCheck.set(value.orEmpty());bannerDone.countDown() }
+        }
+        assertTrue("Only the app promotion banner should be hidden; VIP access links remain visible",bannerDone.await(5,TimeUnit.SECONDS) && bannerCheck.get()=="true")
         val footerHidden=AtomicReference("")
         val footerDone=CountDownLatch(1)
         compose.runOnIdle {

@@ -1853,7 +1853,7 @@ private object PosterLookup {
                                 view.evaluateJavascript("""
                                     (() => {
                                       const styleId = 'cinvo-wetv-clean-style';
-                                      const css = 'html,body{background:#000!important;margin:0!important}.sidebar__download,.download__wrapper,.download-tips,.footerForMobile,.wetv-shell-footer--mobile,footer{display:none!important;visibility:hidden!important}';
+                                      const css = 'html,body{background:#000!important;margin:0!important}.sidebar__download,.download__wrapper,.download-tips,.footerForMobile,.wetv-shell-footer--mobile,footer{display:none!important;visibility:hidden!important}.wetv-m-play > a.play-toapp[dt-params*="mod_id=open_app"][href*="af_channel=msite_vip_play_only"]{display:none!important;visibility:hidden!important}';
                                       let style = document.getElementById(styleId);
                                       if (!style) {
                                         style = document.createElement('style');
