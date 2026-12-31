@@ -1,6 +1,4 @@
-import page from "./page.mjs";
-import playerPage from "./player-page.mjs";
-import watchPage from "./watch-page.mjs";
+import page from "./landing-page.mjs";
 import donationPage from "./donation-page.mjs";
 import { donationMethods, createDonation, donationStatus } from "./donation.mjs";
 import { handlePaymentWebhook } from "./payment-webhook.mjs";
@@ -26,6 +24,14 @@ import { getPublicCatalog } from "./public-catalog.mjs";
 import { mergeFlickreelsCatalog, flickreelsSnapshotFor } from "./flickreels-catalog.mjs";
 import { mergeShortmaxCatalog, shortmaxSnapshotFor } from "./shortmax-catalog.mjs";
 import { shortmaxSnapshotDetail } from "./shortmax-snapshot-detail.mjs";
+import { getWeTVCatalog, getWeTVDetail } from "./wetv-catalog.mjs";
+function queueProviderFailure(ctx, env, provider, operation, result) {
+  const ignored = new Set(["invalid_path","invalid_episode","episode_not_found","source_locked","access_unknown"]);
+  if (!result?.error || ignored.has(result.error) || !env?.LAPORAN_APP_KEY || !ctx?.waitUntil) return;
+  const event = `provider_${provider}_${operation}_failure`;
+  ctx.waitUntil(reportServerFailure(event, env, Date.now(), fetch, 4000));
+}
+
 export default { async fetch(request, env, ctx) {
   const url = new URL(request.url);
   if (url.pathname === "/api/v1/client-report") return clientReport(request, env, ctx);
@@ -33,6 +39,19 @@ export default { async fetch(request, env, ctx) {
   if (url.pathname === "/api/donasi/metode") return donationMethods(request, env);
   if (url.pathname === "/api/donasi/buat") return createDonation(request, env);
   if (url.pathname === "/api/donasi/status") return donationStatus(request, env);
+  if (url.pathname === "/api/v1/providers/wetv/catalog") {
+    if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
+    const language=url.searchParams.get('lang')==='en'?'en':'id';
+    const result=await getWeTVCatalog(fetch,globalThis.HTMLRewriter,language);
+    queueProviderFailure(ctx,env,"wetv","catalog",result);
+    return Response.json(result,{status:result.error?503:200,headers:{"Cache-Control":result.error?"no-store":"public, max-age=120"}});
+  }
+  if (url.pathname === "/api/v1/providers/wetv/detail") {
+    if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
+    const result=await getWeTVDetail(url.searchParams.get('path'));
+    queueProviderFailure(ctx,env,"wetv","detail",result);
+    return Response.json(result,{status:result.error==='invalid_path'?400:result.error?503:200,headers:{"Cache-Control":result.error?"no-store":"public, max-age=120"}});
+  }
   if (url.pathname === "/api/v1/providers/internet-archive/catalog") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
     return Response.json(archiveCatalog,{headers:{"Cache-Control":"public, max-age=300"}});
@@ -42,6 +61,7 @@ export default { async fetch(request, env, ctx) {
     const provider = url.pathname.split("/")[4];
     const language=url.searchParams.get('lang')==='en'?'en':'id';
     const upstream = await getPublicCatalog(provider,fetch,globalThis.HTMLRewriter,language);
+    queueProviderFailure(ctx,env,provider,"catalog",upstream);
     const result = provider === 'flickreels' ? mergeFlickreelsCatalog(upstream,flickreelsSnapshotFor(language),language) : mergeShortmaxCatalog(upstream,shortmaxSnapshotFor(language),language);
     return Response.json(result,{status:result.error ? 503 : 200,headers:{"Cache-Control":result.error ? "no-store" : "public, max-age=120"}});
   }
@@ -50,20 +70,27 @@ export default { async fetch(request, env, ctx) {
     const raw=url.searchParams.get('episode');
     const number=typeof raw==='string' && /^[1-9][0-9]{0,3}$/.test(raw) ? Number(raw) : NaN;
     const result=await getFlickreelsPlayback(url.searchParams.get('path'),number);
+    queueProviderFailure(ctx,env,"flickreels","playback",result);
     const status=result.error==='invalid_path'||result.error==='invalid_episode'?400:result.error==='episode_not_found'?404:result.error==='source_locked'||result.error==='access_unknown'?403:result.error?503:200;
     return Response.json(result,{status,headers:{"Cache-Control":"no-store"}});
   }
   if (url.pathname === "/api/v1/providers/flickreels/detail") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
     const result=await getFlickreelsDetail(url.searchParams.get('path'));
+    queueProviderFailure(ctx,env,"flickreels","detail",result);
     if(result.playback)delete result.playback;
     return Response.json(result,{status:result.error==='invalid_path'?400:result.error?503:200,headers:{"Cache-Control":result.error?"no-store":"public, max-age=120"}});
   }
-  if (url.pathname === "/api/v1/providers/shortmax/proxy-v1.m3u8" || url.pathname === "/api/v1/providers/shortmax/segment") return handleShortmaxProxy(request);
+  if (url.pathname === "/api/v1/providers/shortmax/proxy-v1.m3u8" || url.pathname === "/api/v1/providers/shortmax/segment") {
+    const response = await handleShortmaxProxy(request);
+    if (!response.ok) queueProviderFailure(ctx,env,"shortmax","playback",{error:`upstream_http_${response.status}`,upstreamStatus:response.status});
+    return response;
+  }
   if (url.pathname === "/api/v1/providers/shortmax/detail") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
     const path=url.searchParams.get('path');
     const live=await getShortmaxDetail(path);
+    queueProviderFailure(ctx,env,"shortmax","detail",live);
     const result=live.error && live.error!=='invalid_path' ? (shortmaxSnapshotDetail(path)||live) : live;
     return Response.json(result,{status:result.error === 'invalid_path' ? 400 : result.error ? 503 : 200,headers:{"Cache-Control":result.error || result.catalogSource==='snapshot' ? "no-store" : "public, max-age=120"}});
   }
@@ -71,6 +98,7 @@ export default { async fetch(request, env, ctx) {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
     const language=url.searchParams.get('lang')==='id'?'id':'en';
     const live = await getReelshortCatalog(fetch, globalThis.HTMLRewriter, language);
+    queueProviderFailure(ctx,env,"reelshort","catalog",live);
 
     const result = live.error ? {provider:'reelshort',items:language==='id'?reelshortSnapshotId:reelshortSnapshotEn,catalogSource:'snapshot',fallbackReason:live.error,...(live.upstreamStatus?{upstreamStatus:live.upstreamStatus}:{}),notice:language==='id'?'Katalog cadangan; detail dan video dapat belum tersedia.':'Fallback catalog; details and video may be unavailable.'} : {...live,catalogSource:'live'};
     return Response.json(result, {headers:{"Cache-Control":live.error ? "no-store" : "public, max-age=120"}});
@@ -80,24 +108,32 @@ export default { async fetch(request, env, ctx) {
     const raw=url.searchParams.get('episode');
     const number=typeof raw==='string' && /^[1-9][0-9]{0,4}$/.test(raw) ? Number(raw) : NaN;
     const result=await getReelshortPlayback(url.searchParams.get('path'),number);
+    queueProviderFailure(ctx,env,"reelshort","playback",result);
     const status=result.error==='invalid_path'||result.error==='invalid_episode'?400:result.error==='episode_not_found'?404:result.error==='source_locked'||result.error==='access_unknown'?403:result.error?503:200;
     return Response.json(result,{status,headers:{"Cache-Control":"no-store"}});
   }
   if (url.pathname === "/api/v1/providers/reelshort/detail") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
     const result=await getReelshortDetail(url.searchParams.get('path'));
+    queueProviderFailure(ctx,env,"reelshort","detail",result);
     return Response.json(result,{status:result.error === 'invalid_path' ? 400 : result.error ? 503 : 200,headers:{"Cache-Control":result.error?"no-store":"public, max-age=120"}});
   }
-  if (url.pathname === "/api/v1/providers/reelshort/parse") return handleReelshortParse(request);
+  if (url.pathname === "/api/v1/providers/reelshort/parse") {
+    const response = await handleReelshortParse(request);
+    if (!response.ok) queueProviderFailure(ctx,env,"reelshort","playback",{error:`parse_http_${response.status}`,upstreamStatus:response.status});
+    return response;
+  }
   if (url.pathname === "/api/v1/providers/moboreels/catalog") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
     const language=url.searchParams.get('lang')==='id'?'id':'en';
     const result = await getMoboreelsCatalog(fetch, globalThis.HTMLRewriter, language);
+    queueProviderFailure(ctx,env,"moboreels","catalog",result);
     return Response.json(result, {status:result.error ? 503 : 200, headers:{"Cache-Control":result.error ? "no-store" : "public, max-age=120"}});
   }
   if (url.pathname === "/api/v1/providers/moboreels/detail") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
     const result=await getMoboreelsDetail(url.searchParams.get('path'));
+    queueProviderFailure(ctx,env,"moboreels","detail",result);
     return Response.json(result,{status:result.error === 'invalid_path' ? 400 : result.error ? 503 : 200,headers:{"Cache-Control":result.error?"no-store":"public, max-age=120"}});
   }
   if (url.pathname === "/api/v1/providers/moboreels/playback") {
@@ -106,6 +142,7 @@ export default { async fetch(request, env, ctx) {
     const number=typeof raw==='string' && /^[1-9][0-9]{0,4}$/.test(raw) ? Number(raw) : NaN;
     const path=url.searchParams.get('path');
     const result=await getMoboreelsPlayback(path,number);
+    queueProviderFailure(ctx,env,"moboreels","playback",result);
     if (!result.error) {
 
 
@@ -115,15 +152,21 @@ export default { async fetch(request, env, ctx) {
     const status=result.error==='invalid_path'||result.error==='invalid_episode'?400:result.error==='episode_not_found'?404:result.error==='source_locked'||result.error==='access_unknown'?403:result.error?503:200;
     return Response.json(result,{status,headers:{"Cache-Control":"no-store"}});
   }
-  if (url.pathname === "/api/v1/providers/moboreels/media") return handleMoboreelsMedia(request);
+  if (url.pathname === "/api/v1/providers/moboreels/media") {
+    const response = await handleMoboreelsMedia(request);
+    if (!response.ok) queueProviderFailure(ctx,env,"moboreels","playback",{error:`media_http_${response.status}`,upstreamStatus:response.status});
+    return response;
+  }
   if (url.pathname === "/api/v1/providers/sereal/catalog") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
     const result = await getSerealCatalog(fetch);
+    queueProviderFailure(ctx,env,"sereal","catalog",result);
     return Response.json(result, {status:result.error ? 503 : 200, headers:{"Cache-Control":result.error ? "no-store" : "public, max-age=120"}});
   }
   if (url.pathname === "/api/v1/providers/sereal/detail") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
     const result=await getSerealDetail(url.searchParams.get('path'));
+    queueProviderFailure(ctx,env,"sereal","detail",result);
     return Response.json(result,{status:result.error === 'invalid_path' ? 400 : result.error ? 503 : 200,headers:{"Cache-Control":result.error?"no-store":"public, max-age=120"}});
   }
   if (url.pathname === "/api/v1/providers/sereal/playback") {
@@ -131,6 +174,7 @@ export default { async fetch(request, env, ctx) {
     const raw=url.searchParams.get('episode');
     const number=typeof raw==='string' && /^[1-9][0-9]{0,4}$/.test(raw) ? Number(raw) : NaN;
     const result=await getSerealPlayback(url.searchParams.get('path'),number);
+    queueProviderFailure(ctx,env,"sereal","playback",result);
     const status=result.error==='invalid_path'||result.error==='invalid_episode'?400:result.error==='episode_not_found'?404:result.error==='source_locked'||result.error==='access_unknown'?403:result.error?503:200;
     return Response.json(result,{status,headers:{"Cache-Control":"no-store"}});
   }
@@ -139,26 +183,27 @@ export default { async fetch(request, env, ctx) {
     const raw=url.searchParams.get('episode');
     const number=typeof raw==='string' && /^[1-9][0-9]{0,3}$/.test(raw) ? Number(raw) : NaN;
     const result=await getNetshortPlayback(url.searchParams.get('path'),number);
+    queueProviderFailure(ctx,env,"netshort","playback",result);
     const status=result.error==='invalid_path'||result.error==='invalid_episode'?400:result.error==='episode_not_found'?404:result.error==='source_locked'||result.error==='access_unknown'?403:result.error?503:200;
     return Response.json(result,{status,headers:{"Cache-Control":"no-store"}});
   }
   if (url.pathname === "/api/v1/providers/netshort/detail") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
     const result = await getNetshortDetail(url.searchParams.get('path'));
+    queueProviderFailure(ctx,env,"netshort","detail",result);
     return Response.json(result,{status:result.error === 'invalid_path' ? 400 : result.error ? 503 : 200,headers:{"Cache-Control":"no-store"}});
   }
   if (url.pathname === "/api/v1/providers/netshort/catalog") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
     const language=url.searchParams.get('lang')==='en'?'en':'id';
     const result = await getNetshortCatalog(fetch,globalThis.HTMLRewriter,language);
-    if (result.error && env?.LAPORAN_APP_KEY && ctx?.waitUntil) ctx.waitUntil(reportServerFailure("netshort_catalog_failure", env));
+    queueProviderFailure(ctx,env,"netshort","catalog",result);
     return Response.json(result, {status:result.error ? 503 : 200, headers:{"Cache-Control":result.error ? "no-store" : "public, max-age=120"}});
   }
   if (!["GET", "HEAD"].includes(request.method)) return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET, HEAD"}});
   const headers={"X-Content-Type-Options":"nosniff", "Referrer-Policy":"strict-origin-when-cross-origin"};
   if (url.pathname === "/donasi") return new Response(request.method === "HEAD" ? null : donationPage, {headers:{...headers,"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"}});
-  if (url.pathname === "/watch") return new Response(request.method === "HEAD" ? null : watchPage, {headers:{...headers,"Content-Type":"text/html; charset=utf-8","Cache-Control":"public, max-age=60"}});
-  if (url.pathname === "/player") return new Response(request.method === "HEAD" ? null : playerPage, {headers:{...headers,"Referrer-Policy":"no-referrer","Content-Type":"text/html; charset=utf-8","Cache-Control":"public, max-age=60"}});
+  if (url.pathname === "/watch" || url.pathname === "/player") return new Response(null, {status:302,headers:{...headers,"Location":"/","Cache-Control":"no-store"}});
   if (url.pathname === "/api/v1/catalog") return new Response(request.method === "HEAD" ? null : JSON.stringify({error:"demo_catalog_retired"}), {status:410,headers:{...headers,"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
   if (url.pathname !== "/") return new Response("Not Found", {status:404,headers});
   return new Response(request.method === "HEAD" ? null : page, {headers:{...headers,"Content-Type":"text/html; charset=utf-8","Cache-Control":"public, max-age=60"}});

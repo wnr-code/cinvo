@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit
 
 
 internal object Diagnostics {
-    internal val allowed = setOf("android_crash", "android_caption_failure", "android_video_failure", "android_shortmax_video_failure", "android_netshort_video_failure", "android_flickreels_video_failure", "android_reelshort_video_failure", "android_reelshort_client_fetch_failure", "android_moboreels_video_failure", "android_sereal_video_failure", "android_image_failure")
+    internal val allowed = setOf("android_crash", "android_caption_failure", "android_video_failure", "android_shortmax_video_failure", "android_netshort_video_failure", "android_flickreels_video_failure", "android_reelshort_video_failure", "android_reelshort_client_fetch_failure", "android_moboreels_video_failure", "android_sereal_video_failure", "android_image_failure", "android_caption_speech_model_failure", "android_caption_speech_recognition_failure", "android_caption_translation_model_failure", "android_caption_translation_inference_failure", "android_caption_translation_empty_result", "android_subtitle_track_failure", "android_wetv_video_failure")
     @Volatile private var installed = false
     @Volatile private var appContext: Context? = null
     private val lock = Any()
@@ -36,7 +36,7 @@ internal object Diagnostics {
         else if (pending(app).isNotEmpty()) schedule(app)
     }
     fun reelshortClientFetchFailure() { appContext?.let { send(it, "android_reelshort_client_fetch_failure") } }
-    fun videoFailure(context: Context, provider: String) {
+    fun videoFailure(context: Context, provider: String, errorCode: String = "", phase: String = "player") {
         val event = when(provider) {
             "shortmax" -> "android_shortmax_video_failure"
             "netshort" -> "android_netshort_video_failure"
@@ -44,11 +44,12 @@ internal object Diagnostics {
             "reelshort" -> "android_reelshort_video_failure"
             "moboreels" -> "android_moboreels_video_failure"
             "sereal" -> "android_sereal_video_failure"
+            "wetv" -> "android_wetv_video_failure"
             else -> "android_video_failure"
         }
         send(context, event)
     }
-    fun send(context: Context, event: String) {
+    fun send(context: Context, event: String, details: Map<String, String> = emptyMap()) {
         if (event !in allowed) return
         val app=context.applicationContext
         val shouldSchedule = synchronized(lock) {

@@ -101,7 +101,16 @@ internal class CaptionService : Service() {
                     send(receiver, DONE)
                 } finally { translator?.close() }
             } catch (cancelled: CancellationException) { throw cancelled }
-              catch (_: Exception) { send(receiver, ERROR, Bundle().apply { putString("reason", stage) }) }
+              catch (_: Exception) {
+                  val event = when (stage) {
+                      "speech_model" -> "android_caption_speech_model_failure"
+                      "translation_model" -> "android_caption_translation_model_failure"
+                      "translation" -> "android_caption_translation_inference_failure"
+                      else -> "android_caption_speech_recognition_failure"
+                  }
+                  Diagnostics.send(applicationContext, event)
+                  send(receiver, ERROR, Bundle().apply { putString("reason", stage) })
+              }
         }
         true
     })

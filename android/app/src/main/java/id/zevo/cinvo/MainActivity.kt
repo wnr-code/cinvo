@@ -5,11 +5,14 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Base64
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.widget.Toast
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import java.io.ByteArrayInputStream
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.activity.ComponentActivity
@@ -33,6 +36,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -41,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -103,6 +108,42 @@ private class QrDownloadBridge(private val save: (ByteArray) -> Unit) {
     }
 }
 
+private object ThirdPartyAdBlocker {
+    private val blockedDomains = setOf(
+        "doubleclick.net",
+        "googlesyndication.com",
+        "googleadservices.com",
+        "adservice.google.com",
+        "adservice.google.co.id",
+        "adnxs.com",
+        "adsrvr.org",
+        "adform.net",
+        "adcolony.com",
+        "applovin.com",
+        "ironsrc.com",
+        "unityads.unity3d.com",
+        "vungle.com",
+        "liftoff.io",
+        "pangle.io",
+        "pangleglobal.com",
+        "inmobi.com",
+        "startapp.com",
+        "chartboost.com",
+        "mintegral.com",
+        "tapjoy.com",
+        "mobvista.com",
+        "yandex.ru"
+    )
+
+    fun shouldBlock(host: String?): Boolean {
+        val normalized = host?.lowercase()?.trim('.') ?: return false
+        return blockedDomains.any { normalized == it || normalized.endsWith(".$it") }
+    }
+
+    fun emptyResponse(): WebResourceResponse =
+        WebResourceResponse("text/plain", "utf-8", 204, "No Content", mapOf("Cache-Control" to "no-store"), ByteArrayInputStream(ByteArray(0)))
+}
+
 private val Background = Color(0xFF0D0B13)
 private val Panel = Color(0xFF1B1724)
 private val Muted = Color(0xFFADA5BA)
@@ -113,7 +154,7 @@ private data class SourceTitle(val provider: String, val sourceId: String, val t
     val key: String get() = "$provider:$sourceId"
 }
 private data class SourceSubtitle(val url: String, val language: String)
-private data class Episode(val id: String, val number: Int, val locked: Boolean?)
+private data class Episode(val id: String, val number: Int, val locked: Boolean?, val officialUrl: String? = null)
 private data class ReelSession(val detail: SeriesDetail, val initialPage: Int)
 private data class SeriesDetail(val source: SourceTitle, val title: String, val synopsis: String, val episodes: List<Episode>, val localized: Boolean)
 private sealed interface DetailState {
@@ -122,7 +163,7 @@ private sealed interface DetailState {
     data class Ready(val value: SeriesDetail) : DetailState
 }
 private suspend fun readApi(provider: String, endpoint: String, sourcePath: String, episode: Int? = null): JSONObject? = withContext(Dispatchers.IO) {
-    if (provider !in listOf("netshort", "shortmax", "flickreels", "reelshort", "moboreels", "sereal") || endpoint !in listOf("detail", "playback")) return@withContext null
+    if (provider !in listOf("netshort", "shortmax", "flickreels", "reelshort", "moboreels", "sereal", "wetv") || endpoint !in listOf("detail", "playback")) return@withContext null
     val query = Uri.Builder().appendQueryParameter("path", sourcePath).apply { if (episode != null) appendQueryParameter("episode", episode.toString()) }.build().encodedQuery
     var connection: HttpURLConnection? = null
     try {
@@ -246,7 +287,12 @@ private suspend fun loadDetail(title: SourceTitle, preferIndonesian: Boolean): D
         val id = episodeIdentity(title.provider, rawId, n) ?: return@mapNotNull null
         if (!seen.add(n)) return@mapNotNull null
         val locked = if (e.isNull("locked")) null else (e.opt("locked") as? Boolean)
-        Episode(id, n, locked)
+        Episode(id, n, locked, e.optString("url").takeIf { candidate ->
+            val uri = Uri.parse(candidate)
+            title.provider == "wetv" && uri.scheme == "https" && uri.host == "wetv.vip" &&
+                uri.userInfo == null && uri.port == -1 &&
+                (uri.path.orEmpty().startsWith("/id/fullplay/") || uri.path.orEmpty().startsWith("/fullplay/") || uri.path.orEmpty().startsWith("/id/play/") || uri.path.orEmpty().startsWith("/en/play/") || uri.path.orEmpty().startsWith("/play/"))
+        })
     }
     if (episodes.isEmpty()) return DetailState.Unavailable
     return DetailState.Ready(SeriesDetail(source, json.optString("title", title.title), json.optString("synopsis", ""), episodes, localized))
@@ -309,7 +355,7 @@ private sealed interface CatalogState {
     data object Unavailable : CatalogState
 }
 private suspend fun loadProviderCatalog(provider: String, language: AppLanguage): CatalogState = withContext(Dispatchers.IO) {
-    val route = when(provider) { "netshort", "shortmax", "flickreels", "reelshort", "moboreels", "sereal" -> provider; else -> return@withContext CatalogState.Unavailable }
+    val route = when(provider) { "netshort", "shortmax", "flickreels", "reelshort", "moboreels", "sereal", "wetv" -> provider; else -> return@withContext CatalogState.Unavailable }
     var connection: HttpURLConnection? = null
     try {
         connection = (URL("https://cinvo.zevo.biz.id/api/v1/providers/$route/catalog?release=2&lang=${if(language==AppLanguage.ID) "id" else "en"}").openConnection() as HttpURLConnection).apply {
@@ -342,6 +388,7 @@ private suspend fun loadProviderCatalog(provider: String, language: AppLanguage)
                 "flickreels" -> id.matches(Regex("[0-9]+")) && uri.host == "www.flickreels.net" && (uri.path.orEmpty().startsWith("/movie/") || uri.path.orEmpty().startsWith("/playlist/") || uri.path.orEmpty().startsWith("/id/playlist/"))
                 "moboreels" -> id.matches(Regex("[0-9]{6,21}")) && uri.host == "www.moboreels.com" && (uri.path.orEmpty().startsWith("/drama/") || uri.path.orEmpty().startsWith("/id/drama/"))
                 "sereal" -> id.matches(Regex("[0-9]{9,21}")) && uri.host == "www.sereal.com" && uri.path.orEmpty().startsWith("/reel-shorts/")
+                "wetv" -> id.matches(Regex("[a-z0-9]{8,40}")) && uri.host == "wetv.vip" && (uri.path.orEmpty().startsWith("/id/fullplay/") || uri.path.orEmpty().startsWith("/fullplay/") || uri.path.orEmpty().startsWith("/id/play/") || uri.path.orEmpty().startsWith("/en/play/") || uri.path.orEmpty().startsWith("/play/"))
                 else -> false
             }
             if (source != provider || !validSource || title.isBlank() || uri.scheme != "https") null
@@ -352,7 +399,7 @@ private suspend fun loadProviderCatalog(provider: String, language: AppLanguage)
                 val playback: String? = null
                 val cover = item.optString("coverUrl").takeIf { candidate ->
                     val image = Uri.parse(candidate)
-                    image.scheme == "https" && image.host in listOf("awscover.netshort.com", "akamai-static.shorttv.live", "shortweb-banner.shorttv.live", "zshipubcf.farsunpteltd.com", "v-img.crazymaplestudios.com", "video-cdn3.cdreader.com", "static.serealshort.com") && image.userInfo == null
+                    image.scheme == "https" && image.host in listOf("awscover.netshort.com", "akamai-static.shorttv.live", "shortweb-banner.shorttv.live", "zshipubcf.farsunpteltd.com", "v-img.crazymaplestudios.com", "video-cdn3.cdreader.com", "static.serealshort.com", "puui.wetvinfo.com", "puui.qpic.cn") && image.userInfo == null
                 }
                 SourceTitle(provider, id, title, link, playback, cover)
             }
@@ -375,7 +422,7 @@ private val platforms = listOf(
     Platform("reelshort","ReelShort",true), Platform("shortmax","ShortMax",true),
     Platform("netshort","NetShort",true), Platform("melolo","Melolo",false),
     Platform("freereels","FreeReels",false), Platform("flickreels","FlickReels",true),
-    Platform("moboreels","MoboReels",true), Platform("sereal","Sereal+",true)
+    Platform("moboreels","MoboReels",true), Platform("sereal","Sereal+",true), Platform("wetv","WeTV",true)
 )
 @Composable private fun ProviderLogo(provider: String, size: androidx.compose.ui.unit.Dp = 30.dp) {
     val res=when(provider) {
@@ -402,46 +449,144 @@ class MainActivity : ComponentActivity() {
     val preferences = remember { context.getSharedPreferences("cinvo_settings", 0) }
     var language by remember { mutableStateOf(if (preferences.getString("language", "id") == "en") AppLanguage.EN else AppLanguage.ID) }
     var splash by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) { delay(1500); splash = false }
-    if (splash) SplashScreen() else CinvoApp(language) {
+    var splashPosters by remember { mutableStateOf(preferences.getStringSet("splash_posters", emptySet()).orEmpty().toList().take(24)) }
+    LaunchedEffect(language) {
+        supervisorScope {
+            listOf("netshort", "flickreels", "moboreels", "sereal").forEach { provider ->
+                launch {
+                    val catalog = loadProviderCatalog(provider, language)
+                    if (catalog is CatalogState.Ready) {
+                        val found = catalog.titles.mapNotNull { it.coverUrl }
+                        if (found.isNotEmpty()) {
+                            splashPosters = (found + splashPosters).distinct().take(24)
+                            preferences.edit().putStringSet("splash_posters", splashPosters.toSet()).apply()
+                        }
+                    }
+                }
+            }
+        }
+    }
+    LaunchedEffect(Unit) { delay(2600); splash = false }
+    if (splash) SplashScreen(splashPosters) else CinvoApp(language) {
         language = it
         preferences.edit().putString("language", if (it == AppLanguage.ID) "id" else "en").apply()
     }
 }
 
-@Composable private fun SplashScreen() {
+@Composable private fun SplashScreen(posters: List<String>) {
     val activity = LocalContext.current as? ComponentActivity
     DisposableEffect(activity) {
         val controller = activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView) }
         controller?.hide(WindowInsetsCompat.Type.systemBars())
         onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
     }
-    val pulse = rememberInfiniteTransition(label="splash")
-    val glow by pulse.animateFloat(initialValue=.7f,targetValue=1f,animationSpec=infiniteRepeatable(tween(900),RepeatMode.Reverse),label="splash-glow")
-    val scale = remember { Animatable(.78f) }
-    LaunchedEffect(Unit) { scale.animateTo(1f, tween(850)) }
-    val travel by pulse.animateFloat(initialValue=-24f,targetValue=24f,animationSpec=infiniteRepeatable(tween(2200,easing=LinearEasing),RepeatMode.Reverse),label="film-travel")
-    Box(Modifier.fillMaxSize().background(Background),contentAlignment=Alignment.Center) {
-        Column(Modifier.fillMaxSize().alpha(.44f).offset(y=travel.dp),verticalArrangement=Arrangement.spacedBy(7.dp)) {
-            repeat(7) { row ->
-                Row(Modifier.fillMaxWidth().height(116.dp).offset(x=if(row%2==0) (-20).dp else 20.dp),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-                    repeat(6) { col ->
-                        val palette=listOf(Color(0xFF5C315D),Color(0xFF343D75),Color(0xFF74543E),Color(0xFF344F55),Color(0xFF5C3450),Color(0xFF37365A))
-                        Box(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(Brush.linearGradient(listOf(palette[(row+col)%palette.size],Color(0xFF151321)))),contentAlignment=Alignment.Center) {
-                            Text("▶",fontSize=17.sp,color=Color.White.copy(alpha=.50f))
-                            Text("▴  ▴  ▴",modifier=Modifier.align(Alignment.TopCenter).padding(top=3.dp),fontSize=7.sp,color=Color.White.copy(alpha=.35f))
+    val transition = rememberInfiniteTransition(label="cinematic-splash")
+    val glow by transition.animateFloat(.72f,1f,infiniteRepeatable(tween(1100),RepeatMode.Reverse),label="splash-glow")
+    val rollA by transition.animateFloat(0f,-220f,infiniteRepeatable(tween(5200,easing=LinearEasing),RepeatMode.Restart),label="film-roll-a")
+    val rollB by transition.animateFloat(-220f,0f,infiniteRepeatable(tween(6800,easing=LinearEasing),RepeatMode.Restart),label="film-roll-b")
+    val scale = remember { Animatable(.88f) }
+    LaunchedEffect(Unit) { scale.animateTo(1f,tween(900,easing=FastOutSlowInEasing)) }
+    val dramaPosters = listOf(R.drawable.splash_drama_1, R.drawable.splash_drama_2, R.drawable.splash_drama_3, R.drawable.splash_drama_4, R.drawable.splash_drama_5, R.drawable.splash_drama_6, R.drawable.splash_drama_7, R.drawable.splash_drama_8)
+    val fallback = R.drawable.cinvo_poster_fallback
+    val filmPosters = posters
+    Box(Modifier.fillMaxSize().background(Color(0xFF080711))) {
+        Row(
+            Modifier.fillMaxSize().padding(horizontal=10.dp).alpha(.62f),
+            horizontalArrangement=Arrangement.spacedBy(9.dp)
+        ) {
+            repeat(3) { lane ->
+                val offset = if (lane % 2 == 0) rollA else rollB
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().offset(y=offset.dp),
+                    verticalArrangement=Arrangement.spacedBy(9.dp)
+                ) {
+                    repeat(4) { repeatIndex ->
+                        val posterIndex = lane * 4 + repeatIndex
+                        val poster = filmPosters.getOrNull(posterIndex % maxOf(1, filmPosters.size))
+                        val localPoster = dramaPosters[posterIndex % dramaPosters.size]
+                        Box(
+                            Modifier.fillMaxWidth().height(176.dp).clip(RoundedCornerShape(13.dp))
+                                .background(Color(0xFF211B2B))
+                        ) {
+                            if (!poster.isNullOrBlank()) {
+                                AsyncImage(
+                                    model=poster, contentDescription=null,
+                                    contentScale=ContentScale.Crop,
+                                    modifier=Modifier.fillMaxSize(),
+                                    placeholder=painterResource(localPoster),
+                                    error=painterResource(localPoster)
+                                )
+                            } else {
+                                Image(painterResource(localPoster),contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
+                            }
+                            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0x99080711)))))
                         }
                     }
                 }
             }
         }
-        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xD9141020),Color(0x99100D1A),Color(0xD90D0B13)))))
-        Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.scale(scale.value).alpha(glow)) {
-            Image(painterResource(R.drawable.cinvo_brand),contentDescription="CINVO logo",modifier=Modifier.size(150.dp).clip(RoundedCornerShape(22.dp)),contentScale=ContentScale.Fit)
-            Spacer(Modifier.height(24.dp)); Row { Text("CIN",fontSize=38.sp,fontWeight=FontWeight.Black,letterSpacing=3.sp);Text("VO",fontSize=38.sp,fontWeight=FontWeight.Black,letterSpacing=3.sp,color=Pink) }
-            Spacer(Modifier.height(8.dp));Text("STORIES BEYOND LIMITS.",fontSize=10.sp,letterSpacing=2.sp,color=Cyan)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xB8080711),Color(0xDD080711),Color(0xF5080711)))))
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x553F2A69),Color.Transparent),radius=720f)))
+        Column(
+            horizontalAlignment=Alignment.CenterHorizontally,
+            modifier=Modifier.align(Alignment.Center).scale(scale.value).alpha(glow)
+        ) {
+            Box(contentAlignment=Alignment.Center) {
+                Box(Modifier.size(184.dp).clip(CircleShape).background(Brush.radialGradient(listOf(Pink.copy(alpha=.22f),Color.Transparent))))
+                Image(painterResource(R.drawable.cinvo_brand),contentDescription="CINVO logo",modifier=Modifier.size(142.dp).clip(RoundedCornerShape(26.dp)),contentScale=ContentScale.Fit)
+            }
+            Spacer(Modifier.height(18.dp))
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Text("CIN",fontSize=40.sp,fontWeight=FontWeight.Black,letterSpacing=4.sp,color=Color.White)
+                Text("VO",fontSize=40.sp,fontWeight=FontWeight.Black,letterSpacing=4.sp,color=Pink)
+            }
+            Spacer(Modifier.height(7.dp))
+            Text("STORIES BEYOND LIMITS.",fontSize=10.sp,letterSpacing=2.5.sp,color=Cyan,fontWeight=FontWeight.SemiBold)
+            Spacer(Modifier.height(24.dp))
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=18.dp),
+                horizontalArrangement=Arrangement.spacedBy(9.dp),
+                verticalAlignment=Alignment.CenterVertically
+            ) {
+                listOf(
+                    "NetShort" to "https://play-lh.googleusercontent.com/pcsb/AEecphZAe4EayqYMAhxoqQZJH2MGB7d1Jw8gaNdsWF8WNd7YXABtjV6qPIRzUu4AEzFFmZG9CB4TMTYNlnBEBeBPmUAEjIxQUa4E=w96-h96",
+                    "ShortMax" to "https://play-lh.googleusercontent.com/qFAWc6vT4KKSCK_SAek_9Zr8Q1KQ7wHxLB_AT1pU6fqRFHvUPU7R1ZtlUqD0qdOF17M5jGI50qbJ4n7JQ2FOrto=w96-h96",
+                    "FlickReels" to "https://play-lh.googleusercontent.com/CmQ5EeRcDO_gIzXMTCcgdleypz8fJtQFX2q4rE5P_cmP5cTzV58rFoZy9m0VJueR9uME098gvcW3GBw6wFS-=w96-h96",
+                    "ReelShort" to "https://play-lh.googleusercontent.com/mzo4PnyNudAfdPmD7kPGoX0-OWqPgngejYRmiEkva1WCPvLfnA5n7CQWYJErwFGnGw-cg4zBXf8JOVVtrKM0HmI=w96-h96",
+                    "MoboReels" to "https://play-lh.googleusercontent.com/ddOvSpN--bMJGQ7ZBPLneDDYR7AjSQNPXyYyvMW9rucIK2i-wYS3VKkJkAEEOWRH_ZLKnQb7PscTE_sKzy0H=w96-h96",
+                    "Sereal+" to "https://play-lh.googleusercontent.com/KY2Nj9t9YPWHCca9L-bE7i9kS7B18A91zq1q4dgjKLbJO159r5kr2gyVrSBWmU7DCgf9cMcz__jsu9UicD0xrw=w96-h96",
+                    "WeTV" to "https://play-lh.googleusercontent.com/5JLdeSShdqWgjwNk1Abeof3jjlSQghP3BM_5W-y0WBMtMI0AZYe2GnXwKVFUWqdX2ZwlQ4LkRAnWbnRM7Dcg=w96-h96"
+                ).forEach { (name, logoUrl) ->
+                    Column(
+                        horizontalAlignment=Alignment.CenterHorizontally,
+                        verticalArrangement=Arrangement.spacedBy(4.dp),
+                        modifier=Modifier.width(54.dp)
+                    ) {
+                        AsyncImage(
+                            model=logoUrl,
+                            contentDescription="$name official app logo",
+                            contentScale=ContentScale.Crop,
+                            modifier=Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)),
+                            placeholder=painterResource(fallback),
+                            error=painterResource(fallback)
+                        )
+                        Text(name, color=Color.White.copy(alpha=.9f), fontSize=7.sp, fontWeight=FontWeight.Bold, maxLines=1)
+                    }
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+            Row(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically) {
+                repeat(3) { index ->
+                    val dotAlpha = if ((System.currentTimeMillis()/420L)%3L == index.toLong()) 1f else .28f
+                    Box(Modifier.size(if(index==1) 7.dp else 5.dp).clip(CircleShape).background(Cyan.copy(alpha=dotAlpha)))
+                }
+            }
         }
-        Text("C I N V O   •   v${BuildConfig.VERSION_NAME}",modifier=Modifier.align(Alignment.BottomCenter).padding(bottom=45.dp),fontSize=9.sp,color=Muted)
+        Text(
+            "C I N V O   •   C I N E M A  E V E R Y W H E R E",
+            modifier=Modifier.align(Alignment.BottomCenter).padding(bottom=34.dp),
+            fontSize=8.sp,letterSpacing=1.4.sp,color=Color(0xFFB8AFC8)
+        )
     }
 }
 
@@ -458,10 +603,16 @@ class MainActivity : ComponentActivity() {
     LaunchedEffect(provider, reload, language, showHome) { if(!showHome) { state = CatalogState.Loading; state = loadProviderCatalog(provider.id, language) } }
     var selected by remember { mutableStateOf<SourceTitle?>(null) }
     var playing by remember { mutableStateOf<ReelSession?>(null) }
+    var playingWeTV by remember { mutableStateOf<String?>(null) }
+    var officialPage by remember { mutableStateOf<Pair<String, String>?>(null) }
+    BackHandler(enabled = officialPage != null) { officialPage = null }
+    if (officialPage != null) { ArchivedOfficialPlayer(officialPage!!.first, officialPage!!.second, language) { officialPage = null }; return }
+    BackHandler(enabled = playingWeTV != null) { playingWeTV = null }
+    if (playingWeTV != null) { WeTVPlayer(playingWeTV!!,language) { playingWeTV = null }; return }
     BackHandler(enabled = playing != null) { playing = null }
     if (playing != null) { ReelPlayer(playing!!,language) { playing = null }; return }
     BackHandler(enabled = selected != null) { selected = null }
-    if (selected != null) { SeriesScreen(selected!!, language, onBack = { selected = null }, onPlay = { detail, page -> playing = ReelSession(detail, page) }); return }
+    if (selected != null) { SeriesScreen(selected!!, language, onBack = { selected = null }, onOfficial = { officialPage = it.provider to it.sourceUrl }, onPlay = { detail, page -> if (detail.source.provider == "wetv") playingWeTV = detail.episodes[page].officialUrl else playing = ReelSession(detail, page) }); return }
     BackHandler(enabled = showLibrary) { showLibrary=false;showHome=true }
     if(showLibrary) { LibraryScreen(language,onBack={showLibrary=false;showHome=true},onOpen={ selected=it }); return }
     if(showHome) {
@@ -505,7 +656,7 @@ class MainActivity : ComponentActivity() {
                 Spacer(Modifier.height(8.dp))
                 Box(Modifier.fillMaxWidth().padding(horizontal=18.dp).height(198.dp).clip(RoundedCornerShape(24.dp)).background(Brush.linearGradient(listOf(Color(0xFF202957),Color(0xFF55235C),Color(0xFF25172E))))) {
                     val featured = (state as? CatalogState.Ready)?.titles?.firstOrNull { it.coverUrl != null }
-                    if(featured?.coverUrl != null) AsyncImage(model=featured.coverUrl,contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
+                    CinvoPosterImage(featured?.coverUrl,modifier=Modifier.fillMaxSize())
                     Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xF318102A),Color(0xD8241735),Color(0x33241735)))))
                     Box(Modifier.align(Alignment.TopEnd).offset(x=34.dp,y=(-50).dp).size(180.dp).background(Brush.radialGradient(listOf(Pink.copy(alpha=.25f),Color.Transparent))))
                     Column(Modifier.align(Alignment.CenterStart).padding(20.dp)) {
@@ -548,7 +699,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             when (state) {
-                CatalogState.Loading -> item { Row(Modifier.padding(22.dp),verticalAlignment=Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp);Spacer(Modifier.width(12.dp));Text(tr(language,"Memuat katalog...","Loading catalog..."),color=Muted) } }
+                CatalogState.Loading -> item { LazyRow(contentPadding=PaddingValues(horizontal=18.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)) { items(4) { PosterLoadingCard() } } }
                 CatalogState.Unavailable -> item { Column(Modifier.padding(20.dp)) { Text(tr(language,"Katalog belum dapat dimuat.","The catalog is unavailable."),color=Color.White);Spacer(Modifier.height(6.dp));Text(tr(language,"Periksa koneksi dan coba lagi.","Check your connection and try again."),color=Muted,fontSize=12.sp);TextButton(onClick={reload++}){Text(tr(language,"Coba lagi","Try again"),color=Cyan)} } }
                 is CatalogState.Ready -> {
                     if(titles.isEmpty()) item { Text(tr(language,"Tidak ada judul yang cocok.","No matching titles."),color=Muted,modifier=Modifier.padding(20.dp)) }
@@ -561,6 +712,78 @@ class MainActivity : ComponentActivity() {
                 }
             }
             item { Spacer(Modifier.height(16.dp));Text(tr(language,"Katalog dari platform terpilih. Ketersediaan video dan subtitle mengikuti sumber.","Catalog from the selected platform. Video and subtitle availability depends on the source."),color=Muted,fontSize=11.sp,lineHeight=17.sp,modifier=Modifier.padding(horizontal=20.dp)) }
+        }
+    }
+}
+
+@Composable private fun PosterShimmer(modifier: Modifier = Modifier) {
+    val transition = rememberInfiniteTransition(label="poster-shimmer")
+    val shift by transition.animateFloat(
+        initialValue=-1f,
+        targetValue=2f,
+        animationSpec=infiniteRepeatable(tween(1100,easing=LinearEasing)),
+        label="poster-shimmer-shift"
+    )
+    Box(
+        modifier.background(
+            Brush.linearGradient(
+                colors=listOf(Color(0xFF20232D),Color(0xFF3A3E4B),Color(0xFF20232D)),
+                start=Offset(shift*420f,0f),
+                end=Offset((shift+1f)*420f,420f)
+            )
+        )
+    )
+}
+
+@Composable private fun CinvoPosterImage(
+    model: String?,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop,
+    onError: (() -> Unit)? = null
+) {
+    var loading by remember(model) { mutableStateOf(!model.isNullOrBlank()) }
+    Box(modifier.background(Panel)) {
+        AsyncImage(
+            model=model,
+            contentDescription=null,
+            contentScale=contentScale,
+            placeholder=painterResource(R.drawable.cinvo_poster_fallback),
+            error=painterResource(R.drawable.cinvo_poster_fallback),
+            fallback=painterResource(R.drawable.cinvo_poster_fallback),
+            onLoading={ loading=true },
+            onSuccess={ loading=false },
+            onError={ loading=false;onError?.invoke() },
+            modifier=Modifier.fillMaxSize()
+        )
+        if(loading) PosterShimmer(Modifier.fillMaxSize())
+    }
+}
+
+@Composable private fun PosterLoadingCard(modifier: Modifier = Modifier) {
+    Column(modifier.width(114.dp).clip(RoundedCornerShape(14.dp)).background(Panel)) {
+        PosterShimmer(Modifier.fillMaxWidth().height(147.dp))
+        Spacer(Modifier.height(8.dp))
+        PosterShimmer(Modifier.fillMaxWidth(.78f).padding(horizontal=8.dp).height(9.dp))
+        Spacer(Modifier.height(6.dp))
+        PosterShimmer(Modifier.fillMaxWidth(.58f).padding(horizontal=8.dp).height(9.dp))
+        Spacer(Modifier.height(10.dp))
+    }
+}
+
+@Composable private fun EpisodeLoadingRows() {
+    Column(Modifier.fillMaxWidth().padding(horizontal=20.dp)) {
+        repeat(5) {
+            Row(
+                Modifier.fillMaxWidth().padding(vertical=5.dp).clip(RoundedCornerShape(14.dp)).background(Panel).padding(14.dp),
+                verticalAlignment=Alignment.CenterVertically
+            ) {
+                PosterShimmer(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)))
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(7.dp)) {
+                    PosterShimmer(Modifier.fillMaxWidth(.46f).height(12.dp).clip(RoundedCornerShape(6.dp)))
+                    PosterShimmer(Modifier.fillMaxWidth(.72f).height(9.dp).clip(RoundedCornerShape(6.dp)))
+                }
+            }
         }
     }
 }
@@ -601,7 +824,7 @@ class MainActivity : ComponentActivity() {
                 Box(Modifier.fillMaxWidth().padding(horizontal=14.dp).height(320.dp).clip(RoundedCornerShape(24.dp)).background(Panel).testTag("home-hero")) {
                     Crossfade(targetState=hero,label="hero-transition",animationSpec=tween(550)) { item ->
                         Box(Modifier.fillMaxSize()) {
-                            AsyncImage(model=item?.coverUrl,contentDescription=null,contentScale=ContentScale.Crop,placeholder=painterResource(R.drawable.cinvo_poster_fallback),error=painterResource(R.drawable.cinvo_poster_fallback),fallback=painterResource(R.drawable.cinvo_poster_fallback),modifier=Modifier.fillMaxSize())
+                            CinvoPosterImage(item?.coverUrl,modifier=Modifier.fillMaxSize())
                             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x22100D1A),Color(0x66100D1A),Color(0xF5100D1A)))))
                             Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xAA100D1A),Color.Transparent))))
                             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(18.dp)) {
@@ -648,7 +871,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         CatalogState.Unavailable -> Text(tr(language,"Katalog belum dapat dimuat.","Catalog unavailable."),color=Muted,fontSize=12.sp,modifier=Modifier.padding(horizontal=20.dp,vertical=10.dp))
-                        else -> Row(Modifier.padding(horizontal=20.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically){CircularProgressIndicator(Modifier.size(17.dp),strokeWidth=2.dp,color=Pink);Spacer(Modifier.width(10.dp));Text(tr(language,"Memuat katalog…","Loading catalog…"),color=Muted,fontSize=11.sp)}
+                        else -> LazyRow(contentPadding=PaddingValues(horizontal=18.dp),horizontalArrangement=Arrangement.spacedBy(10.dp)){items(3){PosterLoadingCard()}}
                     }
                 }
             }
@@ -681,7 +904,7 @@ class MainActivity : ComponentActivity() {
     val context=LocalContext.current
     Column(Modifier.width(114.dp).clip(RoundedCornerShape(14.dp)).background(Panel).clickable(onClick=onOpen)) {
         Box(Modifier.fillMaxWidth().height(147.dp)) {
-            AsyncImage(model=title.coverUrl,contentDescription=null,contentScale=ContentScale.Crop,placeholder=painterResource(R.drawable.cinvo_poster_fallback),error=painterResource(R.drawable.cinvo_poster_fallback),fallback=painterResource(R.drawable.cinvo_poster_fallback),onError={ if(title.coverUrl!=null) Diagnostics.send(context,"android_image_failure") },modifier=Modifier.fillMaxSize())
+            CinvoPosterImage(title.coverUrl,modifier=Modifier.fillMaxSize(),onError={ if(title.coverUrl!=null) Diagnostics.send(context,"android_image_failure") })
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0xAA0D0B13)))))
             Text(title.provider.uppercase(),modifier=Modifier.align(Alignment.BottomStart).padding(7.dp),color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Black)
         }
@@ -693,7 +916,7 @@ class MainActivity : ComponentActivity() {
     val context=LocalContext.current
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Panel).clickable(onClick=onOpen)) {
         Box(Modifier.fillMaxWidth().height(210.dp).background(Brush.linearGradient(listOf(Color(0xFF322352),Color(0xFF692E5D))))) {
-            AsyncImage(model=title.coverUrl,contentDescription=null,contentScale=ContentScale.Crop,placeholder=painterResource(R.drawable.cinvo_poster_fallback),error=painterResource(R.drawable.cinvo_poster_fallback),fallback=painterResource(R.drawable.cinvo_poster_fallback),onError={ if(title.coverUrl!=null) Diagnostics.send(context,"android_image_failure") },modifier=Modifier.fillMaxSize())
+            CinvoPosterImage(title.coverUrl,modifier=Modifier.fillMaxSize(),onError={ if(title.coverUrl!=null) Diagnostics.send(context,"android_image_failure") })
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0xB80D0B13)))))
             Text((platforms.firstOrNull { it.id==title.provider }?.display ?: title.provider).uppercase()+" · SHORT DRAMA",modifier=Modifier.align(Alignment.BottomStart).padding(10.dp),fontSize=8.sp,color=Color.White,letterSpacing=.4.sp,fontWeight=FontWeight.Bold)
         }
@@ -711,7 +934,7 @@ class MainActivity : ComponentActivity() {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal=18.dp).testTag("local-library")) {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                 TextButton(onClick=onBack) { Text(tr(language,"‹ Kembali","‹ Back"),color=Color.White) }
-                Spacer(Modifier.weight(1f));Text("CINVO  v${BuildConfig.VERSION_NAME}",color=Pink,fontWeight=FontWeight.Black)
+                Spacer(Modifier.weight(1f));Text("CINVO Beta  v${BuildConfig.VERSION_NAME}",color=Pink,fontWeight=FontWeight.Black)
             }
             Text(tr(language,"Pustaka","Library"),fontSize=26.sp,fontWeight=FontWeight.Black)
             Text(tr(language,"Disimpan hanya di perangkat ini","Stored only on this device"),fontSize=12.sp,color=Muted)
@@ -731,7 +954,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable private fun SeriesScreen(title: SourceTitle, language: AppLanguage, onBack: () -> Unit, onPlay: (SeriesDetail, Int) -> Unit) {
+@Composable private fun SeriesScreen(title: SourceTitle, language: AppLanguage, onBack: () -> Unit, onOfficial: (SourceTitle) -> Unit, onPlay: (SeriesDetail, Int) -> Unit) {
     val context=LocalContext.current
     val library=remember(context) { LocalLibrary(context) }
     var saved by remember(title.key) { mutableStateOf(library.read("saved").any { it.provider==title.provider && it.id==title.sourceId }) }
@@ -747,7 +970,7 @@ class MainActivity : ComponentActivity() {
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal=20.dp, vertical=12.dp),horizontalArrangement=Arrangement.spacedBy(18.dp)) {
                     Box(Modifier.width(115.dp).height(170.dp).clip(RoundedCornerShape(18.dp)).background(Panel)) {
-                        if (title.coverUrl != null) AsyncImage(model=title.coverUrl,contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
+                        CinvoPosterImage(title.coverUrl,modifier=Modifier.fillMaxSize())
                     }
                     Column(Modifier.weight(1f)) {
                         Text("CINVO  ·  SHORT DRAMA",color=Pink,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=.8.sp)
@@ -756,6 +979,9 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 TextButton(onClick={ if(saved) library.remove("saved",title.provider,title.sourceId) else library.add("saved",LibraryEntry(title.provider,title.sourceId,title.title,title.sourceUrl,title.coverUrl));saved=!saved },modifier=Modifier.padding(horizontal=16.dp).testTag("save-title")) { Text(if(saved) tr(language,"♥ Tersimpan di perangkat","♥ Saved on device") else tr(language,"♡ Simpan ke Pustaka","♡ Save to Library"),color=Cyan) }
+                if (title.provider in listOf("shortmax", "reelshort")) TextButton(onClick={onOfficial(title)}, modifier=Modifier.padding(horizontal=16.dp).testTag("official-player")) {
+                    Text(tr(language,"Buka pemutar resmi", "Open official player"),color=Cyan)
+                }
                 val synopsis=(state as? DetailState.Ready)?.value?.synopsis.orEmpty()
                 if(synopsis.isNotBlank()) Text(synopsis,modifier=Modifier.padding(horizontal=20.dp,vertical=10.dp),color=Muted,fontSize=13.sp,lineHeight=20.sp,maxLines=5,overflow=TextOverflow.Ellipsis)
                 HorizontalDivider(Modifier.padding(horizontal=20.dp,vertical=16.dp),color=Color.White.copy(alpha=.08f))
@@ -763,11 +989,11 @@ class MainActivity : ComponentActivity() {
                 Spacer(Modifier.height(10.dp))
             }
             when(val detail=state) {
-                DetailState.Loading -> item { CircularProgressIndicator(Modifier.padding(20.dp).size(24.dp),strokeWidth=2.dp) }
+                DetailState.Loading -> item { EpisodeLoadingRows() }
                 DetailState.Unavailable -> item { Column(Modifier.padding(20.dp)) { Text(tr(language,"Daftar episode belum dapat dimuat.","Episodes could not be loaded."),color=Muted);TextButton(onClick={retry++}){Text(tr(language,"Coba lagi","Try again"))} } }
                 is DetailState.Ready -> items(detail.value.episodes, key={it.id+":"+it.number}) { episode ->
-                    val canPlay = episode.locked == false
-                    val status = when { episode.locked == true -> tr(language,"Terkunci oleh sumber","Locked by source"); episode.locked == null -> tr(language,"Status akses belum diketahui","Access status unknown"); canPlay && title.provider == "netshort" -> tr(language,"Putar episode","Play episode"); canPlay -> tr(language,"Coba putar episode","Try playing episode"); else -> tr(language,"Video belum tersedia","Video not available yet") }
+                    val canPlay = episode.locked == false || title.provider == "wetv"
+                    val status = when { episode.locked == true -> tr(language,"Terkunci oleh sumber","Locked by source"); title.provider == "wetv" -> tr(language,"Buka pemutar resmi WeTV","Open official WeTV player"); episode.locked == null -> tr(language,"Status akses belum diketahui","Access status unknown"); canPlay && title.provider == "netshort" -> tr(language,"Putar episode","Play episode"); canPlay -> tr(language,"Coba putar episode","Try playing episode"); else -> tr(language,"Video belum tersedia","Video not available yet") }
                     Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=4.dp).clip(RoundedCornerShape(14.dp)).background(Panel).clickable { onPlay(detail.value, detail.value.episodes.indexOf(episode)) }.padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
                         Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Purple.copy(alpha=.18f)),contentAlignment=Alignment.Center) { Text(episode.number.toString(),color=Color.White,fontWeight=FontWeight.Bold) }
                         Spacer(Modifier.width(14.dp));Column(Modifier.weight(1f)) { Text("Episode ${episode.number}",fontWeight=FontWeight.Bold,fontSize=14.sp);Spacer(Modifier.height(3.dp));Text(status,color=if(canPlay) Cyan else Muted,fontSize=11.sp) }
@@ -775,6 +1001,131 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable private fun ArchivedOfficialPlayer(provider: String, url: String, language: AppLanguage, onBack: () -> Unit) {
+    val safeUrl = remember(provider, url) {
+        val uri = Uri.parse(url)
+        val expectedHost = when (provider) { "shortmax" -> "www.shorttv.live"; "reelshort" -> "www.reelshort.com"; else -> "" }
+        url.takeIf { expectedHost.isNotEmpty() && uri.scheme == "https" && uri.host == expectedHost && uri.userInfo == null && uri.port == -1 }
+    }
+    BackHandler { onBack() }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (safeUrl == null) Text(tr(language,"Halaman resmi tidak tersedia.","Official page unavailable."),color=Muted,modifier=Modifier.align(Alignment.Center))
+        else AndroidView(modifier=Modifier.fillMaxSize(), factory={ context ->
+            WebView(context).apply {
+                settings.javaScriptEnabled=true
+                settings.domStorageEnabled=true
+                settings.mediaPlaybackRequiresUserGesture=true
+                settings.allowFileAccess=false
+                settings.allowContentAccess=false
+                settings.mixedContentMode=android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                webChromeClient=android.webkit.WebChromeClient()
+                webViewClient=object:WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                        if (!request.isForMainFrame) return false
+                        val destination=request.url
+                        return destination.scheme!="https" || destination.host!=Uri.parse(safeUrl).host || destination.userInfo!=null || destination.port != -1
+                    }
+                }
+                loadUrl(safeUrl)
+            }
+        }, onRelease={ view -> view.stopLoading();view.loadUrl("about:blank");view.clearHistory();view.removeAllViews();view.destroy() })
+        TextButton(onClick=onBack,modifier=Modifier.align(Alignment.TopStart).statusBarsPadding(),colors=ButtonDefaults.textButtonColors(contentColor=Color.White)) { Text("‹") }
+    }
+}
+
+@Composable private fun WeTVPlayer(url: String, language: AppLanguage, onBack: () -> Unit) {
+    val activity = LocalContext.current as? ComponentActivity
+    val safeUrl = remember(url) {
+        val uri = Uri.parse(url)
+        url.takeIf { uri.scheme == "https" && uri.host == "wetv.vip" && uri.userInfo == null && uri.port == -1 && (uri.path.orEmpty().startsWith("/id/fullplay/") || uri.path.orEmpty().startsWith("/fullplay/") || uri.path.orEmpty().startsWith("/id/play/") || uri.path.orEmpty().startsWith("/en/play/") || uri.path.orEmpty().startsWith("/play/")) }
+    }
+    DisposableEffect(activity) {
+        val controller = activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView) }
+        val previousBehavior = controller?.systemBarsBehavior
+        controller?.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller?.hide(WindowInsetsCompat.Type.systemBars())
+        onDispose {
+            controller?.show(WindowInsetsCompat.Type.systemBars())
+            if (previousBehavior != null) controller.systemBarsBehavior = previousBehavior
+        }
+    }
+    BackHandler { onBack() }
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        if (safeUrl == null) {
+            Box(Modifier.fillMaxSize(), contentAlignment=Alignment.Center) {
+                Text(tr(language,"Tautan episode WeTV tidak valid.","The WeTV episode link is invalid."),color=Muted)
+            }
+        } else {
+            AndroidView(
+                modifier=Modifier.fillMaxSize(),
+                factory={ context ->
+                    WebView(context).apply {
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.mediaPlaybackRequiresUserGesture = false
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        CookieManager.getInstance().setAcceptCookie(true)
+                        CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                                if (ThirdPartyAdBlocker.shouldBlock(request.url.host)) return ThirdPartyAdBlocker.emptyResponse()
+                                return super.shouldInterceptRequest(view, request)
+                            }
+                            override fun onPageFinished(view: WebView, url: String) {
+                                super.onPageFinished(view, url)
+                                view.evaluateJavascript("""
+                                    (() => {
+                                      const styleId = 'cinvo-wetv-clean-style';
+                                      const css = 'html,body{background:#000!important;margin:0!important}header.newHeader__wrapper,.sidebar__download,.download__wrapper,footer{display:none!important;visibility:hidden!important}';
+                                      let style = document.getElementById(styleId);
+                                      if (!style) {
+                                        style = document.createElement('style');
+                                        style.id = styleId;
+                                        (document.head || document.documentElement).appendChild(style);
+                                      }
+                                      style.textContent = css;
+                                      const clean = () => {
+                                        document.querySelectorAll('header.newHeader__wrapper,.sidebar__download,.download__wrapper,footer').forEach(node => {
+                                          if (node.closest('#player-wrapper')) return;
+                                          node.style.setProperty('display','none','important');
+                                        });
+                                      };
+                                      clean();
+                                      if (!window.__cinvoWeTVCleanObserver) {
+                                        window.__cinvoWeTVCleanObserver = new MutationObserver(clean);
+                                        window.__cinvoWeTVCleanObserver.observe(document.documentElement,{childList:true,subtree:true});
+                                      }
+                                    })();
+                                """.trimIndent(), null)
+                            }
+                            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                                if (!request.isForMainFrame) return false
+                                val uri = request.url
+                                return uri.scheme != "https" || uri.host != "wetv.vip" || uri.userInfo != null
+                            }
+                        }
+                        loadUrl(safeUrl)
+                    }
+                },
+                onRelease={ view ->
+                    view.stopLoading()
+                    view.loadUrl("about:blank")
+                    view.clearHistory()
+                    view.removeAllViews()
+                    view.destroy()
+                }
+            )
+            TextButton(
+                onClick=onBack,
+                modifier=Modifier.align(Alignment.TopStart).padding(8.dp),
+                colors=ButtonDefaults.textButtonColors(contentColor=Color.White)
+            ) { Text("‹") }
         }
     }
 }
@@ -808,7 +1159,12 @@ class MainActivity : ComponentActivity() {
     BackHandler(enabled=drawer) { drawer=false }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         VerticalPager(state=pager,modifier=Modifier.fillMaxSize().testTag("reel-pager")) { page ->
-            if (page == pager.settledPage) ReelEpisode(session.detail, session.detail.episodes[page],language,autoLanguage,{ autoLanguage=it },controlsVisible,{ controlsVisible=it }) { ratio -> if(page==pager.settledPage) videoAspect=ratio }
+            if (page == pager.settledPage) ReelEpisode(session.detail, session.detail.episodes[page],language,autoLanguage,{ autoLanguage=it },controlsVisible,{ controlsVisible=it },{
+                val next = nextEpisodePage(page, pager.settledPage, pager.currentPage, session.detail.episodes.size, pager.isScrollInProgress)
+                if (next != null) scope.launch {
+                    if (nextEpisodePage(page, pager.settledPage, pager.currentPage, session.detail.episodes.size, pager.isScrollInProgress) == next) pager.animateScrollToPage(next)
+                }
+            }) { ratio -> if(page==pager.settledPage) videoAspect=ratio }
             else Box(Modifier.fillMaxSize().background(Color.Black))
         }
 
@@ -901,7 +1257,7 @@ class MainActivity : ComponentActivity() {
 private data class AutoCaptionConfig(val source: SpeechLanguage, val target: String, val spoken: String = "auto")
 private data class SubtitleTranslationConfig(val source: String, val target: String)
 
-@Composable private fun ReelEpisode(detail: SeriesDetail, episode: Episode, language: AppLanguage, autoLanguage: AutoCaptionConfig?, onAutoLanguage: (AutoCaptionConfig?) -> Unit, controlsVisible: Boolean, onControlsVisible: (Boolean) -> Unit, onVideoAspect: (Float) -> Unit) {
+@Composable private fun ReelEpisode(detail: SeriesDetail, episode: Episode, language: AppLanguage, autoLanguage: AutoCaptionConfig?, onAutoLanguage: (AutoCaptionConfig?) -> Unit, controlsVisible: Boolean, onControlsVisible: (Boolean) -> Unit, onEnded: () -> Unit, onVideoAspect: (Float) -> Unit) {
     val context=LocalContext.current
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     var media by remember(detail.source.key,episode.id) { mutableStateOf<SourceTitle?>(null) }
@@ -935,7 +1291,7 @@ private data class SubtitleTranslationConfig(val source: String, val target: Str
     val autoTimeline = remember(detail.source.key,episode.id,retry) { CaptionTimeline() }
     LaunchedEffect(detail.source.key,episode.id,retry) {
         media=null;error=false;frameRendered=false;noFrameWarning=false
-        if(episode.locked==false) { loading=true;media=loadPlayback(detail.source,episode);loading=false;if(media==null){error=true;Diagnostics.videoFailure(context,detail.source.provider)} } else loading=false
+        if(episode.locked==false) { loading=true;media=loadPlayback(detail.source,episode);loading=false;if(media==null){error=true;Diagnostics.videoFailure(context,detail.source.provider,"playback_source_unavailable","load_playback")} } else loading=false
     }
     val player = remember(media) {
         media?.let { source ->
@@ -952,13 +1308,16 @@ private data class SubtitleTranslationConfig(val source: String, val target: Str
                 .setMediaSourceFactory(DefaultMediaSourceFactory(context).setDataSourceFactory(httpFactory))
                 .build().apply {
             addListener(object:Player.Listener {
-                override fun onPlayerError(playbackError:PlaybackException) { error=true;Diagnostics.videoFailure(context,detail.source.provider) }
+                override fun onPlayerError(playbackError:PlaybackException) { error=true;Diagnostics.videoFailure(context,detail.source.provider,playbackError.errorCodeName,"player_error") }
+                override fun onPlaybackStateChanged(playbackState: Int) { if (playbackState == Player.STATE_ENDED) onEnded() }
                 override fun onRenderedFirstFrame() { frameRendered=true;noFrameWarning=false }
                 override fun onVideoSizeChanged(videoSize:VideoSize) { if(videoSize.width>0 && videoSize.height>0) onVideoAspect(videoSize.width.toFloat()*videoSize.pixelWidthHeightRatio/videoSize.height) }
                 override fun onIsPlayingChanged(value:Boolean) { isPlaying=value }
                 override fun onTracksChanged(value:Tracks) {
                     tracks=value
-                    val selected=value.groups.filter { it.type==C.TRACK_TYPE_TEXT }.flatMap { group -> (0 until group.length).filter { group.isTrackSelected(it) }.map { group.getTrackFormat(it).label.orEmpty() } }
+                    val textGroups=value.groups.filter { it.type==C.TRACK_TYPE_TEXT }
+                    if (media?.subtitles?.isNotEmpty() == true && textGroups.isEmpty()) Diagnostics.send(context, "android_subtitle_track_failure", mapOf("provider" to detail.source.provider, "phase" to "track_selection", "track_count" to value.groups.size.toString(), "subtitle_count" to media?.subtitles?.size.toString()))
+                    val selected=textGroups.flatMap { group -> (0 until group.length).filter { group.isTrackSelected(it) }.map { group.getTrackFormat(it).label.orEmpty() } }
                     activeLabel=selected.firstOrNull().orEmpty();subtitleSelected=activeLabel.isNotEmpty()
                 }
             })
@@ -1228,7 +1587,7 @@ private data class SubtitleTranslationConfig(val source: String, val target: Str
             while(true) {
                 delay(1000)
                 val warn=watchdog.tick(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),player.playWhenReady && !error,frameRendered)
-                if(warn && !noFrameWarning) { noFrameWarning=true;Diagnostics.videoFailure(context,detail.source.provider) }
+                if(warn && !noFrameWarning) { noFrameWarning=true;Diagnostics.videoFailure(context,detail.source.provider,"no_first_frame","frame_watchdog") }
             }
         }
     }
