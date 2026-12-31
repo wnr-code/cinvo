@@ -1,6 +1,7 @@
 package id.zevo.cinvo
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -250,6 +251,13 @@ class HomeScreenTest {
             if(view==null) headerFocusDone.countDown() else view.evaluateJavascript("(() => { const h=document.querySelector('header.wetv-shell-header--mobile,header[role=banner]'); return !h || h.getClientRects().length===0; })()") { value -> headerFocus.set(value.orEmpty());headerFocusDone.countDown() }
         }
         assertTrue("WeTV header should be hidden in video mode",headerFocusDone.await(5,TimeUnit.SECONDS) && headerFocus.get()=="true")
+        val commentStatus=AtomicReference("")
+        val commentDone=CountDownLatch(1)
+        compose.runOnIdle {
+            val view=findWebView(compose.activity.window.decorView)
+            if(view==null) commentDone.countDown() else view.evaluateJavascript("(() => { const box=document.querySelector('[data-role=wetv-player-barrage]'); return localStorage.getItem('tvp-user-barrageswitch')==='2' && (!box || getComputedStyle(box).display==='none'); })()") { value -> commentStatus.set(value.orEmpty());commentDone.countDown() }
+        }
+        assertTrue("Flying comments must default to off",commentDone.await(5,TimeUnit.SECONDS) && commentStatus.get()=="true")
         assertOfficialBrandAndDonation()
         compose.onNodeWithText("Halaman / akun").performClick()
         waitForWeTVAgent(false)
@@ -301,9 +309,23 @@ class HomeScreenTest {
         assertTrue("WeTV episode 2 should play in focus",nextDone.await(5,TimeUnit.SECONDS) && next.get()=="true")
         val second=wetvVideoState().split('|')
         assertTrue("The next WeTV episode should use 144p-class video",second.size>=2 && minOf(second[0].toIntOrNull() ?: 9999,second[1].toIntOrNull() ?: 9999) in 1..180)
+        val simulated=CountDownLatch(1)
+        compose.runOnIdle {
+            val view=findWebView(compose.activity.window.decorView)
+            if(view==null) simulated.countDown() else view.evaluateJavascript("(() => { const p=document.querySelector('header [dt-eid=profile_button]'); if(!p)return false; window.__cinvoTestProfile=p.getAttribute('dt-params');p.setAttribute('dt-params','mod_id=navbar&is_login=1');return true; })()") { simulated.countDown() }
+        }
+        assertTrue(simulated.await(5,TimeUnit.SECONDS))
         compose.onNodeWithTag("wetv-account").performClick()
-        compose.onNodeWithText("Akun WeTV").assertIsDisplayed()
-        compose.onNodeWithText("Buka login WeTV").performClick()
+        Thread.sleep(500)
+        waitForWeTVAgent(true)
+        compose.onAllNodesWithText("Buka login WeTV").assertCountEquals(0)
+        val restored=CountDownLatch(1)
+        compose.runOnIdle {
+            val view=findWebView(compose.activity.window.decorView)
+            if(view==null) restored.countDown() else view.evaluateJavascript("(() => { const p=document.querySelector('header [dt-eid=profile_button]'); if(p && window.__cinvoTestProfile!=null) p.setAttribute('dt-params',window.__cinvoTestProfile); })()") { restored.countDown() }
+        }
+        assertTrue(restored.await(5,TimeUnit.SECONDS))
+        compose.onNodeWithTag("wetv-account").performClick()
         val loginDeadline=SystemClock.elapsedRealtime()+20000
         var loginVisible=false
         while(SystemClock.elapsedRealtime()<loginDeadline && !loginVisible) {

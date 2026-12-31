@@ -5,6 +5,21 @@ import android.os.Looper
 import android.webkit.WebView
 
 internal class WeTVLogin {
+    companion object {
+        val accountStateScript = """(() => {
+            if(window.top!==window || location.origin!=='https://wetv.vip') return 'unknown';
+            const profile=document.querySelector('header [dt-eid="profile_button"]');
+            const params=profile?.getAttribute('dt-params')||'';
+            const match=/(?:^|&)is_login=([01])(?:&|$)/.exec(params);
+            return match ? (match[1]==='1' ? 'signed_in' : 'signed_out') : 'unknown';
+        })()""".trimIndent()
+    }
+    fun state(view:WebView,done:(String)->Unit) {
+        view.evaluateJavascript(accountStateScript) { value ->
+            val state=value?.trim('"')
+            done(if(state in setOf("signed_in","signed_out")) state!! else "unknown")
+        }
+    }
     private val handler=Handler(Looper.getMainLooper())
     private var generation=0
     fun cancel() { generation++;handler.removeCallbacksAndMessages(null) }

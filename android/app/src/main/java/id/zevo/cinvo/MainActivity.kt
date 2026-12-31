@@ -1256,7 +1256,6 @@ class MainActivity : ComponentActivity() {
     val preferences=remember(activity) { activity?.getSharedPreferences("cinvo_settings",0) }
     var quality by remember { mutableStateOf(WeTVQuality.preference(preferences?.getString("wetv_quality","480").orEmpty())) }
     var qualityMenu by remember { mutableStateOf(false) }
-    var accountDialog by remember { mutableStateOf(false) }
     var loginOpening by remember { mutableStateOf(false) }
     val login=remember { WeTVLogin() }
     DisposableEffect(login) { onDispose { login.cancel() } }
@@ -1319,15 +1318,20 @@ class MainActivity : ComponentActivity() {
         }
     }
     BackHandler { onBack() }
-    if(accountDialog) AlertDialog(onDismissRequest={accountDialog=false},title={Text(tr(language,"Akun WeTV","WeTV account"))},text={Text(tr(language,"Login dilakukan langsung di halaman resmi WeTV. CINVO tidak meminta atau menyimpan kata sandi.","Sign in directly on the official WeTV page. CINVO does not ask for or store your password."))},confirmButton={TextButton(onClick={
-        accountDialog=false
-        val view=currentWebView
-        if(view!=null) {
-            loginOpening=true
-            if(focusWeTV) { pendingLogin=true;switchMode(false) }
-            else login.open(view) { opened -> loginOpening=false;if(!opened) activity?.let { Diagnostics.videoFailure(it,"wetv",phase="login");Toast.makeText(it,tr(language,"Login WeTV belum dapat dibuka. Coba lagi.","WeTV sign-in could not be opened. Try again."),Toast.LENGTH_LONG).show() } }
+    val openAccount: () -> Unit = {
+        currentWebView?.let { view ->
+            login.state(view) { status ->
+                if(currentWebView===view) {
+                    if(status=="signed_in") activity?.let { Toast.makeText(it,tr(language,"Akun WeTV sudah masuk.","WeTV account is signed in."),Toast.LENGTH_SHORT).show() }
+                    else {
+                        loginOpening=true
+                        if(focusWeTV) { pendingLogin=true;switchMode(false) }
+                        else login.open(view) { opened -> loginOpening=false;if(!opened) activity?.let { Diagnostics.videoFailure(it,"wetv",phase="login");Toast.makeText(it,tr(language,"Akun WeTV belum dapat dibuka. Coba lagi.","WeTV account could not be opened. Try again."),Toast.LENGTH_LONG).show() } }
+                    }
+                }
+            }
         }
-    }) { Text(tr(language,"Buka login WeTV","Open WeTV sign-in")) }},dismissButton={TextButton(onClick={accountDialog=false}){Text(tr(language,"Batal","Cancel"))}})
+    }
     if(loginOpening) AlertDialog(onDismissRequest={pendingLogin=false;login.cancel();loginOpening=false},title={Text(tr(language,"Menyiapkan login WeTV","Preparing WeTV sign-in"))},text={Text(tr(language,"Membuka halaman resmi…","Opening the official page…"))},confirmButton={TextButton(onClick={pendingLogin=false;login.cancel();loginOpening=false}){Text(tr(language,"Batal","Cancel"))}})
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (safeUrl == null) {
@@ -1366,7 +1370,7 @@ class MainActivity : ComponentActivity() {
                         settings.userAgentString=WeTVDisplayMode.desktopUserAgent(mobileUserAgent) ?: mobileUserAgent
                         settings.useWideViewPort=true
                         settings.loadWithOverviewMode=true
-                        qualityScript=runCatching { WebViewCompat.addDocumentStartJavaScript(this,WeTVQuality.documentScript(quality),setOf("https://wetv.vip")) }.getOrNull()
+                        qualityScript=runCatching { WebViewCompat.addDocumentStartJavaScript(this,WeTVQuality.documentScript(quality)+";"+WeTVComments.documentScript,setOf("https://wetv.vip")) }.getOrNull()
                         if(qualityScript==null) qualityAvailable=false
                         CookieManager.getInstance().setAcceptCookie(true)
                         CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
@@ -1472,7 +1476,7 @@ class MainActivity : ComponentActivity() {
                 colors=ButtonDefaults.textButtonColors(contentColor=Color.White)
             ) { Text("‹") }
             Row(Modifier.align(Alignment.TopEnd).padding(8.dp),verticalAlignment=Alignment.Top) {
-                TextButton(onClick={accountDialog=true},modifier=Modifier.background(Color.Black.copy(alpha=.65f),RoundedCornerShape(18.dp)).testTag("wetv-account")) { Text(tr(language,"Akun","Account"),color=Color.White,fontSize=11.sp) }
+                TextButton(onClick=openAccount,modifier=Modifier.background(Color.Black.copy(alpha=.65f),RoundedCornerShape(18.dp)).testTag("wetv-account")) { Text(tr(language,"Akun","Account"),color=Color.White,fontSize=11.sp) }
                 Spacer(Modifier.width(6.dp))
                 Box {
                 TextButton(onClick={qualityMenu=true},modifier=Modifier.background(Color.Black.copy(alpha=.65f),RoundedCornerShape(18.dp)).testTag("wetv-quality")) { Text("${quality}p ▾",color=Color.White,fontSize=11.sp) }
@@ -1484,7 +1488,7 @@ class MainActivity : ComponentActivity() {
                                 quality=option
                                 preferences?.edit()?.putString("wetv_quality",option)?.apply()
                                 currentWebView?.let { view ->
-                                    val updated=runCatching { WebViewCompat.addDocumentStartJavaScript(view,WeTVQuality.documentScript(option),setOf("https://wetv.vip")) }.getOrNull()
+                                    val updated=runCatching { WebViewCompat.addDocumentStartJavaScript(view,WeTVQuality.documentScript(option)+";"+WeTVComments.documentScript,setOf("https://wetv.vip")) }.getOrNull()
                                     if(updated==null) qualityAvailable=false else {
                                         qualityScript?.remove();qualityScript=updated
                                         view.evaluateJavascript(WeTVQuality.applyPreferenceScript(option),null)
@@ -1502,7 +1506,7 @@ class MainActivity : ComponentActivity() {
                 Image(painterResource(R.drawable.cinvo_brand),contentDescription="CINVO logo",modifier=Modifier.size(88.dp))
                 Spacer(Modifier.height(18.dp))
                 Text(if(qualitySafety=="storage") tr(language,"Pengaturan kualitas belum dapat diterapkan. Coba lagi.","The quality setting could not be applied. Try again.") else tr(language,"Resolusi melebihi batas 720p. Pemutaran dijeda untuk menghemat kuota.","Resolution exceeds the 720p limit. Playback is paused to save data."),color=Color.White)
-                TextButton(onClick={quality="480";preferences?.edit()?.putString("wetv_quality","480")?.apply();currentWebView?.let { view -> val updated=runCatching { WebViewCompat.addDocumentStartJavaScript(view,WeTVQuality.documentScript("480"),setOf("https://wetv.vip")) }.getOrNull();if(updated==null) qualityAvailable=false else { qualityScript?.remove();qualityScript=updated;qualitySafety="ok";playbackState=null;preparing=true;slow=false;attempt++;view.reload() } }}) { Text(tr(language,"Coba 480p","Try 480p"),color=Cyan) }
+                TextButton(onClick={quality="480";preferences?.edit()?.putString("wetv_quality","480")?.apply();currentWebView?.let { view -> val updated=runCatching { WebViewCompat.addDocumentStartJavaScript(view,WeTVQuality.documentScript("480")+";"+WeTVComments.documentScript,setOf("https://wetv.vip")) }.getOrNull();if(updated==null) qualityAvailable=false else { qualityScript?.remove();qualityScript=updated;qualitySafety="ok";playbackState=null;preparing=true;slow=false;attempt++;view.reload() } }}) { Text(tr(language,"Coba 480p","Try 480p"),color=Cyan) }
                 TextButton(onClick=onBack) { Text(tr(language,"Kembali","Back"),color=Muted) }
             }
         }
