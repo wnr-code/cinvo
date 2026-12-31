@@ -104,6 +104,24 @@ class HomeScreenTest {
         compose.onNodeWithText("Jelajah", substring=false).performClick()
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("NetShort · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
     }
+    @Test fun guestProfileKeepsLibraryArchiveAndPrivacy() {
+        compose.waitUntil(timeoutMillis=15000) { compose.onAllNodesWithTag("cinema-home").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Profil",substring=false).performClick()
+        compose.onNodeWithTag("guest-profile").assertIsDisplayed()
+        compose.onNodeWithText("Profil Tamu").assertIsDisplayed()
+        compose.onNodeWithText("Pustaka saya").assertIsDisplayed()
+        compose.onNodeWithText("Arsip platform").assertIsDisplayed()
+        assertTrue(!GlobalTrending.enabled(compose.activity))
+        compose.onNodeWithTag("profile-trending-switch").performClick()
+        assertTrue(GlobalTrending.enabled(compose.activity))
+        compose.onNodeWithTag("profile-trending-switch").performClick()
+        assertTrue(!GlobalTrending.enabled(compose.activity))
+        compose.onNodeWithText("Pustaka saya").performClick()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitUntil(timeoutMillis=15000) { compose.onAllNodesWithTag("cinema-home").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Arsip",substring=false).performClick()
+        compose.waitUntil(timeoutMillis=30000) { compose.onAllNodesWithText("ShortMax · ",substring=true).fetchSemanticsNodes().isNotEmpty() }
+    }
     @Test fun homeShowsBrandAndCatalog() {
         compose.waitUntil(timeoutMillis = 10000) { compose.onAllNodesWithText("CIN").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("CIN", substring = false).assertIsDisplayed()
