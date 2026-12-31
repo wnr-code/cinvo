@@ -47,7 +47,7 @@ export default { async scheduled(controller,env,ctx) { ctx.waitUntil(flushReport
   if (/^\/api\/v1\/providers\/(?:netshort|moboreels|flickreels|sereal)\/trending$/.test(url.pathname)) {
     if(request.method!=="GET")return new Response("Method Not Allowed",{status:405,headers:{Allow:"GET"}});
     const provider=url.pathname.split('/')[4],language=url.searchParams.get('lang')==='en'?'en':'id';
-    const cache=globalThis.caches?.default,cacheKey=new Request(`https://cinvo.zevo.biz.id/api/v1/providers/${provider}/trending-cache-v1?lang=${language}`);
+    const cache=globalThis.caches?.default,cacheKey=new Request(`https://cinvo.zevo.biz.id/api/v1/providers/${provider}/trending-cache-v2?lang=${language}`);
     if(cache){try{const hit=await cache.match(cacheKey);if(hit)return hit}catch{}}
     const result=await getProviderTrending(provider,language);
     const response=Response.json(result,{status:result.error?503:200,headers:{"Cache-Control":result.error?"no-store":"public, max-age=300"}});
