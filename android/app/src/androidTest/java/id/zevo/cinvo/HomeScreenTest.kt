@@ -287,7 +287,7 @@ class HomeScreenTest {
         compose.onNodeWithText("Pustaka",substring=false).performClick()
         compose.onNodeWithTag("local-library").assertIsDisplayed()
         compose.onNodeWithText("Riwayat tonton",substring=true).performClick()
-        compose.onNodeWithText("CINVO  v0.3.0").assertIsDisplayed()
+        compose.onNodeWithText("CINVO Beta  v0.3.0").assertIsDisplayed()
     }
 
     @Test fun reelshortRemainsSearchableOnlyInArchive() {
