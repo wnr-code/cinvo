@@ -173,10 +173,10 @@ test('WeTV access labels require consistent verified source statuses and remain 
 });
 
 test('WeTV explore verifies filters and keeps only official poster records',async()=>{
- const html='<a class="selected" dt-params="mod_id=mod_filter" href="/id/explorar?pay_status=2&first_category=3">Anime</a><a class="selected" dt-params="mod_id=mod_filter" href="/id/explorar?pay_status=2&first_category=3">Gratis</a><a dt-eid="poster" dt-params="mod_id=roll_poster" href="/id/play/hxbo2n9ddthgr29"><img alt="Penakluk Langit" src="https://vcover-vt-pic.wetvinfo.com/image.jpg"></a><a dt-eid="poster" dt-params="mod_id=roll_poster" href="https://evil.example/id/play/badtitle12345"><img alt="Bad"></a>';
+ const html='<a class="selected" dt-params="mod_id=mod_filter" href="/id/explorar?pay_status=2&amp;first_category=3">Anime</a><a class="selected" dt-params="mod_id=mod_filter" href="/id/explorar?pay_status=2&amp;first_category=3">Gratis</a><a dt-eid="poster" dt-params="mod_id=roll_poster" href="/id/play/hxbo2n9ddthgr29"><img alt="Penakluk &amp; Langit" src="https://vcover-vt-pic.wetvinfo.com/image.jpg"></a><a dt-eid="poster" dt-params="mod_id=roll_poster" href="https://evil.example/id/play/badtitle12345"><img alt="Bad"></a>';
  const result=await getWeTVExplore('anime','free','id',async()=>response(html),FakeHTMLRewriter);
  assert.equal(result.channel,'anime');assert.equal(result.access,'free');assert.equal(result.items.length,1);
- assert.equal(result.items[0].title,'Penakluk Langit');assert.equal(result.items[0].sourceUrl,'https://wetv.vip/id/play/hxbo2n9ddthgr29');
+ assert.equal(result.items[0].title,'Penakluk & Langit');assert.equal(result.items[0].sourceUrl,'https://wetv.vip/id/play/hxbo2n9ddthgr29');
  const invalid=await getWeTVExplore('anime&evil','free','id',async()=>response(html),FakeHTMLRewriter);assert.equal(invalid.error,'invalid_filter');
  const fallback=await getWeTVExplore('movies','free','id',async()=>response(html),FakeHTMLRewriter);assert.equal(fallback.error,'provider_filter_unverified');
 });

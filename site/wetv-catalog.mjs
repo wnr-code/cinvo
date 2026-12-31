@@ -211,6 +211,15 @@ export async function getWeTVCatalog(fetcher = fetch, Rewriter = globalThis.HTML
   return {provider:'wetv',items,catalogSource:'live'};
 }
 
+function decodeHtmlAttribute(value) {
+  return String(value||'').replace(/&(?:amp|quot|apos|lt|gt|#(?:[0-9]+|x[0-9a-f]+));/gi, entity=>{
+    const named={'&amp;':'&','&quot;':'"','&apos;':"'",'&lt;':'<','&gt;':'>'};
+    const lower=entity.toLowerCase();
+    if(Object.hasOwn(named,lower)) return named[lower];
+    const number=lower.startsWith('&#x') ? parseInt(lower.slice(3,-1),16) : parseInt(lower.slice(2,-1),10);
+    return Number.isInteger(number) && number>0 && number<=0x10ffff && !(number>=0xd800 && number<=0xdfff) ? String.fromCodePoint(number) : entity;
+  });
+}
 const EXPLORE_CHANNELS = Object.freeze({all:['0','Semua','All'],series:['2','Serial','TV Series'],variety:['10','Variety Show','Variety'],movies:['1','Film','Movies'],anime:['3','Anime','Anime'],documentary:['9','Dokumenter','Documentary'],children:['106','Anak','Children']});
 const EXPLORE_ACCESS = Object.freeze({all:['0','Semua','All'],vip:['1','VIP','VIP'],free:['2','Gratis','Free']});
 export async function getWeTVExplore(channel,access,language='id',fetcher=fetch,Rewriter=globalThis.HTMLRewriter) {
@@ -224,7 +233,7 @@ export async function getWeTVExplore(channel,access,language='id',fetcher=fetch,
   const items=new Map();
   const handlers={
     element(element) {
-      const href=element.getAttribute('href')||'';
+      const href=decodeHtmlAttribute(element.getAttribute('href'));
       const cls=element.getAttribute('class')||'';
       const selected=cls.split(/\s+/).includes('selected') || (cls.includes('font-bold') && cls.includes('text-[#ff4a22]'));
       if(selected && (element.getAttribute('dt-params')||'').includes('mod_id=mod_filter')) {
@@ -250,9 +259,9 @@ export async function getWeTVExplore(channel,access,language='id',fetcher=fetch,
   };
   const images={element(element){
     if(!current) return;
-    current.title=cleanText(element.getAttribute('alt')||'',240);
+    current.title=cleanText(decodeHtmlAttribute(element.getAttribute('alt')),240);
     try {
-      const src=new URL(element.getAttribute('src')||'',ORIGIN);
+      const src=new URL(decodeHtmlAttribute(element.getAttribute('src')),ORIGIN);
       if(src.protocol==='https:' && ['wetv.vip','puui.wetvinfo.com','puui.qpic.cn','vcover-vt-pic.wetvinfo.com','vcover-vt-pic.puui.qpic.cn'].includes(src.hostname) && !src.username && !src.password && !src.port) current.coverUrl=src.href;
     } catch {}
   }};
