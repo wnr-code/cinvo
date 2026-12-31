@@ -29,3 +29,12 @@ export async function flushReportAggregates(env,now=Date.now(),send=reportServer
   await env.DONATION_DB.prepare('DELETE FROM cinvo_report_buckets WHERE sent_at IS NOT NULL AND sent_at<?').bind(now-RETAIN_MS).run();
   return {sent,failed};
 }
+export async function flushOnTraffic(env,cache=globalThis.caches?.default) {
+  if(!env?.DONATION_DB || !env?.LAPORAN_APP_KEY || !cache) return;
+  const key=new Request('https://cinvo.zevo.biz.id/_report-flush-throttle');
+  try {
+    if(await cache.match(key)) return;
+    await cache.put(key,new Response('',{headers:{'Cache-Control':'public, max-age=300'}}));
+    await flushReportAggregates(env);
+  } catch {}
+}
