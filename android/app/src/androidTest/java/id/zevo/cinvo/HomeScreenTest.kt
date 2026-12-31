@@ -135,6 +135,25 @@ class HomeScreenTest {
         compose.onNodeWithText("ShortMax",substring=false).assertIsDisplayed()
         compose.onAllNodesWithText("Arsip · ShortMax",substring=false).assertCountEquals(0)
     }
+    @Test fun navigationPersistsAcrossProvidersAndProfile() {
+        compose.waitUntil(timeoutMillis=15000) { compose.onAllNodesWithTag("cinema-home").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Profil",substring=false).performClick()
+        compose.onNodeWithTag("persistent-navigation").assertIsDisplayed()
+        compose.onNodeWithTag("profile-donation").performScrollTo().performClick()
+        compose.onNodeWithText("Donasi CINVO").assertIsDisplayed()
+        compose.onNodeWithText("✕").performClick()
+        compose.onNodeWithTag("profile-providers").performScrollTo()
+        compose.onNodeWithTag("profile-provider-reelshort").performScrollTo().performClick()
+        compose.waitUntil(timeoutMillis=60000) { compose.onAllNodesWithText("ReelShort · ",substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("persistent-navigation").assertIsDisplayed()
+        compose.onNodeWithText("ReelShort · ",substring=true).performClick()
+        compose.onNodeWithTag("platform-picker-list").performScrollToNode(hasText("WeTV",substring=false))
+        compose.onNodeWithText("WeTV",substring=false).performClick()
+        compose.waitUntil(timeoutMillis=60000) { compose.onAllNodesWithTag("wetv-channels").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("persistent-navigation").assertIsDisplayed()
+        compose.onNodeWithText("Profil",substring=false).performClick()
+        compose.onNodeWithTag("guest-profile").assertIsDisplayed()
+    }
     @Test fun homeShowsBrandAndCatalog() {
         compose.waitUntil(timeoutMillis = 10000) { compose.onAllNodesWithText("CIN").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("CIN", substring = false).assertIsDisplayed()

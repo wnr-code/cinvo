@@ -48,7 +48,7 @@ export async function trendingList(request,env,ctx,cache=globalThis.caches?.defa
  const headers={'Cache-Control':'public, max-age=60','X-Content-Type-Options':'nosniff'};
  if(request.method!=='GET')return new Response(null,{status:405,headers:{...headers,Allow:'GET'}});
  if(!env?.DONATION_DB)return new Response(null,{status:503,headers:{'Cache-Control':'no-store'}});
- const key=new Request('https://cinvo.zevo.biz.id/_cinvo-trending-cache-v1');
+ const key=new Request('https://cinvo.zevo.biz.id/_cinvo-trending-cache-v2');
  try {
   if(cache){const found=await cache.match(key);if(found)return found}
   const items=await readTrending(env.DONATION_DB);const response=Response.json({period:'seven_utc_days',items},{headers});

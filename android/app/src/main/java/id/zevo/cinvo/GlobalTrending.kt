@@ -22,7 +22,7 @@ internal object GlobalTrending {
         if(!valid(provider,id) || !enabled(context))return
         val app=context.applicationContext
         val allowed=synchronized(lock) {
-            val prefs=app.getSharedPreferences("cinvo_trending_throttle",Context.MODE_PRIVATE)
+            val prefs=app.getSharedPreferences("cinvo_trending_throttle_v2",Context.MODE_PRIVATE)
             val key="$provider:$id";val now=System.currentTimeMillis();val last=prefs.getLong(key,0L)
             if(last>0 && now-last in 0 until 3600000L) false else {prefs.edit().putLong(key,now).apply();true}
         }
