@@ -104,8 +104,8 @@ test('WeTV catalog rejects unverified duration and cross-series metadata',async(
 test('WeTV catalog falls back to real verified snapshot when the source is unavailable',async()=>{
   const result=await getWeTVCatalog(async()=>new Response(null,{status:503}),FakeHTMLRewriter,'id');
   assert.equal(result.catalogSource,'snapshot');
-  assert.equal(result.items[0].originalId,'vtj6oydkwttx1pa');
-  assert.equal(result.items[0].sourceUrl,'https://wetv.vip/id/play/vtj6oydkwttx1pa');
+  assert.equal(result.items[0].originalId,'870uyol5lt02ide');
+  assert.equal(result.items[0].sourceUrl,'https://wetv.vip/id/play/870uyol5lt02ide');
   assert.equal(Object.hasOwn(result.items[0],'locked'),false);
   assert.ok(result.items.some(item=>item.originalId==='870uyol5lt02ide'));
   assert.ok(result.items.some(item=>item.originalId==='aotlc30cpo6hbkw'));

@@ -2,7 +2,6 @@ const ORIGIN = 'https://wetv.vip';
 const MAX_HTML_BYTES = 2_000_000;
 const MAX_ITEMS = 500;
 const VERIFIED_SNAPSHOT = Object.freeze([
-  Object.freeze({provider:'wetv',originalId:'vtj6oydkwttx1pa',title:'He Divorced the Wrong Dragon Princess',sourceUrl:'https://wetv.vip/id/play/vtj6oydkwttx1pa',coverUrl:'https://vcover-vt-pic.wetvinfo.com/vcover_vt_pic/0/vtj6oydkwttx1pa1798015930476/0'}),
   Object.freeze({provider:'wetv',originalId:'870uyol5lt02ide',title:'Cinta terlarang siluman rubah',sourceUrl:'https://wetv.vip/id/play/870uyol5lt02ide',coverUrl:'https://puui.wetvinfo.com/wetv/cms/opspic/tasks/39/cover/cover_hz_1491988.jpg'}),
   Object.freeze({provider:'wetv',originalId:'aotlc30cpo6hbkw',title:'Terlahir Kembali Jadi Bintang di Istana Selir',sourceUrl:'https://wetv.vip/id/play/aotlc30cpo6hbkw',coverUrl:'https://puui.wetvinfo.com/wetv/cms/opspic/tasks/77/cover/cover_hz_1491988_large.jpg'}),
   Object.freeze({provider:'wetv',originalId:'b8y91cf93lj2u0q',title:'Malam Ini, Tidur Nyenyak karena Ada Kamu',sourceUrl:'https://wetv.vip/id/play/b8y91cf93lj2u0q',coverUrl:'https://puui.wetvinfo.com/wetv/cms/opspic/tasks/76/cover/cover_hz_1491988_large.jpg'})
