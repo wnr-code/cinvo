@@ -12,7 +12,7 @@ class FakeHTMLRewriter {
       const attrs=raw=>Object.fromEntries([...raw.matchAll(/([\w:-]+)\s*=\s*["']([^"']*)["']/g)].map(m=>[m[1],m[2]]));
       for(const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
         const values=attrs(match[1]);
-        for(const entry of handlers.filter(x=>x.selector==='script[type="application/ld+json"]' && values.type==='application/ld+json')) {
+        for(const entry of handlers.filter(x=>x.selector==='script' || (x.selector==='script[type="application/ld+json"]' && values.type==='application/ld+json'))) {
           let end=()=>{};
           entry.handler.element({getAttribute:name=>values[name]??null,onEndTag:callback=>{end=callback;}});
           entry.handler.text?.({text:match[2]});
@@ -107,4 +107,23 @@ test('WeTV catalog falls back to real verified snapshot when the source is unava
   assert.equal(result.items[0].originalId,'vtj6oydkwttx1pa');
   assert.equal(result.items[0].sourceUrl,'https://wetv.vip/id/play/vtj6oydkwttx1pa');
   assert.equal(Object.hasOwn(result.items[0],'locked'),false);
+});
+
+test('WeTV detail safely reads additional episodes from source metadata without assuming access',async()=>{
+ const id='vtj6oydkwttx1pa';
+ const payload=['$','$L5a',null,{cid:id,episodes:[{id:'abcdefghij1',episode:'01',title:'EP01: Drama',isFree:true},{id:'abcdefghij2',episode:'02',title:'EP02: Drama',isFree:false}]}];
+ const script='self.__next_f.push('+JSON.stringify([1,'16:'+JSON.stringify(payload)+'\n'])+')';
+ const html='<a href="/id/play/'+id+'/abcdefghij1-EP01%3A_Drama">1</a><script>'+script+'</script>';
+ const result=await getWeTVDetail('/id/play/'+id,async()=>response(html),FakeHTMLRewriter);
+ assert.deepEqual(result.episodes.map(e=>e.number),[1,2]);
+ assert.equal(result.episodes[1].url,'https://wetv.vip/id/play/'+id+'/abcdefghij2');
+ assert.equal(result.episodes[1].locked,null);
+});
+test('WeTV detail rejects embedded metadata for a different series',async()=>{
+ const id='vtj6oydkwttx1pa';
+ const payload=['$','$L5a',null,{cid:'otherseries123',episodes:[{id:'abcdefghij2',episode:'02',title:'EP02: Other'}]}];
+ const script='self.__next_f.push('+JSON.stringify([1,'16:'+JSON.stringify(payload)+'\n'])+')';
+ const html='<a href="/id/play/'+id+'/abcdefghij1-EP01%3A_Drama">1</a><script>'+script+'</script>';
+ const result=await getWeTVDetail('/id/play/'+id,async()=>response(html),FakeHTMLRewriter);
+ assert.deepEqual(result.episodes.map(e=>e.number),[1]);
 });

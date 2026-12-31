@@ -196,7 +196,36 @@ export async function getWeTVDetail(value, fetcher = fetch, Rewriter = globalThi
       if (currentEpisode && currentEpisode.text.length < 300) currentEpisode.text += chunk.text;
     }
   };
-  const transformed = new Rewriter().on('meta[property],meta[name]',meta).on('a[href]',anchors).transform(fetched.html);
+  let inlineScript = '';
+  const scripts = {
+    element(element) {
+      inlineScript = '';
+      element.onEndTag(() => {
+        const match = /^self\.__next_f\.push\((\[[\s\S]*\])\)\s*;?$/.exec(inlineScript.trim());
+        if (!match) return;
+        try {
+          const envelope = JSON.parse(match[1]);
+          if (!Array.isArray(envelope) || typeof envelope[1] !== 'string' || envelope[1].length > 500000) return;
+          const payload = envelope[1].replace(/^[a-f0-9]+:/i,'');
+          const parsed = JSON.parse(payload);
+          const state = Array.isArray(parsed) ? parsed[3] : null;
+          if (!state || state.cid !== seriesId || !Array.isArray(state.episodes)) return;
+          const prefix = path.startsWith('/en/') ? '/en' : path.startsWith('/id/') ? '/id' : '';
+          const seenNumbers = new Set([...episodes.values()].map(episode=>episode.number));
+          for (const entry of state.episodes.slice(0,MAX_ITEMS)) {
+            const id = typeof entry?.id === 'string' ? entry.id : '';
+            const rawNumber = String(entry?.episode ?? '');
+            const number = /^[0-9]{1,4}$/.test(rawNumber) ? Number(rawNumber) : 0;
+            if (!/^[a-z0-9]{8,40}$/i.test(id) || number < 1 || seenNumbers.has(number) || episodes.has(id) || /trailer/i.test(String(entry.title || ''))) continue;
+            seenNumbers.add(number);
+            episodes.set(id,{originalId:id,number,title:cleanText(entry.title) || 'Episode ' + number,locked:null,url:ORIGIN+prefix+'/play/'+seriesId+'/'+id});
+          }
+        } catch {}
+      });
+    },
+    text(chunk) { if (inlineScript.length <= 500000) inlineScript += chunk.text; }
+  };
+  const transformed = new Rewriter().on('meta[property],meta[name]',meta).on('a[href]',anchors).on('script',scripts).transform(fetched.html);
   await transformed.arrayBuffer();
   const list = [...episodes.values()].sort((a,b)=>a.number-b.number);
   return list.length ? {provider:'wetv',originalId:seriesId,title,synopsis,episodes:list,playbackMode:'official_webview'} : {provider:'wetv',originalId:seriesId,title,synopsis,error:'provider_empty_or_changed'};
