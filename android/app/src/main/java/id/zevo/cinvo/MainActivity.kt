@@ -1138,6 +1138,8 @@ class MainActivity : ComponentActivity() {
     val pager = rememberPagerState(initialPage=session.initialPage, pageCount={session.detail.episodes.size})
     val scope = rememberCoroutineScope()
     var autoLanguage by remember(session.detail.source.key) { mutableStateOf<AutoCaptionConfig?>(null) }
+    var screenTranslation by remember(session.detail.source.key) { mutableStateOf<SubtitleTranslationConfig?>(null) }
+    var trackTranslation by remember(session.detail.source.key) { mutableStateOf<SubtitleTranslationConfig?>(null) }
     var controlsVisible by remember(pager.settledPage) { mutableStateOf(true) }
     var donationOpen by remember { mutableStateOf(false) }
     var pendingQrPoster by remember { mutableStateOf<ByteArray?>(null) }
@@ -1161,7 +1163,7 @@ class MainActivity : ComponentActivity() {
     BackHandler(enabled=drawer) { drawer=false }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         VerticalPager(state=pager,modifier=Modifier.fillMaxSize().testTag("reel-pager")) { page ->
-            if (page == pager.settledPage) ReelEpisode(session.detail, session.detail.episodes[page],language,autoLanguage,{ autoLanguage=it },controlsVisible,{ controlsVisible=it },{
+            if (page == pager.settledPage) ReelEpisode(session.detail, session.detail.episodes[page],language,autoLanguage,{ autoLanguage=it },screenTranslation,{ screenTranslation=it },trackTranslation,{ trackTranslation=it },controlsVisible,{ controlsVisible=it },{
                 val next = nextEpisodePage(page, pager.settledPage, pager.currentPage, session.detail.episodes.size, pager.isScrollInProgress)
                 if (next != null) scope.launch {
                     if (nextEpisodePage(page, pager.settledPage, pager.currentPage, session.detail.episodes.size, pager.isScrollInProgress) == next) pager.animateScrollToPage(next)
@@ -1259,7 +1261,7 @@ class MainActivity : ComponentActivity() {
 private data class AutoCaptionConfig(val source: SpeechLanguage, val target: String, val spoken: String = "auto")
 private data class SubtitleTranslationConfig(val source: String, val target: String)
 
-@Composable private fun ReelEpisode(detail: SeriesDetail, episode: Episode, language: AppLanguage, autoLanguage: AutoCaptionConfig?, onAutoLanguage: (AutoCaptionConfig?) -> Unit, controlsVisible: Boolean, onControlsVisible: (Boolean) -> Unit, onEnded: () -> Unit, onVideoAspect: (Float) -> Unit) {
+@Composable private fun ReelEpisode(detail: SeriesDetail, episode: Episode, language: AppLanguage, autoLanguage: AutoCaptionConfig?, onAutoLanguage: (AutoCaptionConfig?) -> Unit, screenTranslation: SubtitleTranslationConfig?, onScreenTranslation: (SubtitleTranslationConfig?) -> Unit, trackTranslation: SubtitleTranslationConfig?, onTrackTranslation: (SubtitleTranslationConfig?) -> Unit, controlsVisible: Boolean, onControlsVisible: (Boolean) -> Unit, onEnded: () -> Unit, onVideoAspect: (Float) -> Unit) {
     val context=LocalContext.current
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     var media by remember(detail.source.key,episode.id) { mutableStateOf<SourceTitle?>(null) }
@@ -1276,12 +1278,10 @@ private data class SubtitleTranslationConfig(val source: String, val target: Str
     var showAutoCaptionConsent by remember(detail.source.key,episode.id) { mutableStateOf(false) }
     var showTrackTranslation by remember(detail.source.key,episode.id) { mutableStateOf(false) }
     var showScreenTranslation by remember(detail.source.key,episode.id) { mutableStateOf(false) }
-    var screenTranslation by remember(detail.source.key,episode.id) { mutableStateOf<SubtitleTranslationConfig?>(null) }
     var playerView by remember(detail.source.key,episode.id) { mutableStateOf<PlayerView?>(null) }
     var screenTranslated by remember(detail.source.key,episode.id) { mutableStateOf("") }
     var screenStatus by remember(detail.source.key,episode.id) { mutableStateOf("") }
     var showModelManager by remember(detail.source.key,episode.id) { mutableStateOf(false) }
-    var trackTranslation by remember(detail.source.key,episode.id) { mutableStateOf<SubtitleTranslationConfig?>(null) }
     var trackCue by remember(detail.source.key,episode.id) { mutableStateOf("") }
     var trackTranslated by remember(detail.source.key,episode.id) { mutableStateOf("") }
     var trackStatus by remember(detail.source.key,episode.id) { mutableStateOf("") }
@@ -1486,7 +1486,7 @@ private data class SubtitleTranslationConfig(val source: String, val target: Str
                 }
                 Text(tr(language,"Model suara dan bahasa diunduh jika diperlukan. Suara diproses di perangkat. Whisper dapat mendeteksi bahasa dari suara. Hasil bisa terlambat atau kurang akurat. Jika video sudah menampilkan teks, coba Terjemahkan teks di video.","Speech and language models download when needed. Audio is processed on device. Whisper can detect the spoken language. Results may be delayed or inaccurate. If the video already shows text, try Translate text in video."),fontSize=12.sp)
             } },
-            confirmButton = { TextButton(onClick={trackTranslation=null;screenTranslation=null;onAutoLanguage(AutoCaptionConfig(speech,target,if(speech==SpeechLanguage.AUTO) spoken else "auto"));showAutoCaptionConsent=false}) { Text(tr(language,"Mulai","Start")) } },
+            confirmButton = { TextButton(onClick={onTrackTranslation(null);onScreenTranslation(null);onAutoLanguage(AutoCaptionConfig(speech,target,if(speech==SpeechLanguage.AUTO) spoken else "auto"));showAutoCaptionConsent=false}) { Text(tr(language,"Mulai","Start")) } },
             dismissButton = { TextButton(onClick={showAutoCaptionConsent=false}) { Text(tr(language,"Batal","Cancel")) } }
         )
     }
@@ -1549,7 +1549,7 @@ private data class SubtitleTranslationConfig(val source: String, val target: Str
                 DropdownMenu(expanded=targetMenu,onDismissRequest={targetMenu=false}) { options.forEach { code -> DropdownMenuItem(text={Text(java.util.Locale.forLanguageTag(code).getDisplayLanguage(locale))},onClick={target=code;targetMenu=false}) } }
             }
             Text(tr(language,"Membaca bagian bawah gambar video di perangkat. Dapat keliru membaca teks lain. Model pembaca teks diunduh melalui Google Play; fitur mungkin tidak tersedia pada perangkat tanpa layanan Google.","Reads the lower part of the video on device and may capture other text. Text recognition models download through Google Play; this may be unavailable without Google services."),fontSize=12.sp)
-        }},confirmButton={TextButton(onClick={onAutoLanguage(null);trackTranslation=null;screenTranslation=SubtitleTranslationConfig(source,target);showScreenTranslation=false}){Text(tr(language,"Mulai","Start"))}},dismissButton={TextButton(onClick={showScreenTranslation=false}){Text(tr(language,"Batal","Cancel"))}})
+        }},confirmButton={TextButton(onClick={onAutoLanguage(null);onTrackTranslation(null);onScreenTranslation(SubtitleTranslationConfig(source,target));showScreenTranslation=false}){Text(tr(language,"Mulai","Start"))}},dismissButton={TextButton(onClick={showScreenTranslation=false}){Text(tr(language,"Batal","Cancel"))}})
     }
     if (showTrackTranslation) {
         val locale = if (language == AppLanguage.ID) java.util.Locale.forLanguageTag("id") else java.util.Locale.ENGLISH
@@ -1569,7 +1569,7 @@ private data class SubtitleTranslationConfig(val source: String, val target: Str
                 DropdownMenu(expanded=targetMenu,onDismissRequest={targetMenu=false}) { options.forEach { code -> DropdownMenuItem(text={Text(java.util.Locale.forLanguageTag(code).getDisplayLanguage(locale))},onClick={target=code;targetMenu=false}) } }
             }
             Text(tr(language,"Pilih track subtitle yang aktif dan pastikan bahasa sumber benar. Model bahasa diunduh jika diperlukan.","Select an active subtitle track and confirm its source language. Language models download when needed."),fontSize=12.sp)
-        }},confirmButton={TextButton(onClick={onAutoLanguage(null);screenTranslation=null;trackTranslation=SubtitleTranslationConfig(source,target);showTrackTranslation=false}){Text(tr(language,"Mulai","Start"))}},dismissButton={TextButton(onClick={showTrackTranslation=false}){Text(tr(language,"Batal","Cancel"))}})
+        }},confirmButton={TextButton(onClick={onAutoLanguage(null);onScreenTranslation(null);onTrackTranslation(SubtitleTranslationConfig(source,target));showTrackTranslation=false}){Text(tr(language,"Mulai","Start"))}},dismissButton={TextButton(onClick={showTrackTranslation=false}){Text(tr(language,"Batal","Cancel"))}})
     }
     LaunchedEffect(player, detail.source.key, episode.id) {
         if(player!=null && episode.locked==false) {
@@ -1628,10 +1628,10 @@ private data class SubtitleTranslationConfig(val source: String, val target: Str
                     if (autoLanguage != null && captionFailed) DropdownMenuItem(text={Text(tr(language,"Coba ulang terjemahan suara","Retry speech translation"))},onClick={captionAttempt++;subtitleMenu=false})
                     if (autoLanguage != null) DropdownMenuItem(text={Text(tr(language,"Matikan terjemahan otomatis","Turn off automatic translation"))},onClick={onAutoLanguage(null);autoCaptionText="";subtitleMenu=false})
                     DropdownMenuItem(text={Text(tr(language,"Terjemahkan teks di video","Translate text in video"))},onClick={subtitleMenu=false;showScreenTranslation=true})
-                    if(screenTranslation != null) DropdownMenuItem(text={Text(tr(language,"Matikan pembaca teks video","Turn off video text reading"))},onClick={screenTranslation=null;screenTranslated="";subtitleMenu=false})
+                    if(screenTranslation != null) DropdownMenuItem(text={Text(tr(language,"Matikan pembaca teks video","Turn off video text reading"))},onClick={onScreenTranslation(null);screenTranslated="";subtitleMenu=false})
                     DropdownMenuItem(text={Text(tr(language,"Kelola model offline","Manage offline models"))},onClick={subtitleMenu=false;showModelManager=true})
                     if(groups.isNotEmpty()) DropdownMenuItem(text={Text(tr(language,"Terjemahkan subtitle bawaan","Translate embedded subtitles"))},onClick={subtitleMenu=false;showTrackTranslation=true})
-                    if(trackTranslation != null) DropdownMenuItem(text={Text(tr(language,"Matikan terjemahan subtitle","Turn off subtitle translation"))},onClick={trackTranslation=null;trackTranslated="";subtitleMenu=false})
+                    if(trackTranslation != null) DropdownMenuItem(text={Text(tr(language,"Matikan terjemahan subtitle","Turn off subtitle translation"))},onClick={onTrackTranslation(null);trackTranslated="";subtitleMenu=false})
                     if(groups.isEmpty()) DropdownMenuItem(text={Text(tr(language,"Subtitle tidak tersedia","Subtitles unavailable"))},onClick={subtitleMenu=false},enabled=false)
                     else {
                         DropdownMenuItem(text={Text(tr(language,"Matikan subtitle","Subtitles off"))},onClick={player.trackSelectionParameters=player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_TEXT,true).build();subtitleMenu=false})

@@ -262,6 +262,38 @@ class HomeScreenTest {
         compose.onNodeWithText("CC",substring=false).assertIsDisplayed()
     }
 
+    @Test fun translationChoicesPersistAcrossEpisodes() {
+        openNetshort()
+        compose.onNodeWithText("Cari judul...").performTextInput("Dari Goblin Menjadi Dewa Abadi")
+        compose.waitUntil(timeoutMillis=30000) { compose.onAllNodesWithText("NETSHORT · SHORT DRAMA").fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithText("NETSHORT · SHORT DRAMA")[0].performClick()
+        compose.waitUntil(timeoutMillis=45000) { compose.onAllNodesWithText("Episode 1",substring=false).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Episode 1",substring=false).performClick()
+        compose.waitUntil(timeoutMillis=45000) { showReelControls();compose.onAllNodesWithText("CC",substring=false).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("CC",substring=false).performClick()
+        compose.onNodeWithText("Terjemahkan teks di video").performClick()
+        compose.onNodeWithText("Mulai",substring=false).performClick()
+        showReelControls()
+        compose.onNodeWithText("☷ Episode").performClick()
+        compose.onNodeWithTag("reel-episode-list").performScrollToNode(hasText("Episode 2"))
+        compose.onNodeWithText("Episode 2",substring=false).performClick()
+        compose.waitUntil(timeoutMillis=45000) { showReelControls();compose.onAllNodesWithText("NETSHORT  ·  Episode 2").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(timeoutMillis=45000) { showReelControls();compose.onAllNodesWithText("CC",substring=false).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("CC",substring=false).performClick()
+        compose.onNodeWithText("Matikan pembaca teks video").assertIsDisplayed()
+        compose.waitUntil(timeoutMillis=30000) { compose.onAllNodesWithText("Terjemahkan subtitle bawaan").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Terjemahkan subtitle bawaan").performClick()
+        compose.onNodeWithText("Mulai",substring=false).performClick()
+        showReelControls()
+        compose.onNodeWithText("☷ Episode").performClick()
+        compose.onNodeWithTag("reel-episode-list").performScrollToNode(hasText("Episode 3"))
+        compose.onNodeWithText("Episode 3",substring=false).performClick()
+        compose.waitUntil(timeoutMillis=45000) { showReelControls();compose.onAllNodesWithText("NETSHORT  ·  Episode 3").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(timeoutMillis=45000) { showReelControls();compose.onAllNodesWithText("CC",substring=false).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("CC",substring=false).performClick()
+        compose.onNodeWithText("Matikan terjemahan subtitle").assertIsDisplayed()
+    }
+
     @Test fun videoEndingAutomaticallyAdvancesToNextEpisode() {
         openNetshort()
         compose.onNodeWithText("Cari judul...").performTextInput("Dari Goblin Menjadi Dewa Abadi")
