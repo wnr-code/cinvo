@@ -608,16 +608,16 @@ class MainActivity : ComponentActivity() {
     LaunchedEffect(provider, reload, language, showHome) { if(!showHome) { state = CatalogState.Loading; state = loadProviderCatalog(provider.id, language) } }
     var selected by remember { mutableStateOf<SourceTitle?>(null) }
     var playing by remember { mutableStateOf<ReelSession?>(null) }
-    var playingWeTV by remember { mutableStateOf<String?>(null) }
+    var playingWeTV by remember { mutableStateOf<ReelSession?>(null) }
     var officialPage by remember { mutableStateOf<Pair<String, String>?>(null) }
     BackHandler(enabled = officialPage != null) { officialPage = null }
     if (officialPage != null) { ArchivedOfficialPlayer(officialPage!!.first, officialPage!!.second, language) { officialPage = null }; return }
     BackHandler(enabled = playingWeTV != null) { playingWeTV = null }
-    if (playingWeTV != null) { WeTVPlayer(playingWeTV!!,language) { playingWeTV = null }; return }
+    if (playingWeTV != null) { WeTVSessionPlayer(playingWeTV!!,language) { playingWeTV = null }; return }
     BackHandler(enabled = playing != null) { playing = null }
     if (playing != null) { ReelPlayer(playing!!,language) { playing = null }; return }
     BackHandler(enabled = selected != null) { selected = null }
-    if (selected != null) { SeriesScreen(selected!!, language, onBack = { selected = null }, onOfficial = { title, url -> officialPage = title.provider to url }, onPlay = { detail, page -> if (detail.source.provider == "wetv") playingWeTV = detail.episodes[page].officialUrl else playing = ReelSession(detail, page) }); return }
+    if (selected != null) { SeriesScreen(selected!!, language, onBack = { selected = null }, onOfficial = { title, url -> officialPage = title.provider to url }, onPlay = { detail, page -> if (detail.source.provider == "wetv") playingWeTV = ReelSession(detail,page) else playing = ReelSession(detail, page) }); return }
     BackHandler(enabled = showLibrary) { showLibrary=false;showHome=true }
     if(showLibrary) { LibraryScreen(language,onBack={showLibrary=false;showHome=true},onOpen={ selected=it }); return }
     if(showHome) {
@@ -1200,11 +1200,40 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable private fun WeTVPlayer(url: String, language: AppLanguage, onBack: () -> Unit) {
+@Composable private fun WeTVSessionPlayer(session: ReelSession, language: AppLanguage, onBack: () -> Unit) {
+    var page by remember(session) { mutableIntStateOf(session.initialPage) }
+    val episode=session.detail.episodes.getOrNull(page)
+    val target=episode?.officialUrl
+    if(target==null) {
+        Box(Modifier.fillMaxSize().background(Background),contentAlignment=Alignment.Center) {
+            Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                Text(tr(language,"Tautan episode resmi belum tersedia.","The official episode link is not available."),color=Color.White)
+                TextButton(onClick=onBack) { Text(tr(language,"Kembali","Back"),color=Cyan) }
+            }
+        }
+    } else key(target) {
+        WeTVPlayer(target,language,onBack,onSwipeEpisode={direction -> page=(page+direction).coerceIn(0,session.detail.episodes.lastIndex) },onOfficialEpisode={officialUrl ->
+            fun parts(value:String): Pair<String?,String?> {
+                val segments=Uri.parse(value).pathSegments
+                val index=segments.indexOfFirst { it=="play" || it=="fullplay" }
+                return if(index<0) null to null else segments.getOrNull(index+1) to segments.getOrNull(index+2)?.substringBefore('-')
+            }
+            val (series,identity)=parts(officialUrl)
+            val next=session.detail.episodes.indexOfFirst { item -> item.id==identity && parts(item.officialUrl.orEmpty()).first==series }
+            if(next>=0) page=next
+        })
+    }
+}
+
+@Composable private fun WeTVPlayer(url: String, language: AppLanguage, onBack: () -> Unit, onSwipeEpisode: (Int) -> Unit, onOfficialEpisode: (String) -> Unit) {
     val activity = LocalContext.current as? ComponentActivity
     val preferences=remember(activity) { activity?.getSharedPreferences("cinvo_settings",0) }
     var quality by remember { mutableStateOf(WeTVQuality.preference(preferences?.getString("wetv_quality","480").orEmpty())) }
     var qualityMenu by remember { mutableStateOf(false) }
+    var accountDialog by remember { mutableStateOf(false) }
+    var loginOpening by remember { mutableStateOf(false) }
+    val login=remember { WeTVLogin() }
+    DisposableEffect(login) { onDispose { login.cancel() } }
     var qualityScript by remember { mutableStateOf<ScriptHandler?>(null) }
     val qualitySupported=remember { runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) }.getOrDefault(false) }
     var qualityAvailable by remember { mutableStateOf(qualitySupported) }
@@ -1222,6 +1251,7 @@ class MainActivity : ComponentActivity() {
     val episodeChanged: (WebView,String) -> Unit = { view, page ->
         if(episodeNavigation.movedToEpisode(page)) {
             if(!preparing) view.evaluateJavascript(OfficialPlayerLayout.beginEpisodeScript,null)
+            onOfficialEpisode(page)
             focusWeTV=true;preparing=true;slow=false;pageFailure=false;hidePlayerError=false;attempt++
             view.evaluateJavascript("window.__cinvoSetFocus?.(true)",null)
         }
@@ -1244,6 +1274,17 @@ class MainActivity : ComponentActivity() {
         }
     }
     BackHandler { onBack() }
+    if(accountDialog) AlertDialog(onDismissRequest={accountDialog=false},title={Text(tr(language,"Akun WeTV","WeTV account"))},text={Text(tr(language,"Login dilakukan langsung di halaman resmi WeTV. CINVO tidak meminta atau menyimpan kata sandi.","Sign in directly on the official WeTV page. CINVO does not ask for or store your password."))},confirmButton={TextButton(onClick={
+        accountDialog=false
+        val view=currentWebView
+        if(view!=null) {
+            focusWeTV=false;preparing=false
+            view.evaluateJavascript("window.__cinvoSetFocus?.(false)",null)
+            loginOpening=true
+            login.open(view) { opened -> loginOpening=false;if(!opened) activity?.let { Toast.makeText(it,tr(language,"Login WeTV belum dapat dibuka. Coba lagi.","WeTV sign-in could not be opened. Try again."),Toast.LENGTH_LONG).show() } }
+        }
+    }) { Text(tr(language,"Buka login WeTV","Open WeTV sign-in")) }},dismissButton={TextButton(onClick={accountDialog=false}){Text(tr(language,"Batal","Cancel"))}})
+    if(loginOpening) AlertDialog(onDismissRequest={login.cancel();loginOpening=false},title={Text(tr(language,"Menyiapkan login WeTV","Preparing WeTV sign-in"))},text={Text(tr(language,"Membuka halaman resmi…","Opening the official page…"))},confirmButton={TextButton(onClick={login.cancel();loginOpening=false}){Text(tr(language,"Batal","Cancel"))}})
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (safeUrl == null) {
             Box(Modifier.fillMaxSize(), contentAlignment=Alignment.Center) {
@@ -1256,9 +1297,21 @@ class MainActivity : ComponentActivity() {
             }
         } else {
             AndroidView(
-                modifier=Modifier.fillMaxSize(),
+                modifier=Modifier.fillMaxSize().testTag("wetv-webview"),
                 factory={ context ->
                     WebView(context).apply {
+                        var downX=0f
+                        var downY=0f
+                        setOnTouchListener { view, event ->
+                            when(event.actionMasked) {
+                                android.view.MotionEvent.ACTION_DOWN -> { downX=event.x;downY=event.y;false }
+                                android.view.MotionEvent.ACTION_UP -> {
+                                    val direction=if(focusWeTV && !preparing) weTVEpisodeSwipe(event.x-downX,event.y-downY,downY,view.height.toFloat(),view.resources.displayMetrics.density) else null
+                                    if(direction!=null) { onSwipeEpisode(direction);true } else false
+                                }
+                                else -> false
+                            }
+                        }
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.mediaPlaybackRequiresUserGesture = false
@@ -1359,7 +1412,10 @@ class MainActivity : ComponentActivity() {
                 modifier=Modifier.align(Alignment.TopStart).padding(8.dp),
                 colors=ButtonDefaults.textButtonColors(contentColor=Color.White)
             ) { Text("‹") }
-            Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+            Row(Modifier.align(Alignment.TopEnd).padding(8.dp),verticalAlignment=Alignment.Top) {
+                TextButton(onClick={accountDialog=true},modifier=Modifier.background(Color.Black.copy(alpha=.65f),RoundedCornerShape(18.dp)).testTag("wetv-account")) { Text(tr(language,"Akun","Account"),color=Color.White,fontSize=11.sp) }
+                Spacer(Modifier.width(6.dp))
+                Box {
                 TextButton(onClick={qualityMenu=true},modifier=Modifier.background(Color.Black.copy(alpha=.65f),RoundedCornerShape(18.dp)).testTag("wetv-quality")) { Text("${quality}p ▾",color=Color.White,fontSize=11.sp) }
                 DropdownMenu(expanded=qualityMenu,onDismissRequest={qualityMenu=false}) {
                     listOf("144","270","480","720").forEach { option ->
@@ -1379,6 +1435,7 @@ class MainActivity : ComponentActivity() {
                             }
                         })
                     }
+                }
                 }
             }
             if(preparing && !qualityBlocked) PlayerPreparationScreen("wetv",language,slow,pageFailure || (playbackState?.error ?: 0)>0,onRetry={slow=false;pageFailure=false;playbackState=null;attempt++;currentWebView?.reload()},onPage={preparing=false;focusWeTV=false;currentWebView?.evaluateJavascript("window.__cinvoSetFocus?.(false)",null)},onBack=onBack)
