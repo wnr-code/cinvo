@@ -38,3 +38,9 @@ test('explicit chapter lock overrides a book marked free',()=>{
  const r=parseReelshortDetail(html({book_id:bookId,book_title:'A series',is_paid:0,online_base:[{chapter_id:chapterId,serial_number:1,is_lock:1}]}),bookId);
  assert.equal(r.episodes[0].locked,true);
 });
+
+test('sorts source episodes, rejects duplicates, and flags incomplete source lists',()=>{
+ const html='<script id="__NEXT_DATA__">'+JSON.stringify({props:{pageProps:{data:{book_id:'0123456789abcdef01234567',book_title:'Series',total:4,online_base:[{chapter_id:'chapter002',serial_number:2},{chapter_id:'chapter001',serial_number:1},{chapter_id:'chapter003',serial_number:2}]}}}})+'</script>';
+ const result=parseReelshortDetail(html,'0123456789abcdef01234567');
+ assert.deepEqual(result.episodes.map(x=>x.number),[1,2]);assert.equal(result.episodesComplete,false);
+});

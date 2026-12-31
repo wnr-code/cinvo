@@ -25,3 +25,5 @@ internal fun officialEpisodeUrl(provider: String, sourceUrl: String, seriesId: S
         else -> null
     }
 }
+
+internal fun useOfficialEpisode(provider:String,locked:Boolean?,officialUrl:String?):Boolean = provider=="reelshort" && locked!=false && officialUrl!=null

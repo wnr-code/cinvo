@@ -2,6 +2,8 @@ package id.zevo.cinvo
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class OfficialEpisodeTest {
@@ -22,5 +24,13 @@ class OfficialEpisodeTest {
         assertNull(officialEpisodeUrl("reelshort",url,id,"s9nc6lxdj4",10001))
         assertNull(officialEpisodeUrl("reelshort",url,"0123456789abcdef01234567","s9nc6lxdj4",1))
         assertNull(officialEpisodeUrl("reelshort",url.replace("www.reelshort.com","evil.test"),id,"s9nc6lxdj4",1))
+    }
+    @Test fun unknownAndLockedReelshortEpisodesOpenOfficialPlayerWithoutAssumingAccess() {
+        val url="https://www.reelshort.com/id/episodes/example"
+        assertTrue(useOfficialEpisode("reelshort",null,url))
+        assertTrue(useOfficialEpisode("reelshort",true,url))
+        assertFalse(useOfficialEpisode("reelshort",false,url))
+        assertFalse(useOfficialEpisode("reelshort",null,null))
+        assertFalse(useOfficialEpisode("shortmax",null,url))
     }
 }

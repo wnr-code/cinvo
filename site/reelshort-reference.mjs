@@ -19,16 +19,19 @@ export function parseReelshortDetail(html, bookId) {
   if (typeof bookId !== 'string' || !BOOK.test(bookId)) return {error:'invalid_book'};
   const d = dataFromHtml(html);
   if (!d || d.book_id !== bookId || typeof d.book_title !== 'string' || !Array.isArray(d.online_base)) return {error:'provider_empty_or_changed'};
-  const seen = new Set(), episodes = [];
+  const seen = new Set(), numbers = new Set(), episodes = [];
   for (const ep of d.online_base) {
-    if (!CHAPTER.test(ep?.chapter_id ?? '') || !Number.isSafeInteger(ep.serial_number) || ep.serial_number < 1 || seen.has(ep.chapter_id)) continue;
-    seen.add(ep.chapter_id);
+    if (!CHAPTER.test(ep?.chapter_id ?? '') || !Number.isSafeInteger(ep.serial_number) || ep.serial_number < 1 || seen.has(ep.chapter_id) || numbers.has(ep.serial_number)) continue;
+    seen.add(ep.chapter_id);numbers.add(ep.serial_number);
     const access = ep.is_lock === 1 ? 'paid' : chapterAccess(d, ep.serial_number);
     episodes.push({number:ep.serial_number, chapterId:ep.chapter_id, locked:access === 'paid' ? true : access === 'free' ? false : null});
   }
   if (!episodes.length) return {error:'provider_empty_or_changed'};
+  episodes.sort((a,b)=>a.number-b.number);
+  const declared=Number.isSafeInteger(d.total) && d.total>=1 && d.total<=10000 ? d.total : null;
+  const episodesComplete=episodes.every((episode,index)=>episode.number===index+1) && (declared===null || episodes.length>=declared);
   const synopsis = typeof d.special_desc === 'string' ? decodeEntities(d.special_desc.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim().slice(0, 4000) : '';
-  return {provider:'reelshort', originalId:bookId, title:d.book_title.trim().slice(0,240), synopsis, paidStart:Number.isSafeInteger(d.paid_start) ? d.paid_start : null, episodes};
+  return {provider:'reelshort', originalId:bookId, title:d.book_title.trim().slice(0,240), synopsis, paidStart:Number.isSafeInteger(d.paid_start) ? d.paid_start : null, episodes, episodesComplete};
 }
 export function parseReelshortEpisode(html, {bookId, chapterId, number} = {}) {
   if (typeof bookId !== 'string' || !BOOK.test(bookId) || typeof chapterId !== 'string' || !CHAPTER.test(chapterId) || !Number.isSafeInteger(number) || number < 1) return {error:'invalid_episode'};

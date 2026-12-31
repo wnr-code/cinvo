@@ -359,7 +359,7 @@ private suspend fun loadPlayback(title: SourceTitle, episode: Episode): SourceTi
 }
 private sealed interface CatalogState {
     data object Loading : CatalogState
-    data class Ready(val titles: List<SourceTitle>, val hasNextPage:Boolean = false) : CatalogState
+    data class Ready(val titles: List<SourceTitle>, val hasNextPage:Boolean = false, val cachedSource:Boolean = false) : CatalogState
     data object Unavailable : CatalogState
 }
 private suspend fun loadProviderCatalog(provider: String, language: AppLanguage, wetvChannel: String = "collection", wetvAccess: String = "free", wetvPage: Int? = null, providerTrending:Boolean = false): CatalogState = withContext(Dispatchers.IO) {
@@ -382,10 +382,9 @@ private suspend fun loadProviderCatalog(provider: String, language: AppLanguage,
         val json = JSONObject(payload)
         if (json.optString("provider") != provider) return@withContext CatalogState.Unavailable
         var records = json.getJSONArray("items")
-
-
-        if (provider == "reelshort" && json.optString("catalogSource") == "snapshot" && json.optString("fallbackReason") == "source_refused") {
-            reelshortClientCatalog(language)?.let { records = it }
+        var cachedSource=provider=="reelshort" && json.optString("catalogSource")=="snapshot"
+        if (cachedSource && json.optString("fallbackReason") == "source_refused") {
+            reelshortClientCatalog(language)?.let { live -> if(live.length()>0) { records=live;cachedSource=false } }
         }
         val titles = (0 until minOf(records.length(), 10000)).mapNotNull { index ->
             val item = records.getJSONObject(index)
@@ -410,12 +409,12 @@ private suspend fun loadProviderCatalog(provider: String, language: AppLanguage,
                 val playback: String? = null
                 val cover = item.optString("coverUrl").takeIf { candidate ->
                     val image = Uri.parse(candidate)
-                    image.scheme == "https" && image.host in listOf("awscover.netshort.com", "akamai-static.shorttv.live", "shortweb-banner.shorttv.live", "zshipubcf.farsunpteltd.com", "v-img.crazymaplestudios.com", "video-cdn3.cdreader.com", "static.serealshort.com", "puui.wetvinfo.com", "puui.qpic.cn", "vcover-vt-pic.wetvinfo.com", "vcover-vt-pic.puui.qpic.cn") && image.userInfo == null
+                    image.scheme == "https" && (image.host in listOf("awscover.netshort.com", "akamai-static.shorttv.live", "shortweb-banner.shorttv.live", "zshipubcf.farsunpteltd.com", "v-img.crazymaplestudios.com", "video-cdn3.cdreader.com", "static.serealshort.com", "puui.wetvinfo.com", "puui.qpic.cn", "vcover-vt-pic.wetvinfo.com", "vcover-vt-pic.puui.qpic.cn") || (provider=="reelshort" && image.host=="v-mps.crazymaplestudios.com" && image.path.orEmpty().matches(Regex("^/images/[^?#]+\\.(jpg|jpeg|png|webp)$",RegexOption.IGNORE_CASE)))) && image.userInfo == null && image.port == -1
                 }
                 SourceTitle(provider, id, title, link, playback, cover, category = item.optString("category").takeIf { provider == "wetv" && it in setOf("Drama", "Mini Series") })
             }
         }.distinctBy { it.key }
-        if (titles.isEmpty() && !explore) CatalogState.Unavailable else CatalogState.Ready(titles,if(wetvPage!=null && explore) json.optBoolean("hasNextPage",false) else false)
+        if (titles.isEmpty() && !explore) CatalogState.Unavailable else CatalogState.Ready(titles,if(wetvPage!=null && explore) json.optBoolean("hasNextPage",false) else false,cachedSource)
     } catch (_: Exception) { CatalogState.Unavailable } finally { connection?.disconnect() }
 }
 
@@ -752,6 +751,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                if((state as? CatalogState.Ready)?.cachedSource==true) Text(tr(language,"Katalog cadangan ReelShort; judul dan episode dapat berubah. Buka pemutar resmi untuk memeriksa akses.","ReelShort fallback catalog; titles and episodes may change. Open the official player to check access."),modifier=Modifier.padding(start=20.dp,end=20.dp,top=12.dp).testTag("reelshort-catalog-notice"),color=Muted,fontSize=11.sp,lineHeight=15.sp)
                 Spacer(Modifier.height(16.dp))
                 if(query.isBlank() && titles.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal=20.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -1222,6 +1222,7 @@ private object PosterLookup {
                             items(ranked.take(20).withIndex().toList(),key={it.value.key}) { (index,title) -> RankedPoster(title,index+1,language){onOpen(title)} }
                         }
                     }
+                    if((result as? CatalogState.Ready)?.cachedSource==true) Text(tr(language,"Katalog cadangan · akses mengikuti sumber","Fallback catalog · access depends on source"),modifier=Modifier.padding(start=20.dp,top=8.dp),fontSize=10.sp,color=Muted)
                     Spacer(Modifier.height(10.dp))
                     when(result) {
                         is CatalogState.Ready -> {
@@ -1403,7 +1404,7 @@ private object PosterLookup {
                     if(!loaded.episodesComplete) TextButton(onClick={retry++},modifier=Modifier.padding(horizontal=16.dp)) {Text(tr(language,"Muat ulang episode","Reload episodes"),color=Cyan)}
                     Text(tr(language,"Riwayat tersimpan di perangkat · ","History stored on this device · ")+started.size+tr(language," episode pernah diputar"," episodes played"),modifier=Modifier.padding(horizontal=20.dp),color=Muted,fontSize=11.sp)
                     val lastIndex=loaded.episodes.indexOfFirst { it.id==lastEpisode }
-                    if(lastIndex>=0) TextButton(onClick={onPlay(loaded,lastIndex)},modifier=Modifier.padding(horizontal=16.dp).testTag("episode-continue")) { Text(tr(language,"Putar lagi episode terakhir: ","Replay last episode: ")+loaded.episodes[lastIndex].number,color=Cyan) }
+                    if(lastIndex>=0) TextButton(onClick={val episode=loaded.episodes[lastIndex];val officialUrl=officialEpisodeUrl(title.provider,title.sourceUrl,title.sourceId,episode.id,episode.number);if(useOfficialEpisode(title.provider,episode.locked,officialUrl))onOfficial(title,officialUrl!!) else onPlay(loaded,lastIndex)},modifier=Modifier.padding(horizontal=16.dp).testTag("episode-continue")) { Text(tr(language,"Putar lagi episode terakhir: ","Replay last episode: ")+loaded.episodes[lastIndex].number,color=Cyan) }
                     if(loaded.episodes.size>50) {
                         LazyRow(contentPadding=PaddingValues(horizontal=20.dp),horizontalArrangement=Arrangement.spacedBy(6.dp),modifier=Modifier.fillMaxWidth().testTag("episode-ranges")) {
                             items((0 until (loaded.episodes.size+49)/50).toList()) { range ->
@@ -1420,11 +1421,11 @@ private object PosterLookup {
                 DetailState.Unavailable -> item { Column(Modifier.padding(20.dp)) { Text(tr(language,"Daftar episode belum dapat dimuat.","Episodes could not be loaded."),color=Muted);TextButton(onClick={retry++}){Text(tr(language,"Coba lagi","Try again"))} } }
                 is DetailState.Ready -> items(detail.value.episodes.drop(selectedRange*50).take(50), key={it.id+":"+it.number}) { episode ->
                     val canPlay = episode.locked == false || title.provider == "wetv"
-                    val status = when { title.provider=="wetv" && episode.access=="vip" -> tr(language,"VIP · akses mengikuti akun WeTV","VIP · access depends on WeTV account"); title.provider=="wetv" && episode.access=="rent" -> tr(language,"Sewa · akses mengikuti WeTV","Rent · access depends on WeTV"); title.provider=="wetv" && episode.access=="free" -> tr(language,"Gratis menurut WeTV","Free according to WeTV"); episode.locked == true -> tr(language,"Terkunci oleh sumber","Locked by source"); title.provider == "wetv" -> tr(language,"Status akses belum diketahui","Access status unknown"); episode.locked == null -> tr(language,"Status akses belum diketahui","Access status unknown"); canPlay && title.provider == "netshort" -> tr(language,"Putar episode","Play episode"); canPlay -> tr(language,"Coba putar episode","Try playing episode"); else -> tr(language,"Video belum tersedia","Video not available yet") }
-                    Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=4.dp).clip(RoundedCornerShape(14.dp)).background(Panel).clickable { onPlay(detail.value, detail.value.episodes.indexOf(episode)) }.testTag("episode-row-${episode.number}").padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
+                    val status = when { title.provider=="wetv" && episode.access=="vip" -> tr(language,"VIP · akses mengikuti akun WeTV","VIP · access depends on WeTV account"); title.provider=="wetv" && episode.access=="rent" -> tr(language,"Sewa · akses mengikuti WeTV","Rent · access depends on WeTV"); title.provider=="wetv" && episode.access=="free" -> tr(language,"Gratis menurut WeTV","Free according to WeTV"); episode.locked == true -> tr(language,"Terkunci oleh sumber","Locked by source"); title.provider == "wetv" -> tr(language,"Status akses belum diketahui","Access status unknown"); episode.locked == null && title.provider=="reelshort" -> tr(language,"Buka resmi · akses mengikuti sumber","Open official · access depends on source"); episode.locked == null -> tr(language,"Status akses belum diketahui","Access status unknown"); canPlay && title.provider == "netshort" -> tr(language,"Putar episode","Play episode"); canPlay -> tr(language,"Coba putar episode","Try playing episode"); else -> tr(language,"Video belum tersedia","Video not available yet") }
+                    val officialUrl = remember(title.key, episode.id, episode.number) { officialEpisodeUrl(title.provider, title.sourceUrl, title.sourceId, episode.id, episode.number) }
+                    Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=4.dp).clip(RoundedCornerShape(14.dp)).background(Panel).clickable { if(useOfficialEpisode(title.provider,episode.locked,officialUrl)) onOfficial(title,officialUrl!!) else onPlay(detail.value, detail.value.episodes.indexOf(episode)) }.testTag("episode-row-${episode.number}").padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
                         Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Purple.copy(alpha=.18f)),contentAlignment=Alignment.Center) { Text(episode.number.toString(),color=Color.White,fontWeight=FontWeight.Bold) }
                         Spacer(Modifier.width(14.dp));Column(Modifier.weight(1f)) { Text("Episode ${episode.number}",fontWeight=FontWeight.Bold,fontSize=14.sp);Spacer(Modifier.height(3.dp));Text(status,color=if(canPlay) Cyan else Muted,fontSize=11.sp);Text(if(episode.id in started) tr(language,"Pernah diputar","Played") else tr(language,"Belum tercatat","Not yet recorded"),color=if(episode.id in started) Cyan else Muted,fontSize=10.sp) }
-                        val officialUrl = remember(title.key, episode.id, episode.number) { officialEpisodeUrl(title.provider, title.sourceUrl, title.sourceId, episode.id, episode.number) }
                         if (officialUrl != null) TextButton(onClick={onOfficial(title,officialUrl)},contentPadding=PaddingValues(horizontal=6.dp),modifier=Modifier.testTag("official-episode-${episode.number}")) { Text(tr(language,"Resmi","Official"),fontSize=10.sp,color=Cyan) }
                         Text(if(episode.locked==true) "🔒" else if(canPlay) "▶" else "—",color=if(canPlay) Cyan else Muted)
                     }

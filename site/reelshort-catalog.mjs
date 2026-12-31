@@ -14,7 +14,7 @@ export function parseReelshortHome(raw) {
     if (Array.isArray(value)) { for (let i=value.length-1;i>=0;i--) stack.push({value:value[i],depth:depth+1}); continue; }
     const id = value.book_id, title = value.book_title || value.book_name;
     if (typeof id === 'string' && /^[0-9a-f]{24}$/i.test(id) && typeof title === 'string' && title.trim() && title.length <= 240) {
-      let coverUrl; try { const u = new URL(value.book_pic); if (u.protocol === 'https:' && u.hostname === 'v-img.crazymaplestudios.com' && !u.username && !u.password) coverUrl = u.href; } catch {}
+      let coverUrl; try { const u = new URL(value.book_pic); if (u.protocol === 'https:' && !u.username && !u.password && !u.port && (u.hostname === 'v-img.crazymaplestudios.com' || (u.hostname === 'v-mps.crazymaplestudios.com' && /^\/images\/[^?#]+\.(?:jpe?g|png|webp)$/i.test(u.pathname)))) coverUrl = u.href; } catch {}
       const candidate = {provider:'reelshort',originalId:id,title:title.trim(),...(coverUrl ? {coverUrl} : {}),...(Number.isSafeInteger(value.chapter_count) && value.chapter_count>0 && value.chapter_count<=10000 ? {episodeCount:value.chapter_count} : {})};
       const existing = items.get(id);
       if (!existing) items.set(id,candidate);

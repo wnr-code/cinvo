@@ -61,3 +61,9 @@ test('worker catalog names the refusal when falling back to the snapshot',async(
   assert.ok(body.items.length>0);
  }finally{globalThis.fetch=old}
 });
+
+test('accepts official image-only alternate CDN and rejects media paths',()=>{
+ const result=parseReelshortHome(wrap({cards:[{book_id:id,book_title:'Poster',book_pic:'https://v-mps.crazymaplestudios.com/images/poster.jpg'},{book_id:'aaaaaaaaaaaaaaaaaaaaaaaa',book_title:'Not a poster',book_pic:'https://v-mps.crazymaplestudios.com/vod/video.m3u8'}]}));
+ assert.equal(result.items.find(x=>x.originalId===id).coverUrl,'https://v-mps.crazymaplestudios.com/images/poster.jpg');
+ assert.equal(result.items.find(x=>x.originalId==='aaaaaaaaaaaaaaaaaaaaaaaa').coverUrl,undefined);
+});
