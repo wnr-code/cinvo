@@ -79,6 +79,15 @@ class OfflineCaptionTest {
         assertFalse(File(root, SpeechLanguage.ENGLISH.archive).exists())
     }
 
+    @Test fun captionServiceReportsFailureWithoutExposingInput() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val error = kotlinx.coroutines.withTimeout(30000) {
+            captionsFromService(context,"https://example.invalid/video",SpeechLanguage.AUTO,"invalid-language").first { it is CaptionEvent.Error }
+        } as CaptionEvent.Error
+        assertEquals("service", error.reason)
+        assertFalse(error.reason.contains("example"))
+    }
+
     @Test fun selectedSubtitleTrackProducesTextForLocalTranslation() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext

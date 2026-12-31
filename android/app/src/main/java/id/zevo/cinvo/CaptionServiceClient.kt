@@ -21,7 +21,7 @@ internal sealed interface CaptionEvent {
     data class LanguageDetected(val language: String) : CaptionEvent
     data class Cue(val value: GeneratedCaption) : CaptionEvent
     data object Done : CaptionEvent
-    data object Error : CaptionEvent
+    data class Error(val reason: String = "service") : CaptionEvent
 }
 
 internal fun captionsFromService(context: Context, url: String, language: SpeechLanguage, targetLanguage: String = "id", spokenLanguage: String = "auto") = callbackFlow {
@@ -34,30 +34,30 @@ internal fun captionsFromService(context: Context, url: String, language: Speech
             CaptionService.PROGRESS -> trySend(CaptionEvent.Progress(message.data.getLong("current"),message.data.getLong("total")))
             CaptionService.CUE -> trySend(CaptionEvent.Cue(GeneratedCaption(message.data.getLong("start"),message.data.getLong("end"),message.data.getString("text").orEmpty())))
             CaptionService.DONE -> { trySend(CaptionEvent.Done); close() }
-            CaptionService.ERROR -> { trySend(CaptionEvent.Error); close() }
+            CaptionService.ERROR -> { trySend(CaptionEvent.Error(message.data.getString("reason") ?: "service")); close() }
         }
         true
     })
     val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
-            if (binder == null) { trySend(CaptionEvent.Error); close(); return }
+            if (binder == null) { trySend(CaptionEvent.Error()); close(); return }
             try {
                 Messenger(binder).send(Message.obtain(null, CaptionService.START).apply {
                     replyTo = receiver
                     data = Bundle().apply { putString("url", url); putString("language", language.name); putString("targetLanguage", targetLanguage); putString("spokenLanguage", spokenLanguage) }
                 })
-            } catch (_: Exception) { trySend(CaptionEvent.Error); close() }
+            } catch (_: Exception) { trySend(CaptionEvent.Error()); close() }
         }
-        override fun onServiceDisconnected(name: ComponentName?) { trySend(CaptionEvent.Error); close() }
-        override fun onBindingDied(name: ComponentName?) { trySend(CaptionEvent.Error); close() }
-        override fun onNullBinding(name: ComponentName?) { trySend(CaptionEvent.Error); close() }
+        override fun onServiceDisconnected(name: ComponentName?) { trySend(CaptionEvent.Error()); close() }
+        override fun onBindingDied(name: ComponentName?) { trySend(CaptionEvent.Error()); close() }
+        override fun onNullBinding(name: ComponentName?) { trySend(CaptionEvent.Error()); close() }
     }
     val intent=Intent(context, CaptionService::class.java)
 
 
     try { context.startService(intent) } catch (_: Exception) { }
     val bound = try { context.bindService(intent, connection, Context.BIND_AUTO_CREATE) } catch (_: Exception) { false }
-    if (!bound) { try { context.stopService(intent) } catch (_: Exception) { };trySend(CaptionEvent.Error); close() }
+    if (!bound) { try { context.stopService(intent) } catch (_: Exception) { };trySend(CaptionEvent.Error()); close() }
     awaitClose { if (bound) try { context.unbindService(connection) } catch (_: IllegalArgumentException) { } }
 }
 

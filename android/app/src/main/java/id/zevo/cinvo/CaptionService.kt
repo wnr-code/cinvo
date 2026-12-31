@@ -64,9 +64,11 @@ internal class CaptionService : Service() {
         previous?.cancel()
         job = scope.launch {
             previous?.join()
+            var stage = "speech_model"
             try {
                 send(receiver, PREPARING)
                 val modelDir = modelDownload(language).await()
+                stage = "audio"
                 var translator: LocalCaptionTranslator? = null
                 var activeSource = ""
                 try {
@@ -77,17 +79,21 @@ internal class CaptionService : Service() {
                             SpeechLanguage.ENGLISH -> "en"
                             SpeechLanguage.AUTO -> speech.language.orEmpty()
                         }
-                        check(source in supported) { "speech_language_unsupported" }
+                        if (source !in supported) { stage = "unsupported_language"; error("unsupported_language") }
                         if (source != activeSource) {
                             translator?.close(); translator = null
                             send(receiver, TRANSLATION_MODEL)
+                            stage = "translation_model"
                             val fresh = LocalCaptionTranslator(source, targetLanguage)
                             translator = fresh
                             fresh.prepare(wifiOnly = false)
                             activeSource = source
+                            stage = "audio"
                             send(receiver, LANGUAGE_DETECTED, Bundle().apply { putString("language", source) })
                         }
+                        stage = "translation"
                         val text = translator!!.translate(speech.text).trim()
+                        stage = "audio"
                         if (text.isNotBlank() && text.length <= 1000) send(receiver, CUE, Bundle().apply {
                             putLong("start", speech.startMs); putLong("end", speech.endMs); putString("text", text)
                         })
@@ -95,7 +101,7 @@ internal class CaptionService : Service() {
                     send(receiver, DONE)
                 } finally { translator?.close() }
             } catch (cancelled: CancellationException) { throw cancelled }
-              catch (_: Exception) { send(receiver, ERROR) }
+              catch (_: Exception) { send(receiver, ERROR, Bundle().apply { putString("reason", stage) }) }
         }
         true
     })

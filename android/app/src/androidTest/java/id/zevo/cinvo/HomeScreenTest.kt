@@ -32,6 +32,14 @@ class HomeScreenTest {
     @After fun resetLanguagePreference() {
         InstrumentationRegistry.getInstrumentation().targetContext.getSharedPreferences("cinvo_settings", 0).edit().clear().commit()
     }
+    private fun findReelPlayer(view: View): PlayerView? {
+        if (view is PlayerView) return view
+        if (view is ViewGroup) for (i in 0 until view.childCount) findReelPlayer(view.getChildAt(i))?.let { return it }
+        return null
+    }
+    private fun showReelControls() {
+        compose.runOnIdle { findReelPlayer(compose.activity.window.decorView)?.showController() }
+    }
     private fun openNetshort() {
         compose.waitUntil(timeoutMillis = 15000) { compose.onAllNodesWithTag("cinema-home").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Jelajah", substring=false).performClick()
@@ -137,7 +145,7 @@ class HomeScreenTest {
         compose.onNodeWithText("Versi Indonesia dari NetShort").assertIsDisplayed()
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("Episode 1", substring = false).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Episode 1", substring = false).performClick()
-        compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("Subtitle Bahasa Indonesia aktif").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(timeoutMillis = 45000) { showReelControls(); compose.onAllNodesWithText("Subtitle Bahasa Indonesia aktif").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Subtitle Bahasa Indonesia aktif").assertIsDisplayed()
         compose.onNodeWithContentDescription("Watermark CINVO").assertIsDisplayed()
         compose.onNodeWithContentDescription("Donasi untuk CINVO").assertIsDisplayed()
@@ -149,19 +157,46 @@ class HomeScreenTest {
         compose.onNodeWithContentDescription("Donasi untuk CINVO").performClick()
         compose.onNodeWithText("Donasi CINVO").assertIsDisplayed()
         compose.onNodeWithText("✕").performClick()
+        showReelControls()
         compose.onNodeWithText("CC", substring = false).performClick()
         compose.onNodeWithText("Matikan subtitle").assertIsDisplayed()
         compose.onNodeWithText("Matikan subtitle").performClick()
         compose.onNodeWithText("Subtitle belum aktif / tidak tersedia").assertIsDisplayed()
+        showReelControls()
         compose.onNodeWithText("CC", substring = false).performClick()
         compose.onNodeWithText("Bahasa Indonesia", substring = true).performClick()
-        compose.waitUntil(timeoutMillis = 15000) { compose.onAllNodesWithText("Subtitle Bahasa Indonesia aktif").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(timeoutMillis = 15000) { showReelControls(); compose.onAllNodesWithText("Subtitle Bahasa Indonesia aktif").fetchSemanticsNodes().isNotEmpty() }
+        showReelControls()
         compose.onNodeWithText("☷ Episode").performClick()
         compose.onNodeWithTag("reel-episode-list").performScrollToNode(hasText("Episode 2"))
         compose.onNodeWithText("Episode 2", substring = false).performClick()
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("NETSHORT  ·  Episode 2").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("reel-swipe-zone").performTouchInput { swipeUp() }
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("NETSHORT  ·  Episode 3").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun playerControlsHideAndReturnWhenVideoTapped() {
+        openNetshort()
+        compose.onNodeWithText("Cari judul...").performTextInput("Dari Goblin Menjadi Dewa Abadi")
+        compose.waitUntil(timeoutMillis=30000) { compose.onAllNodesWithText("NETSHORT · SHORT DRAMA").fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithText("NETSHORT · SHORT DRAMA")[0].performClick()
+        compose.waitUntil(timeoutMillis=45000) { compose.onAllNodesWithText("Episode 1",substring=false).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Episode 1",substring=false).performClick()
+        compose.waitUntil(timeoutMillis=45000) {
+            var playing=false
+            compose.runOnIdle { playing=findReelPlayer(compose.activity.window.decorView)?.player?.isPlaying == true }
+            playing
+        }
+        showReelControls()
+        compose.onNodeWithTag("reel-controls-top").assertIsDisplayed()
+        compose.waitUntil(timeoutMillis=20000) { compose.onAllNodesWithTag("reel-controls-top").fetchSemanticsNodes().isEmpty() }
+        assertTrue(compose.onAllNodesWithTag("reel-controls-bottom").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithContentDescription("Watermark CINVO").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Donasi untuk CINVO").assertIsDisplayed()
+        compose.runOnIdle { findReelPlayer(compose.activity.window.decorView)?.performClick() }
+        compose.waitUntil(timeoutMillis=5000) { compose.onAllNodesWithTag("reel-controls-top").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("reel-controls-bottom").assertIsDisplayed()
+        compose.onNodeWithText("CC",substring=false).assertIsDisplayed()
     }
 
     @Test fun flickreelsEpisodeTenPlaysInsideReel() {
@@ -177,6 +212,7 @@ class HomeScreenTest {
         compose.onNodeWithText("Episode 10", substring=false).performClick()
         compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("Memutar", substring=false).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("FLICKREELS  ·  Episode 10").assertIsDisplayed()
+        showReelControls()
         compose.onNodeWithText("☷ Episode").performClick()
         compose.onNodeWithText("Daftar episode").assertIsDisplayed()
     }
@@ -202,6 +238,7 @@ class HomeScreenTest {
             compose.runOnIdle { position = findPlayer(compose.activity.window.decorView)?.player?.currentPosition ?: 0L }
             position > 2000L
         }
+        showReelControls()
         compose.onNodeWithText("FLICKREELS  ·  Episode 1").assertIsDisplayed()
     }
 
@@ -218,7 +255,7 @@ class HomeScreenTest {
         compose.onAllNodesWithText(category)[0].performClick()
         compose.waitUntil(timeoutMillis=45000) { compose.onAllNodesWithText("Episode 1",substring=false).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Episode 1",substring=false).performClick()
-        compose.waitUntil(timeoutMillis=45000) { compose.onAllNodesWithText("CC",substring=false).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(timeoutMillis=45000) { showReelControls(); compose.onAllNodesWithText("CC",substring=false).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("CC",substring=false).performClick()
         compose.onNodeWithText("Terjemahkan suara").performClick()
         compose.onNodeWithText(spokenLanguage + " (Vosk)", substring=true).performClick()
@@ -232,7 +269,7 @@ class HomeScreenTest {
         compose.runOnIdle { findPlayer(compose.activity.window.decorView)?.player?.pause() }
         compose.waitUntil(timeoutMillis=900000) {
             val ready=compose.onAllNodesWithText("Terjemahan otomatis siap.",substring=true).fetchSemanticsNodes().isNotEmpty()
-            val failed=compose.onAllNodesWithText("Terjemahan otomatis gagal disiapkan.",substring=true).fetchSemanticsNodes().isNotEmpty() || compose.onAllNodesWithText("Tidak ada ucapan yang dikenali.",substring=true).fetchSemanticsNodes().isNotEmpty()
+            val failed=compose.onAllNodesWithText("gagal",substring=true).fetchSemanticsNodes().isNotEmpty() || compose.onAllNodesWithText("terhenti",substring=true).fetchSemanticsNodes().isNotEmpty() || compose.onAllNodesWithText("Tidak ada ucapan yang dikenali.",substring=true).fetchSemanticsNodes().isNotEmpty()
             ready || failed
         }
         compose.onNodeWithText("Terjemahan otomatis siap.",substring=true).assertIsDisplayed()
