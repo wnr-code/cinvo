@@ -1071,10 +1071,16 @@ class MainActivity : ComponentActivity() {
 
 @Composable private fun WeTVPlayer(url: String, language: AppLanguage, onBack: () -> Unit) {
     val activity = LocalContext.current as? ComponentActivity
-    val safeUrl = remember(url) {
-        val uri = Uri.parse(url)
-        url.takeIf { uri.scheme == "https" && uri.host == "wetv.vip" && uri.userInfo == null && uri.port == -1 && (uri.path.orEmpty().startsWith("/id/fullplay/") || uri.path.orEmpty().startsWith("/fullplay/") || uri.path.orEmpty().startsWith("/id/play/") || uri.path.orEmpty().startsWith("/en/play/") || uri.path.orEmpty().startsWith("/play/")) }
+    val safeUrl = remember(url) { url.takeIf(WeTVEngine::validPage) }
+    var playbackState by remember(url) { mutableStateOf<WeTVPlaybackState?>(null) }
+    var pageFailure by remember(url) { mutableStateOf(false) }
+    var hidePlayerError by remember(url) { mutableStateOf(false) }
+    var currentWebView by remember(url) { mutableStateOf<WebView?>(null) }
+    val monitor = remember(url) { WeTVMonitor { playbackState=it } }
+    LaunchedEffect(playbackState?.error, pageFailure) {
+        if ((playbackState?.error ?: 0) > 0 || pageFailure) Diagnostics.videoFailure(activity ?: return@LaunchedEffect, "wetv")
     }
+    DisposableEffect(monitor) { onDispose { monitor.stop() } }
     DisposableEffect(activity) {
         val controller = activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView) }
         val previousBehavior = controller?.systemBarsBehavior
@@ -1105,6 +1111,20 @@ class MainActivity : ComponentActivity() {
                         CookieManager.getInstance().setAcceptCookie(true)
                         CookieManager.getInstance().setAcceptThirdPartyCookies(this,true)
                         webViewClient = object : WebViewClient() {
+                            override fun onPageStarted(view: WebView, pageUrl: String, favicon: android.graphics.Bitmap?) {
+                                super.onPageStarted(view, pageUrl, favicon)
+                                pageFailure=false
+                                hidePlayerError=false
+                                playbackState=null
+                            }
+                            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
+                                super.onReceivedError(view, request, error)
+                                if (request.isForMainFrame) pageFailure=true
+                            }
+                            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                                super.onReceivedHttpError(view, request, response)
+                                if (request.isForMainFrame && response.statusCode >= 500) pageFailure=true
+                            }
                             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                                 if (ThirdPartyAdBlocker.shouldBlock(request.url.host)) return ThirdPartyAdBlocker.emptyResponse()
                                 return super.shouldInterceptRequest(view, request)
@@ -1142,10 +1162,14 @@ class MainActivity : ComponentActivity() {
                                 return uri.scheme != "https" || uri.host != "wetv.vip" || uri.userInfo != null
                             }
                         }
+                        currentWebView=this
+                        monitor.start(this)
                         loadUrl(safeUrl)
                     }
                 },
                 onRelease={ view ->
+                    monitor.stop()
+                    if(currentWebView === view) currentWebView=null
                     view.stopLoading()
                     view.loadUrl("about:blank")
                     view.clearHistory()
@@ -1153,6 +1177,13 @@ class MainActivity : ComponentActivity() {
                     view.destroy()
                 }
             )
+            if (!hidePlayerError && (pageFailure || (playbackState?.error ?: 0) > 0)) Column(Modifier.align(Alignment.Center).background(Color.Black.copy(alpha=.88f),RoundedCornerShape(12.dp)).padding(16.dp).testTag("wetv-player-error"),horizontalAlignment=Alignment.CenterHorizontally) {
+                Text(tr(language,"Pemutar WeTV belum dapat memuat video.","The WeTV player could not load the video."),color=Color.White)
+                Row {
+                    TextButton(onClick={pageFailure=false;playbackState=null;currentWebView?.reload()}) { Text(tr(language,"Coba lagi","Try again"),color=Cyan) }
+                    TextButton(onClick={hidePlayerError=true}) { Text(tr(language,"Tutup","Close"),color=Muted) }
+                }
+            }
             TextButton(
                 onClick=onBack,
                 modifier=Modifier.align(Alignment.TopStart).padding(8.dp),

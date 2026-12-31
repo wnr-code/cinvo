@@ -172,6 +172,19 @@ class HomeScreenTest {
         if (first.isNotEmpty() && first!="missing" && first!="null") Thread.sleep(30000)
         val last=wetvVideoState()
         Log.i("CinvoWeTVProbe", "initial=$first final=$last")
+        val initial=first.split('|')
+        val final=last.split('|')
+        assertTrue("WeTV must expose initial and final video states",initial.size >= 5 && final.size >= 5)
+        assertTrue("WeTV video must have non-zero dimensions",(final.getOrNull(0)?.toIntOrNull() ?: 0) > 0 && (final.getOrNull(1)?.toIntOrNull() ?: 0) > 0)
+        assertTrue("WeTV video position must advance by at least two seconds",(final.getOrNull(2)?.toDoubleOrNull() ?: 0.0) - (initial.getOrNull(2)?.toDoubleOrNull() ?: 0.0) >= 2.0)
+        val snapshot=AtomicReference("")
+        val done=CountDownLatch(1)
+        compose.runOnIdle {
+            val view=findWebView(compose.activity.window.decorView)
+            if(view==null) done.countDown() else view.evaluateJavascript(WeTVEngine.snapshotScript) { value -> snapshot.set(value.orEmpty());done.countDown() }
+        }
+        assertTrue(done.await(5,TimeUnit.SECONDS))
+        assertTrue("WeTV engine must parse the live player state",(WeTVEngine.parseSnapshot(snapshot.get())?.width ?: 0) > 0)
     }
     @Test fun liveCatalogOpensAnInAppDetailNotExternalBrowser() {
         openNetshort()
