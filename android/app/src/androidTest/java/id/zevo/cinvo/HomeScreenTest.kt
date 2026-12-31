@@ -59,6 +59,14 @@ class HomeScreenTest {
         done.await(5,TimeUnit.SECONDS)
         return value.get()
     }
+    private fun logPreparationState() {
+        val done=CountDownLatch(1)
+        compose.runOnIdle {
+            val view=findWebView(compose.activity.window.decorView)
+            if(view==null) done.countDown() else view.evaluateJavascript("(() => { const v=document.querySelector('video');const p=v?.closest('[data-cinvo-player=true]');const r=p?.getBoundingClientRect();return JSON.stringify({focus:document.documentElement.classList.contains('cinvo-focus'),video:!!v,parent:!!p,width:r?.width,height:r?.height,viewport:[innerWidth,innerHeight],ready:v?.readyState,paused:v?.paused,videoWidth:v?.videoWidth,videoHeight:v?.videoHeight,visibility:p?getComputedStyle(p).visibility:null,display:p?getComputedStyle(p).display:null}); })()") { value -> Log.i("CinvoOfficialProbe","readiness $value");done.countDown() }
+        }
+        done.await(5,TimeUnit.SECONDS)
+    }
     private fun assertOfficialBrandAndDonation() {
         compose.waitUntil(timeoutMillis=20000) { compose.onAllNodesWithTag("donation-button").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("Watermark CINVO").assertIsDisplayed()
@@ -192,6 +200,7 @@ class HomeScreenTest {
         assertTrue("WeTV must expose initial and final video states",initial.size >= 5 && final.size >= 5)
         assertTrue("WeTV video must have non-zero dimensions",(final.getOrNull(0)?.toIntOrNull() ?: 0) > 0 && (final.getOrNull(1)?.toIntOrNull() ?: 0) > 0)
         assertTrue("WeTV video position must advance by at least two seconds",(final.getOrNull(2)?.toDoubleOrNull() ?: 0.0) - (initial.getOrNull(2)?.toDoubleOrNull() ?: 0.0) >= 2.0)
+        logPreparationState()
         compose.waitUntil(timeoutMillis=15000) { compose.onAllNodesWithTag("player-preparing").fetchSemanticsNodes().isEmpty() }
         val snapshot=AtomicReference("")
         val done=CountDownLatch(1)
@@ -269,6 +278,7 @@ class HomeScreenTest {
         assertTrue("$provider video must advance",parsed.optDouble("time") >= 2)
         assertTrue("$provider player must enter focused view",parsed.optBoolean("focus"))
         assertTrue("$provider video must fill most of the screen",parsed.optDouble("videoRectHeight") >= parsed.getJSONArray("viewport").optDouble(1)*0.8)
+        logPreparationState()
         compose.waitUntil(timeoutMillis=15000) { compose.onAllNodesWithTag("player-preparing").fetchSemanticsNodes().isEmpty() }
         assertOfficialBrandAndDonation()
     }
