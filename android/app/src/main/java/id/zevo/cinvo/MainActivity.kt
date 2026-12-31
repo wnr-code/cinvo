@@ -562,7 +562,7 @@ class MainActivity : ComponentActivity() {
                         verticalArrangement=Arrangement.spacedBy(4.dp),
                         modifier=Modifier.width(54.dp)
                     ) {
-                        if(name=="WeTV") Image(painterResource(R.drawable.wetv_logo),contentDescription="WeTV official app logo",contentScale=ContentScale.Crop,modifier=Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)))
+                        if(name=="WeTV") Image(painterResource(R.drawable.wetv_logo),contentDescription="WeTV official app logo",contentScale=ContentScale.Fit,modifier=Modifier.size(42.dp).clip(RoundedCornerShape(11.dp)))
                         else AsyncImage(
                             model=logoUrl,
                             contentDescription="$name official app logo",
@@ -1016,6 +1016,9 @@ class MainActivity : ComponentActivity() {
     }
     val activity = LocalContext.current as? ComponentActivity
     var currentOfficialView by remember(provider,url) { mutableStateOf<WebView?>(null) }
+    var officialState by remember(provider,url) { mutableStateOf<WeTVPlaybackState?>(null) }
+    val officialMonitor=remember(provider,url) { WeTVMonitor { officialState=it } }
+    DisposableEffect(officialMonitor) { onDispose { officialMonitor.stop() } }
     var focusOfficial by remember(provider,url) { mutableStateOf(true) }
     DisposableEffect(activity) {
         val controller=activity?.window?.let { WindowCompat.getInsetsController(it,it.decorView) }
@@ -1073,11 +1076,13 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 currentOfficialView=this
+                officialMonitor.start(this)
                 loadUrl(safeUrl)
             }
-        }, onRelease={ view -> if(currentOfficialView===view)currentOfficialView=null;view.stopLoading();view.loadUrl("about:blank");view.clearHistory();view.removeAllViews();view.destroy() })
+        }, onRelease={ view -> officialMonitor.stop();if(currentOfficialView===view)currentOfficialView=null;view.stopLoading();view.loadUrl("about:blank");view.clearHistory();view.removeAllViews();view.destroy() })
+        if(focusOfficial && (officialState?.width ?: 0)>0 && (officialState?.height ?: 0)>0 && (officialState?.error ?: 0)==0) OfficialPlayerBrand(language,officialState!!.width.toFloat()/officialState!!.height)
         TextButton(onClick=onBack,modifier=Modifier.align(Alignment.TopStart).statusBarsPadding(),colors=ButtonDefaults.textButtonColors(contentColor=Color.White)) { Text("‹") }
-        TextButton(onClick={focusOfficial=!focusOfficial;currentOfficialView?.evaluateJavascript("window.__cinvoSetFocus?.("+focusOfficial+")",null)},modifier=Modifier.align(Alignment.TopEnd).statusBarsPadding().background(Color.Black.copy(alpha=.55f),RoundedCornerShape(18.dp))) { Text(if(focusOfficial) tr(language,"Halaman / akun","Page / account") else tr(language,"Layar video","Video view"),color=Color.White,fontSize=11.sp) }
+        TextButton(onClick={focusOfficial=!focusOfficial;currentOfficialView?.evaluateJavascript("window.__cinvoSetFocus?.("+focusOfficial+")",null)},modifier=Modifier.align(Alignment.BottomStart).padding(start=8.dp,bottom=8.dp).background(Color.Black.copy(alpha=.55f),RoundedCornerShape(18.dp))) { Text(if(focusOfficial) tr(language,"Halaman / akun","Page / account") else tr(language,"Layar video","Video view"),color=Color.White,fontSize=11.sp) }
     }
 }
 
@@ -1148,7 +1153,7 @@ class MainActivity : ComponentActivity() {
                                 view.evaluateJavascript("""
                                     (() => {
                                       const styleId = 'cinvo-wetv-clean-style';
-                                      const css = 'html,body{background:#000!important;margin:0!important}.sidebar__download,.download__wrapper,footer{display:none!important;visibility:hidden!important}';
+                                      const css = 'html,body{background:#000!important;margin:0!important}.sidebar__download,.download__wrapper,.footerForMobile,.wetv-shell-footer--mobile,footer{display:none!important;visibility:hidden!important}';
                                       let style = document.getElementById(styleId);
                                       if (!style) {
                                         style = document.createElement('style');
@@ -1157,7 +1162,7 @@ class MainActivity : ComponentActivity() {
                                       }
                                       style.textContent = css;
                                       const clean = () => {
-                                        document.querySelectorAll('.sidebar__download,.download__wrapper,footer').forEach(node => {
+                                        document.querySelectorAll('.sidebar__download,.download__wrapper,.footerForMobile,.wetv-shell-footer--mobile,footer').forEach(node => {
                                           if (node.closest('#player-wrapper')) return;
                                           node.style.setProperty('display','none','important');
                                         });
@@ -1191,6 +1196,7 @@ class MainActivity : ComponentActivity() {
                     view.destroy()
                 }
             )
+            if(focusWeTV && (playbackState?.width ?: 0)>0 && (playbackState?.height ?: 0)>0 && (playbackState?.error ?: 0)==0) OfficialPlayerBrand(language,playbackState!!.width.toFloat()/playbackState!!.height)
             if (!hidePlayerError && (pageFailure || (playbackState?.error ?: 0) > 0)) Column(Modifier.align(Alignment.Center).background(Color.Black.copy(alpha=.88f),RoundedCornerShape(12.dp)).padding(16.dp).testTag("wetv-player-error"),horizontalAlignment=Alignment.CenterHorizontally) {
                 Text(tr(language,"Pemutar WeTV belum dapat memuat video.","The WeTV player could not load the video."),color=Color.White)
                 Row {
@@ -1198,12 +1204,63 @@ class MainActivity : ComponentActivity() {
                     TextButton(onClick={hidePlayerError=true}) { Text(tr(language,"Tutup","Close"),color=Muted) }
                 }
             }
-            TextButton(onClick={focusWeTV=!focusWeTV;currentWebView?.evaluateJavascript("window.__cinvoSetFocus?.("+focusWeTV+")",null)},modifier=Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color.Black.copy(alpha=.55f),RoundedCornerShape(18.dp))) { Text(if(focusWeTV) tr(language,"Halaman / akun","Page / account") else tr(language,"Layar video","Video view"),color=Color.White,fontSize=11.sp) }
+            TextButton(onClick={focusWeTV=!focusWeTV;currentWebView?.evaluateJavascript("window.__cinvoSetFocus?.("+focusWeTV+")",null)},modifier=Modifier.align(Alignment.BottomStart).padding(start=8.dp,bottom=8.dp).background(Color.Black.copy(alpha=.55f),RoundedCornerShape(18.dp))) { Text(if(focusWeTV) tr(language,"Halaman / akun","Page / account") else tr(language,"Layar video","Video view"),color=Color.White,fontSize=11.sp) }
             TextButton(
                 onClick=onBack,
                 modifier=Modifier.align(Alignment.TopStart).padding(8.dp),
                 colors=ButtonDefaults.textButtonColors(contentColor=Color.White)
             ) { Text("‹") }
+        }
+    }
+}
+
+@Composable private fun OfficialPlayerBrand(language: AppLanguage, aspect: Float) {
+    val activity=LocalContext.current as? ComponentActivity
+    var donationOpen by remember { mutableStateOf(false) }
+    var pendingQrPoster by remember { mutableStateOf<ByteArray?>(null) }
+    val saveQrPoster=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
+        val bytes=pendingQrPoster
+        pendingQrPoster=null
+        if(uri!=null && bytes!=null) {
+            val saved=runCatching { activity?.contentResolver?.openOutputStream(uri)?.use { it.write(bytes) } != null }.getOrDefault(false)
+            activity?.let { Toast.makeText(it,if(saved) "QRIS tersimpan" else "QRIS tidak dapat disimpan",Toast.LENGTH_LONG).show() }
+        }
+    }
+    val animation=rememberInfiniteTransition(label="official-donation-pulse")
+    val scale by animation.animateFloat(initialValue=.97f,targetValue=1.03f,animationSpec=infiniteRepeatable(tween(1200),RepeatMode.Reverse),label="official-donation-scale")
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val ratio=aspect.coerceIn(.2f,5f)
+        val videoWidth=minOf(maxWidth,maxHeight*ratio)
+        val videoHeight=minOf(maxHeight,maxWidth/ratio)
+        val left=(maxWidth-videoWidth)/2
+        val top=(maxHeight-videoHeight)/2
+        val logoTop=(top+54.dp).coerceAtMost(top+videoHeight-44.dp).coerceAtLeast(top)
+        val donationTop=(top+videoHeight*.72f).coerceAtMost(top+videoHeight-38.dp).coerceAtLeast(top)
+        Image(painterResource(R.drawable.cinvo_watermark),contentDescription="Watermark CINVO",contentScale=ContentScale.Fit,modifier=Modifier.offset(x=left+10.dp,y=logoTop).size(width=36.dp,height=44.dp).alpha(.88f))
+        Box(Modifier.offset(x=(left+videoWidth-110.dp).coerceAtLeast(left),y=donationTop).size(width=100.dp,height=38.dp).scale(scale).clip(RoundedCornerShape(24.dp)).clickable(role=Role.Button) { donationOpen=true }.semantics { contentDescription=if(language==AppLanguage.ID) "Donasi untuk CINVO" else "Support CINVO" }.testTag("donation-button"),contentAlignment=Alignment.Center) {
+            Image(painterResource(R.drawable.cinvo_donation),contentDescription=null,contentScale=ContentScale.Fit,modifier=Modifier.fillMaxSize())
+        }
+    }
+    if(donationOpen) Dialog(onDismissRequest={donationOpen=false},properties=DialogProperties(usePlatformDefaultWidth=false)) {
+        Column(Modifier.fillMaxWidth(.94f).fillMaxHeight(.84f).clip(RoundedCornerShape(22.dp)).background(Panel)) {
+            Row(Modifier.fillMaxWidth().padding(start=16.dp,end=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                Text(tr(language,"Donasi CINVO","Support CINVO"),modifier=Modifier.weight(1f),fontWeight=FontWeight.Bold,color=Color.White)
+                TextButton(onClick={donationOpen=false}) { Text("✕",color=Color.White) }
+            }
+            AndroidView(modifier=Modifier.fillMaxSize(),factory={context -> WebView(context).apply {
+                settings.javaScriptEnabled=true
+                settings.domStorageEnabled=true
+                settings.allowFileAccess=false
+                settings.allowContentAccess=false
+                addJavascriptInterface(QrDownloadBridge { bytes -> pendingQrPoster=bytes;saveQrPoster.launch("CINVO-Donasi-QRIS.png") },"CinvoDownload")
+                webViewClient=object:WebViewClient(){
+                    override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean {
+                        val uri=request.url
+                        return uri.scheme!="https" || uri.host!="cinvo.zevo.biz.id" || uri.path!="/donasi"
+                    }
+                }
+                loadUrl("https://cinvo.zevo.biz.id/donasi?embedded=1&lang=${if(language==AppLanguage.ID) "id" else "en"}")
+            }},onRelease={it.removeJavascriptInterface("CinvoDownload");it.destroy()})
         }
     }
 }

@@ -11,9 +11,9 @@ internal object OfficialPlayerLayout {
             else -> return null
         }
         val promo = when(provider) {
-            "wetv" -> ".wetv-m-banner,.sidebar__download,.download__wrapper"
+            "wetv" -> ".wetv-m-banner,.sidebar__download,.download__wrapper,.footerForMobile,.wetv-shell-footer--mobile,footer"
             "shortmax" -> ".download-bottom"
-            else -> "[class*=\"DownloadBanner\"],[class*=\"downloadBanner\"]"
+            else -> "footer,[class*=\"Footer_footer\"],[class*=\"DownloadBanner\"],[class*=\"downloadBanner\"],[class*=\"appBanner\"]"
         }
         val css = "html.cinvo-focus #player-video{height:var(--cinvo-player-height,100vh)!important;min-height:var(--cinvo-player-height,100vh)!important;max-height:none!important} html,body{background:#000!important} $promo{display:none!important} html.cinvo-focus [data-cinvo-player=true]{position:fixed!important;inset:0!important;width:100vw!important;height:var(--cinvo-player-height,100vh)!important;min-height:var(--cinvo-player-height,100vh)!important;max-height:none!important;margin:0!important;border-radius:0!important;z-index:9999!important;background:#000!important} html.cinvo-focus [data-cinvo-player=true] video{object-fit:contain!important} html.cinvo-focus [data-cinvo-player=true] #player-core,html.cinvo-focus [data-cinvo-player=true] .xgplayer,html.cinvo-focus [data-cinvo-player=true] [class*=VideoPlayer_videoPlayer]{width:100%!important;height:100%!important;min-height:100%!important;max-height:none!important}"
         val root = JSONObject.quote(selector)

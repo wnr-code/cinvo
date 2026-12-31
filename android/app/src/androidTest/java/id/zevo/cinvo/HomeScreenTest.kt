@@ -59,6 +59,14 @@ class HomeScreenTest {
         done.await(5,TimeUnit.SECONDS)
         return value.get()
     }
+    private fun assertOfficialBrandAndDonation() {
+        compose.waitUntil(timeoutMillis=20000) { compose.onAllNodesWithTag("donation-button").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Watermark CINVO").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Donasi untuk CINVO").performClick()
+        compose.onNodeWithText("Donasi CINVO").assertIsDisplayed()
+        compose.onNodeWithText("✕").performClick()
+        compose.onNodeWithContentDescription("Watermark CINVO").assertIsDisplayed()
+    }
     private fun showReelControls() {
         compose.runOnIdle { findReelPlayer(compose.activity.window.decorView)?.showController() }
     }
@@ -192,6 +200,16 @@ class HomeScreenTest {
             if(view==null) focusedDone.countDown() else view.evaluateJavascript("(() => { const p=document.querySelector('#player-wrapper');return document.documentElement.classList.contains('cinvo-focus') && p && p.getBoundingClientRect().height>=innerHeight*0.8; })()") { value -> focused.set(value.orEmpty());focusedDone.countDown() }
         }
         assertTrue(focusedDone.await(5,TimeUnit.SECONDS) && focused.get()=="true")
+        assertOfficialBrandAndDonation()
+        compose.onNodeWithText("Halaman / akun").performClick()
+        val footerHidden=AtomicReference("")
+        val footerDone=CountDownLatch(1)
+        compose.runOnIdle {
+            val view=findWebView(compose.activity.window.decorView)
+            if(view==null) footerDone.countDown() else view.evaluateJavascript("Array.from(document.querySelectorAll('.footerForMobile,.wetv-shell-footer--mobile,footer')).every(e => e.getClientRects().length === 0)") { value -> footerHidden.set(value.orEmpty());footerDone.countDown() }
+        }
+        assertTrue("WeTV footer should be hidden",footerDone.await(5,TimeUnit.SECONDS) && footerHidden.get()=="true")
+        compose.onNodeWithText("Layar video").performClick()
     }
     @Test fun liveCatalogOpensAnInAppDetailNotExternalBrowser() {
         openNetshort()
@@ -242,6 +260,7 @@ class HomeScreenTest {
         assertTrue("$provider video must advance",parsed.optDouble("time") >= 2)
         assertTrue("$provider player must enter focused view",parsed.optBoolean("focus"))
         assertTrue("$provider video must fill most of the screen",parsed.optDouble("videoRectHeight") >= parsed.getJSONArray("viewport").optDouble(1)*0.8)
+        assertOfficialBrandAndDonation()
     }
     @Test fun probeOfficialShortmaxPage() { probeOfficialPlayer("ShortMax") }
     @Test fun probeOfficialReelshortPage() { probeOfficialPlayer("ReelShort") }
