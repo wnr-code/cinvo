@@ -39,10 +39,6 @@ on:
         description: 'Uji tampilan ShortMax'
         type: boolean
         default: false
-      wetv_account:
-        description: 'Uji akses halaman akun WeTV'
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -118,7 +114,7 @@ jobs:
           profile: pixel_2
           ram-size: 3072M
           disable-animations: true
-          script: cd android && ./gradlew --no-daemon :app:connectedDebugAndroidTest ${{ inputs.wetv_account && '-Pandroid.testInstrumentationRunnerArguments.class=id.zevo.cinvo.HomeScreenTest#wetvAccountEntryOpensOfficialLogin' || inputs.shortmax_focus && '-Pandroid.testInstrumentationRunnerArguments.class=id.zevo.cinvo.HomeScreenTest#probeOfficialShortmaxPage' || inputs.providers_smoke && '-Pandroid.testInstrumentationRunnerArguments.class=id.zevo.cinvo.HomeScreenTest#probeOfficialShortmaxPage,id.zevo.cinvo.HomeScreenTest#probeOfficialReelshortPage,id.zevo.cinvo.HomeScreenTest#wetvCatalogOpensOfficialEpisodeInApp' || inputs.official_smoke && '-Pandroid.testInstrumentationRunnerArguments.class=id.zevo.cinvo.HomeScreenTest#probeOfficialShortmaxPage,id.zevo.cinvo.HomeScreenTest#probeOfficialReelshortPage' || inputs.translation_smoke && '-Pandroid.testInstrumentationRunnerArguments.class=id.zevo.cinvo.HomeScreenTest#translationChoicesPersistAcrossEpisodes' || inputs.advance_smoke && '-Pandroid.testInstrumentationRunnerArguments.class=id.zevo.cinvo.HomeScreenTest#videoEndingAutomaticallyAdvancesToNextEpisode' || inputs.wetv_smoke && '-Pandroid.testInstrumentationRunnerArguments.class=id.zevo.cinvo.HomeScreenTest#wetvCatalogOpensOfficialEpisodeInApp' || inputs.caption_smoke && '-Pandroid.testInstrumentationRunnerArguments.class=id.zevo.cinvo.ScreenSubtitleReaderTest,id.zevo.cinvo.WhisperNativeTest,id.zevo.cinvo.WhisperPlaybackTest' || '' }} ; result=$?; adb logcat -d -s CinvoOfficialProbe:I CinvoWeTVProbe:I CinvoWeTVAccount:I '*:S' || true; if [ $result -ne 0 ]; then adb logcat -d -t 3000 | grep -E 'FATAL EXCEPTION|Fatal signal|AndroidRuntime|lowmemorykiller|OutOfMemoryError|ocr_model_install' || true; exit $result; fi
+          script: cd android && ./gradlew --no-daemon :app:connectedDebugAndroidTest ${{ inputs.shortmax_focus && '-Pandroid.testInstrumentationRunnerArguments.class=id.zevo.cinvo.HomeScreenTest#probeOfficialShortmaxPage' || inputs.providers_smoke && '-Pandroid.testInstrumentationRunnerArguments.class=id.zevo.cinvo.HomeScreenTest#probeOfficialShortmaxPage,id.zevo.cinvo.HomeScreenTest#probeOfficialReelshortPage,id.zevo.cinvo.HomeScreenTest#wetvCatalogOpensOfficialEpisodeInApp' || inputs.official_smoke && '-Pandroid.testInstrumentationRunnerArguments.class=id.zevo.cinvo.HomeScreenTest#probeOfficialShortmaxPage,id.zevo.cinvo.HomeScreenTest#probeOfficialReelshortPage' || inputs.translation_smoke && '-Pandroid.testInstrumentationRunnerArguments.class=id.zevo.cinvo.HomeScreenTest#translationChoicesPersistAcrossEpisodes' || inputs.advance_smoke && '-Pandroid.testInstrumentationRunnerArguments.class=id.zevo.cinvo.HomeScreenTest#videoEndingAutomaticallyAdvancesToNextEpisode' || inputs.wetv_smoke && '-Pandroid.testInstrumentationRunnerArguments.class=id.zevo.cinvo.HomeScreenTest#wetvCatalogOpensOfficialEpisodeInApp' || inputs.caption_smoke && '-Pandroid.testInstrumentationRunnerArguments.class=id.zevo.cinvo.ScreenSubtitleReaderTest,id.zevo.cinvo.WhisperNativeTest,id.zevo.cinvo.WhisperPlaybackTest' || '' }} ; result=$?; adb logcat -d -s CinvoOfficialProbe:I CinvoWeTVProbe:I '*:S' || true; if [ $result -ne 0 ]; then adb logcat -d -t 3000 | grep -E 'FATAL EXCEPTION|Fatal signal|AndroidRuntime|lowmemorykiller|OutOfMemoryError|ocr_model_install' || true; exit $result; fi
       - name: Simpan laporan uji emulator
         if: always()
         uses: actions/upload-artifact@v4
