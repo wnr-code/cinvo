@@ -1026,6 +1026,23 @@ class MainActivity : ComponentActivity() {
                 settings.mixedContentMode=android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 webChromeClient=android.webkit.WebChromeClient()
                 webViewClient=object:WebViewClient() {
+                    override fun onPageFinished(view: WebView, pageUrl: String) {
+                        super.onPageFinished(view, pageUrl)
+                        val page = Uri.parse(pageUrl)
+                        if (provider == "shortmax" && page.host == "www.shorttv.live" && page.path.orEmpty().contains("/episode/")) {
+                            view.evaluateJavascript("""
+                                (() => {
+                                  let style = document.getElementById('cinvo-shortmax-player-size');
+                                  if (!style) {
+                                    style = document.createElement('style');
+                                    style.id = 'cinvo-shortmax-player-size';
+                                    (document.head || document.documentElement).appendChild(style);
+                                  }
+                                  style.textContent = '.player-video-container,#player-video{height:min(177.78vw,calc(100vh - 56px))!important;min-height:240px!important}#player-core{width:100%!important;height:100%!important}';
+                                })();
+                            """.trimIndent(), null)
+                        }
+                    }
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                         if (!request.isForMainFrame) return false
                         val destination=request.url

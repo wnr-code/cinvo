@@ -202,16 +202,26 @@ class HomeScreenTest {
             compose.runOnIdle { loaded=findWebView(compose.activity.window.decorView)?.url?.startsWith("https://") == true }
             loaded
         }
-        SystemClock.sleep(15000)
+        if (provider == "ReelShort") {
+            SystemClock.sleep(10000)
+            compose.runOnIdle { findWebView(compose.activity.window.decorView)?.evaluateJavascript("document.querySelector('a[href*=\"/episodes/\"]')?.click()",null) }
+        }
+        SystemClock.sleep(30000)
         val result=AtomicReference("")
         val done=CountDownLatch(1)
         compose.runOnIdle {
             val webView=findWebView(compose.activity.window.decorView)
-            if(webView==null) done.countDown() else webView.evaluateJavascript("(() => { const v=document.querySelector('video');const p=document.querySelector('#player-video');const rect=p?.getBoundingClientRect();return JSON.stringify({videos:document.querySelectorAll('video').length,width:v?.videoWidth||0,height:v?.videoHeight||0,time:v?.currentTime||0,paused:v?.paused??null,ready:v?.readyState??null,playerWidth:rect?.width||0,playerHeight:rect?.height||0,playerTop:rect?.top??null,scrollY:window.scrollY}); })()") { value -> result.set(value.orEmpty());done.countDown() }
+            if(webView==null) done.countDown() else webView.evaluateJavascript("(() => { const v=document.querySelector('video');const p=document.querySelector('#player-video');const rect=p?.getBoundingClientRect();const vr=v?.getBoundingClientRect();return JSON.stringify({videoRectWidth:vr?.width||0,videoRectHeight:vr?.height||0,videos:document.querySelectorAll('video').length,width:v?.videoWidth||0,height:v?.videoHeight||0,time:v?.currentTime||0,paused:v?.paused??null,ready:v?.readyState??null,playerWidth:rect?.width||0,playerHeight:rect?.height||0,playerTop:rect?.top??null,scrollY:window.scrollY}); })()") { value -> result.set(value.orEmpty());done.countDown() }
         }
         assertTrue(done.await(5,TimeUnit.SECONDS))
         Log.i("CinvoOfficialProbe", "$provider ${result.get()}")
         assertTrue(result.get().isNotBlank())
+        if(provider=="ShortMax") {
+            val parsed=org.json.JSONObject(org.json.JSONTokener(result.get()).nextValue() as String)
+            assertTrue("ShortMax player container must be visible",parsed.optDouble("playerHeight") > 0)
+            assertTrue("ShortMax video must have dimensions",parsed.optInt("width") > 0 && parsed.optInt("height") > 0 && parsed.optDouble("videoRectWidth") > 0 && parsed.optDouble("videoRectHeight") > 0)
+            assertTrue("ShortMax video must advance",parsed.optDouble("time") >= 2)
+        }
     }
     @Test fun probeOfficialShortmaxPage() { probeOfficialPlayer("ShortMax") }
     @Test fun probeOfficialReelshortPage() { probeOfficialPlayer("ReelShort") }
