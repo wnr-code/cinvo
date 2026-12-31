@@ -138,7 +138,10 @@ class HomeScreenTest {
         compose.onNodeWithTag("platform-picker-list").performScrollToNode(hasText("WeTV", substring=false))
         compose.onNodeWithText("WeTV", substring=false).performClick()
         compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("WeTV · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("WETV · SHORT DRAMA"))
+        compose.waitUntil(timeoutMillis = 60000) {
+            try { compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("WETV · SHORT DRAMA")); true }
+            catch (_: AssertionError) { false }
+        }
         compose.onAllNodesWithText("WETV · SHORT DRAMA")[0].performClick()
         compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("Buka pemutar resmi WeTV", substring=true).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithText("Buka pemutar resmi WeTV", substring=true)[0].performClick()
