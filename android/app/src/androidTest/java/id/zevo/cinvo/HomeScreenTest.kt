@@ -193,6 +193,38 @@ class HomeScreenTest {
         }
         assertTrue(focusedDone.await(5,TimeUnit.SECONDS) && focused.get()=="true")
     }
+    @Test fun wetvAccountEntryOpensOfficialLogin() {
+        openNetshort()
+        compose.onNodeWithText("NetShort · ",substring=true).performClick()
+        compose.onNodeWithTag("platform-picker-list").performScrollToNode(hasText("WeTV",substring=false))
+        compose.onNodeWithText("WeTV",substring=false).performClick()
+        compose.waitUntil(timeoutMillis=60000) {
+            try { compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("WETV · SHORT DRAMA"));true } catch (_: AssertionError) { false }
+        }
+        compose.onAllNodesWithText("WETV · SHORT DRAMA")[0].performClick()
+        compose.waitUntil(timeoutMillis=45000) { compose.onAllNodesWithText("Buka pemutar resmi WeTV",substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithText("Buka pemutar resmi WeTV",substring=true)[0].performClick()
+        compose.waitUntil(timeoutMillis=30000) { compose.onAllNodesWithText("Halaman / akun").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Halaman / akun").performClick()
+        val result=AtomicReference("")
+        val clicked=CountDownLatch(1)
+        compose.runOnIdle {
+            val view=findWebView(compose.activity.window.decorView)
+            if(view==null) clicked.countDown() else view.evaluateJavascript("(() => { const b=document.querySelector('.login,[aria-label=login]'); if(!b)return false; b.click();return true; })()") { value -> result.set(value.orEmpty());clicked.countDown() }
+        }
+        assertTrue(clicked.await(5,TimeUnit.SECONDS) && result.get()=="true")
+        SystemClock.sleep(5000)
+        val state=AtomicReference("")
+        val done=CountDownLatch(1)
+        compose.runOnIdle {
+            val view=findWebView(compose.activity.window.decorView)
+            if(view==null) done.countDown() else view.evaluateJavascript("(() => { return [document.querySelectorAll('input').length,document.querySelectorAll('iframe').length,document.querySelectorAll('[role=dialog]').length,document.body.innerText.includes('Masuk')].join('|'); })()") { value -> state.set(value.orEmpty());done.countDown() }
+        }
+        assertTrue(done.await(5,TimeUnit.SECONDS))
+        Log.i("CinvoWeTVAccount",state.get())
+        assertTrue("Official login entry should display a login interface",state.get().contains("true") || !state.get().startsWith("\"0|0|0|"))
+    }
+
     @Test fun liveCatalogOpensAnInAppDetailNotExternalBrowser() {
         openNetshort()
         compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("NETSHORT · SHORT DRAMA"))
