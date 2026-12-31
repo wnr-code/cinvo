@@ -7,10 +7,22 @@ internal object OfficialPlayerLayout {
         const video=document.querySelector('video');
         const root=video?.closest('[data-cinvo-player=true]');
         if(!video || !root || !root.contains(video) || !document.documentElement.classList.contains('cinvo-focus')) return false;
+        const pending=window.__cinvoEpisodePending;
+        if(pending) {
+            const fresh=pending.changed || pending.video!==video || (pending.source && video.currentSrc && pending.source!==video.currentSrc) || (pending.time>1 && video.currentTime+1<pending.time);
+            if(!fresh) return false;
+        }
         if(video.paused && !video.error && !video.ended && video.readyState>=2) { const play=video.play(); if(play && play.catch) play.catch(()=>{}); }
         const rect=root.getBoundingClientRect();
         const visible=getComputedStyle(root).visibility!=='hidden' && getComputedStyle(root).display!=='none';
-        return visible && rect.width>=innerWidth*.8 && rect.height>=innerHeight*.8 && video.videoWidth>0 && video.videoHeight>0 && video.readyState>=2 && !video.paused && !video.error && !video.ended;
+        const ready=visible && rect.width>=innerWidth*.8 && rect.height>=innerHeight*.8 && video.videoWidth>0 && video.videoHeight>0 && video.readyState>=2 && !video.paused && !video.error && !video.ended;
+        if(ready) window.__cinvoEpisodePending=null;
+        return ready;
+    })()""".trimIndent()
+    val beginEpisodeScript = """(() => {
+        if(window.__cinvoEpisodePending) return;
+        const video=document.querySelector('video');
+        if(video) window.__cinvoEpisodePending={video,source:video.currentSrc||'',time:video.currentTime||0,changed:false};
     })()""".trimIndent()
     fun script(provider: String): String? {
         val selector = when(provider) {
@@ -46,6 +58,14 @@ internal object OfficialPlayerLayout {
             if(!window.__cinvoFocusObserver){
                 window.__cinvoFocusObserver=new MutationObserver(()=>window.__cinvoUpdateFocus?.());
                 window.__cinvoFocusObserver.observe(document.documentElement,{childList:true,subtree:true});
+                ['loadstart','emptied'].forEach(name=>document.addEventListener(name,event=>{if(event.target?.tagName==='VIDEO' && window.__cinvoEpisodePending) window.__cinvoEpisodePending.changed=true;},true));
+                document.addEventListener('click',event=>{
+                    const link=event.target?.closest?.('a[href]');
+                    if(!link || link.origin!==location.origin || link.pathname===location.pathname) return;
+                    const path=link.pathname;
+                    if(!(/\/(?:episodes|episode)\//i.test(path) || /\/(?:play|fullplay)\/[^/]+\/[^/]+/i.test(path))) return;
+                    if(!window.__cinvoEpisodePending) { const video=document.querySelector('video');if(video) window.__cinvoEpisodePending={video,source:video.currentSrc||'',time:video.currentTime||0,changed:false}; }
+                },true);
                 ['loadedmetadata','playing','error','ended'].forEach(name=>document.addEventListener(name,()=>window.__cinvoUpdateFocus?.(),true));
                 window.setInterval(()=>window.__cinvoUpdateFocus?.(),2000);
             }

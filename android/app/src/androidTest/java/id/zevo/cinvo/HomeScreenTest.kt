@@ -227,6 +227,24 @@ class HomeScreenTest {
         }
         assertTrue("WeTV footer should be hidden",footerDone.await(5,TimeUnit.SECONDS) && footerHidden.get()=="true")
         compose.onNodeWithText("Layar video").performClick()
+        compose.waitUntil(timeoutMillis=15000) { compose.onAllNodesWithTag("player-preparing").fetchSemanticsNodes().isEmpty() }
+        val clicked=AtomicReference("")
+        val clickDone=CountDownLatch(1)
+        compose.runOnIdle {
+            val view=findWebView(compose.activity.window.decorView)
+            if(view==null) clickDone.countDown() else view.evaluateJavascript("(() => { const a=document.querySelector('a[href*=\"EP02\"]'); if(!a)return false;a.click();return true; })()") { value -> clicked.set(value.orEmpty());clickDone.countDown() }
+        }
+        assertTrue("WeTV episode 2 link should exist",clickDone.await(5,TimeUnit.SECONDS) && clicked.get()=="true")
+        compose.waitUntil(timeoutMillis=15000) { compose.onAllNodesWithTag("player-preparing").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("player-preparing").assertIsDisplayed()
+        compose.waitUntil(timeoutMillis=60000) { compose.onAllNodesWithTag("player-preparing").fetchSemanticsNodes().isEmpty() }
+        val next=AtomicReference("")
+        val nextDone=CountDownLatch(1)
+        compose.runOnIdle {
+            val view=findWebView(compose.activity.window.decorView)
+            if(view==null) nextDone.countDown() else view.evaluateJavascript("(() => !!document.querySelector('video') && /EP02|t4102tkc4gf/i.test(location.pathname) && !document.querySelector('video').paused && document.documentElement.classList.contains('cinvo-focus'))()") { value -> next.set(value.orEmpty());nextDone.countDown() }
+        }
+        assertTrue("WeTV episode 2 should play in focus",nextDone.await(5,TimeUnit.SECONDS) && next.get()=="true")
     }
     @Test fun liveCatalogOpensAnInAppDetailNotExternalBrowser() {
         openNetshort()
@@ -404,12 +422,15 @@ class HomeScreenTest {
             compose.runOnIdle { val player=findReelPlayer(compose.activity.window.decorView)?.player;ready=player?.isPlaying == true && player.duration > 3000 }
             ready
         }
+        compose.waitUntil(timeoutMillis=15000) { compose.onAllNodesWithTag("player-preparing").fetchSemanticsNodes().isEmpty() }
         val original=AtomicReference<androidx.media3.common.Player?>()
         compose.runOnIdle {
             val player=findReelPlayer(compose.activity.window.decorView)?.player
             original.set(player)
             if(player!=null) player.seekTo((player.duration-1500).coerceAtLeast(0L))
         }
+        compose.waitUntil(timeoutMillis=45000) { compose.onAllNodesWithTag("player-preparing").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("player-preparing").assertIsDisplayed()
         compose.waitUntil(timeoutMillis=45000) {
             showReelControls()
             compose.onAllNodesWithText("NETSHORT  ·  Episode 2",substring=false).fetchSemanticsNodes().isNotEmpty()

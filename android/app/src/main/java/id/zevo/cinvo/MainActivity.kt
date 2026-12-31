@@ -1083,6 +1083,14 @@ class MainActivity : ComponentActivity() {
     var slow by remember(provider,url) { mutableStateOf(false) }
     var pageFailure by remember(provider,url) { mutableStateOf(false) }
     var attempt by remember(provider,url) { mutableIntStateOf(0) }
+    val episodeNavigation=remember(provider,url) { OfficialEpisodeNavigation(provider,url) }
+    val episodeChanged: (WebView,String) -> Unit = { view, page ->
+        if(episodeNavigation.movedToEpisode(page)) {
+            if(!preparing) view.evaluateJavascript(OfficialPlayerLayout.beginEpisodeScript,null)
+            focusOfficial=true;preparing=true;slow=false;pageFailure=false;attempt++
+            view.evaluateJavascript("window.__cinvoSetFocus?.(true)",null)
+        }
+    }
     OfficialPreparationWatcher(currentOfficialView,preparing,attempt,onReady={preparing=false},onSlow={slow=true})
     DisposableEffect(activity) {
         val controller=activity?.window?.let { WindowCompat.getInsetsController(it,it.decorView) }
@@ -1104,7 +1112,12 @@ class MainActivity : ComponentActivity() {
                 webViewClient=object:WebViewClient() {
                     override fun onPageStarted(view: WebView, pageUrl: String, favicon: android.graphics.Bitmap?) {
                         super.onPageStarted(view,pageUrl,favicon)
+                        episodeChanged(view,pageUrl)
                         if(focusOfficial) { preparing=true;slow=false;pageFailure=false;attempt++ }
+                    }
+                    override fun doUpdateVisitedHistory(view: WebView, pageUrl: String, isReload: Boolean) {
+                        super.doUpdateVisitedHistory(view,pageUrl,isReload)
+                        episodeChanged(view,pageUrl)
                     }
                     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
                         super.onReceivedError(view,request,error)
@@ -1174,6 +1187,14 @@ class MainActivity : ComponentActivity() {
     var preparing by remember(url) { mutableStateOf(true) }
     var slow by remember(url) { mutableStateOf(false) }
     var attempt by remember(url) { mutableIntStateOf(0) }
+    val episodeNavigation=remember(url) { OfficialEpisodeNavigation("wetv",url) }
+    val episodeChanged: (WebView,String) -> Unit = { view, page ->
+        if(episodeNavigation.movedToEpisode(page)) {
+            if(!preparing) view.evaluateJavascript(OfficialPlayerLayout.beginEpisodeScript,null)
+            focusWeTV=true;preparing=true;slow=false;pageFailure=false;hidePlayerError=false;attempt++
+            view.evaluateJavascript("window.__cinvoSetFocus?.(true)",null)
+        }
+    }
     OfficialPreparationWatcher(currentWebView,preparing,attempt,onReady={preparing=false},onSlow={slow=true})
     val monitor = remember(url) { WeTVMonitor { playbackState=it } }
     LaunchedEffect(playbackState?.error, pageFailure) {
@@ -1212,10 +1233,15 @@ class MainActivity : ComponentActivity() {
                         webViewClient = object : WebViewClient() {
                             override fun onPageStarted(view: WebView, pageUrl: String, favicon: android.graphics.Bitmap?) {
                                 super.onPageStarted(view, pageUrl, favicon)
+                                episodeChanged(view,pageUrl)
                                 pageFailure=false
                                 hidePlayerError=false
                                 playbackState=null
                                 if(focusWeTV) { preparing=true;slow=false;attempt++ }
+                            }
+                            override fun doUpdateVisitedHistory(view: WebView, pageUrl: String, isReload: Boolean) {
+                                super.doUpdateVisitedHistory(view,pageUrl,isReload)
+                                episodeChanged(view,pageUrl)
                             }
                             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
                                 super.onReceivedError(view, request, error)
@@ -1385,6 +1411,7 @@ class MainActivity : ComponentActivity() {
                     if (nextEpisodePage(page, pager.settledPage, pager.currentPage, session.detail.episodes.size, pager.isScrollInProgress) == next) pager.animateScrollToPage(next)
                 }
             }) { ratio -> if(page==pager.settledPage) videoAspect=ratio }
+            else if(session.detail.episodes[page].locked==false) PlayerPreparationScreen(session.detail.source.provider,language)
             else Box(Modifier.fillMaxSize().background(Color.Black))
         }
 
