@@ -1027,17 +1027,21 @@ class MainActivity : ComponentActivity() {
 @Composable private fun OfficialPreparationWatcher(view: WebView?, preparing: Boolean, attempt: Int, onReady: () -> Unit, onSlow: () -> Unit) {
     val readyCallback by rememberUpdatedState(onReady)
     val slowCallback by rememberUpdatedState(onSlow)
-    LaunchedEffect(view,preparing,attempt) {
-        if(view==null || !preparing) return@LaunchedEffect
+    DisposableEffect(view,preparing,attempt) {
+        val handler=Handler(Looper.getMainLooper())
         var active=true
         val started=android.os.SystemClock.elapsedRealtime()
-        try {
-            while(true) {
-                view.evaluateJavascript(OfficialPlayerLayout.readinessScript) { result -> if(active && result=="true") readyCallback() }
+        val poll=object:Runnable {
+            override fun run() {
+                val target=view ?: return
+                if(!active || !preparing) return
+                target.evaluateJavascript(OfficialPlayerLayout.readinessScript) { result -> if(active && result=="true") readyCallback() }
                 if(android.os.SystemClock.elapsedRealtime()-started>=30000) slowCallback()
-                delay(1000)
+                handler.postDelayed(this,1000)
             }
-        } finally { active=false }
+        }
+        if(view!=null && preparing) handler.post(poll)
+        onDispose { active=false;handler.removeCallbacks(poll) }
     }
 }
 
