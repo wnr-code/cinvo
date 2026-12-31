@@ -613,6 +613,9 @@ class MainActivity : ComponentActivity() {
     var showHome by remember { mutableStateOf(true) }
     var showLibrary by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
+    var showArchive by remember { mutableStateOf(false) }
+    var libraryReturnProfile by remember { mutableStateOf(false) }
+    var libraryTab by remember { mutableStateOf("saved") }
     val homeScope = rememberCoroutineScope()
     var shortLoading by remember { mutableStateOf(false) }
     var wetvChannel by remember { mutableStateOf("collection") }
@@ -635,12 +638,14 @@ class MainActivity : ComponentActivity() {
     if (playing != null) { ReelPlayer(playing!!,language,onEpisodeIndex={episodeRange=it/50}) { playing = null }; return }
     BackHandler(enabled = selected != null) { selected = null }
     if (selected != null) { SeriesScreen(selected!!, language, selectedRange=episodeRange, onRangeChange={episodeRange=it}, onBack = { selected = null }, onOfficial = { title, url -> officialPage = title to url }, onPlay = { detail, page -> episodeRange=page/50;if (detail.source.provider == "wetv") playingWeTV = ReelSession(detail,page) else playing = ReelSession(detail, page) }); return }
+    BackHandler(enabled = showArchive) { showArchive=false;showProfile=true }
+    if(showArchive) { ArchiveScreen(language,onBack={showArchive=false;showProfile=true}); return }
     BackHandler(enabled = showProfile) { showProfile=false;showHome=true }
-    if(showProfile) { GuestProfile(language,onBack={showProfile=false;showHome=true},onLibrary={showProfile=false;showLibrary=true},onArchive={showProfile=false;provider=platforms.first { it.id=="shortmax" };query="";state=CatalogState.Loading;showHome=false}); return }
-    BackHandler(enabled = showLibrary) { showLibrary=false;showHome=true }
-    if(showLibrary) { LibraryScreen(language,onBack={showLibrary=false;showHome=true},onOpen={ selected=it }); return }
+    if(showProfile) { GuestProfile(language,onBack={showProfile=false;showHome=true},onLibrary={tab -> libraryTab=tab;libraryReturnProfile=true;showProfile=false;showLibrary=true},onArchive={showProfile=false;showArchive=true}); return }
+    BackHandler(enabled = showLibrary) { showLibrary=false;if(libraryReturnProfile)showProfile=true else showHome=true }
+    if(showLibrary) { LibraryScreen(language,initialTab=libraryTab,onBack={showLibrary=false;if(libraryReturnProfile)showProfile=true else showHome=true},onOpen={ selected=it }); return }
     if(showHome) {
-        CinemaHome(language=language,onLanguage=onLanguage,onOpen={selected=it},onLibrary={showLibrary=true;showHome=false},onProfile={showProfile=true;showHome=false},onBrowse={source ->
+        CinemaHome(language=language,onLanguage=onLanguage,onOpen={selected=it},onLibrary={libraryTab="saved";libraryReturnProfile=false;showLibrary=true;showHome=false},onProfile={showProfile=true;showHome=false},onBrowse={source ->
             provider=platforms.first { it.id==source };query="";state=CatalogState.Loading;showHome=false
         },shortLoading=shortLoading,onShort={candidate ->
             if(!shortLoading) { shortLoading=true;homeScope.launch {
@@ -658,7 +663,7 @@ class MainActivity : ComponentActivity() {
             text={ Column(Modifier.verticalScroll(rememberScrollState()).testTag("platform-picker-list")) { platforms.forEach { platform ->
                 TextButton(onClick={if(provider != platform){state=CatalogState.Loading;provider=platform;query=""};pickerOpen=false},enabled=platform.ready,modifier=Modifier.fillMaxWidth()) {
                     if(platform.ready) { ProviderLogo(platform.id,28.dp);Spacer(Modifier.width(10.dp)) }
-                    Text(if(platform.id in listOf("shortmax","reelshort")) tr(language,"Arsip · ","Archive · ")+platform.display else platform.display,modifier=Modifier.weight(1f),color=if(platform.ready)Color.White else Muted)
+                    Text(platform.display,modifier=Modifier.weight(1f),color=if(platform.ready)Color.White else Muted)
 
                     if(!platform.ready) Text(tr(language,"Belum tersedia","Not available"),fontSize=10.sp,color=Muted)
                     else if(platform.id==provider.id) Text("✓",color=Cyan)
@@ -698,7 +703,7 @@ class MainActivity : ComponentActivity() {
                 }
                 Spacer(Modifier.height(16.dp))
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=18.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    platforms.filter { it.ready && it.id !in listOf("shortmax","reelshort") }.forEach { source ->
+                    platforms.filter { it.ready }.forEach { source ->
                         val active = provider.id == source.id
                         Row(Modifier.clip(RoundedCornerShape(50)).background(if(active) Pink.copy(alpha=.25f) else Panel).clickable { if(provider != source){state=CatalogState.Loading;provider=source;query=""} }.semantics { contentDescription="Platform ${source.display}" }.padding(horizontal=8.dp,vertical=9.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center) {
                             ProviderLogo(source.id,20.dp);Spacer(Modifier.width(6.dp))
@@ -1004,25 +1009,81 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
     }
 }
 
-@Composable private fun GuestProfile(language:AppLanguage,onBack:()->Unit,onLibrary:()->Unit,onArchive:()->Unit) {
+@Composable private fun ProfileMenu(icon:Int,title:String,subtitle:String,onClick:()->Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical=4.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFF1C1930)).clickable(onClick=onClick).padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
+        Box(Modifier.size(43.dp).clip(RoundedCornerShape(13.dp)).background(Purple.copy(alpha=.25f)),contentAlignment=Alignment.Center) { Icon(painterResource(icon),contentDescription=null,tint=Color(0xFFD187FF),modifier=Modifier.size(24.dp)) }
+        Spacer(Modifier.width(14.dp));Column(Modifier.weight(1f)) { Text(title,color=Color.White,fontSize=14.sp,fontWeight=FontWeight.Bold);Text(subtitle,color=Muted,fontSize=11.sp,lineHeight=15.sp) }
+        Icon(painterResource(R.drawable.ic_cinvo_chevron),contentDescription=null,tint=Muted,modifier=Modifier.size(22.dp))
+    }
+}
+
+@Composable private fun GuestProfile(language:AppLanguage,onBack:()->Unit,onLibrary:(String)->Unit,onArchive:()->Unit) {
     val context=LocalContext.current
     var share by remember { mutableStateOf(GlobalTrending.enabled(context)) }
+    var donationOpen by remember { mutableStateOf(false) }
     Surface(Modifier.fillMaxSize(),color=Background) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp).testTag("guest-profile")) {
-            TextButton(onClick=onBack) { Text(tr(language,"‹ Kembali","‹ Back"),color=Cyan) }
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal=18.dp).testTag("guest-profile")) {
+            Row(Modifier.fillMaxWidth().padding(top=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                TextButton(onClick=onBack,contentPadding=PaddingValues(horizontal=4.dp)) { Text("‹",color=Color.White,fontSize=26.sp) }
+                Image(painterResource(R.drawable.cinvo_brand),contentDescription="CINVO",modifier=Modifier.size(37.dp).clip(RoundedCornerShape(10.dp)))
+                Spacer(Modifier.width(10.dp));Text("CINVO",fontWeight=FontWeight.Black,color=Color.White,fontSize=20.sp)
+            }
+            Spacer(Modifier.height(16.dp));Text(tr(language,"Profil","Profile"),fontSize=28.sp,fontWeight=FontWeight.Black,color=Color.White)
+            Text(tr(language,"Kelola pustaka dan pengaturan Anda","Manage your library and settings"),color=Muted,fontSize=12.sp)
+            Spacer(Modifier.height(18.dp))
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color(0xFF272147),Color(0xFF18162D)))).padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
+                Box(Modifier.size(64.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Cyan,Purple))),contentAlignment=Alignment.Center) { Box(Modifier.size(58.dp).clip(CircleShape).background(Color(0xFF221D3A)),contentAlignment=Alignment.Center) { Icon(painterResource(R.drawable.ic_cinvo_person),contentDescription=null,tint=Color.White,modifier=Modifier.size(34.dp)) } }
+                Spacer(Modifier.width(14.dp));Column { Text(tr(language,"Profil Tamu","Guest profile"),fontSize=18.sp,fontWeight=FontWeight.Black,color=Color.White);Spacer(Modifier.height(4.dp));Text(tr(language,"Data pustaka tersimpan di perangkat ini.","Library data stays on this device."),fontSize=11.sp,color=Muted,lineHeight=15.sp) }
+            }
             Spacer(Modifier.height(14.dp))
-            Text(tr(language,"Profil Tamu","Guest profile"),fontSize=26.sp,fontWeight=FontWeight.Black,color=Color.White)
-            Text(tr(language,"Anda menggunakan CINVO sebagai tamu.","You are using CINVO as a guest."),color=Muted,fontSize=13.sp)
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Brush.horizontalGradient(listOf(Color(0xFF712C82),Color(0xFF37205F)))).clickable { donationOpen=true }.padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.ic_cinvo_heart),contentDescription=null,tint=Color(0xFFFF78BA),modifier=Modifier.size(32.dp));Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) { Text(tr(language,"Donasi","Donate"),fontSize=16.sp,fontWeight=FontWeight.Black,color=Color.White);Text(tr(language,"Dukung pengembangan CINVO","Support CINVO's development"),fontSize=11.sp,color=Color.White.copy(alpha=.8f)) }
+                Icon(painterResource(R.drawable.ic_cinvo_chevron),contentDescription=null,tint=Color.White)
+            }
+            Spacer(Modifier.height(14.dp))
+            ProfileMenu(R.drawable.ic_cinvo_heart,tr(language,"Pustaka saya","My library"),tr(language,"Judul yang disimpan","Saved titles")) { onLibrary("saved") }
+            ProfileMenu(R.drawable.ic_cinvo_history,tr(language,"Riwayat tontonan","Watch history"),tr(language,"Lanjutkan cerita Anda","Continue your stories")) { onLibrary("history") }
+            ProfileMenu(R.drawable.ic_cinvo_archive,tr(language,"Arsip","Archive"),tr(language,"Platform yang diarsipkan","Archived platforms"),onArchive)
             Spacer(Modifier.height(20.dp))
-            Button(onClick=onLibrary,modifier=Modifier.fillMaxWidth()) { Text(tr(language,"Pustaka saya","My library")) }
-            OutlinedButton(onClick=onArchive,modifier=Modifier.fillMaxWidth()) { Text(tr(language,"Arsip platform","Platform archive")) }
-            Spacer(Modifier.height(20.dp))
-            Text(tr(language,"Privasi Trending","Trending privacy"),color=Color.White,fontSize=17.sp,fontWeight=FontWeight.Bold)
+            Row(verticalAlignment=Alignment.CenterVertically) { Icon(painterResource(R.drawable.ic_cinvo_shield),contentDescription=null,tint=Cyan,modifier=Modifier.size(20.dp));Spacer(Modifier.width(8.dp));Text(tr(language,"Privasi Trending","Trending privacy"),color=Color.White,fontSize=16.sp,fontWeight=FontWeight.Bold) }
             Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
                 Text(tr(language,"Bagikan pemutaran anonim","Share anonymous plays"),modifier=Modifier.weight(1f),color=Color.White,fontSize=13.sp)
                 Switch(checked=share,onCheckedChange={share=it;GlobalTrending.setEnabled(context,it)},modifier=Modifier.testTag("profile-trending-switch"))
             }
             Text(tr(language,"Trending menghitung perkiraan awal pemutaran, bukan penonton unik, selama 7 hari kalender UTC. ID judul dan penyedia dikirim; IP di-hash sementara untuk membatasi trafik. Matikan untuk tidak membagikan pemutaran berikutnya.","Trending estimates playback starts, not unique viewers, over 7 UTC calendar days. Title and provider IDs are sent; IP is temporarily hashed for rate limiting. Turn off to stop sharing future plays."),color=Muted,fontSize=11.sp,lineHeight=16.sp)
+            Spacer(Modifier.height(28.dp))
+        }
+    }
+    if(donationOpen) ProfileDonationDialog(language) { donationOpen=false }
+}
+
+@Composable private fun ArchiveScreen(language:AppLanguage,onBack:()->Unit) {
+    Surface(Modifier.fillMaxSize(),color=Background) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().padding(20.dp).testTag("archive-screen")) {
+            TextButton(onClick=onBack) { Text(tr(language,"‹ Kembali","‹ Back"),color=Cyan) }
+            Spacer(Modifier.height(16.dp));Text(tr(language,"Arsip","Archive"),fontSize=26.sp,fontWeight=FontWeight.Black,color=Color.White)
+            Spacer(Modifier.height(12.dp));Text(tr(language,"Belum ada platform yang diarsipkan.","There are no archived platforms."),color=Muted,fontSize=13.sp)
+        }
+    }
+}
+
+@Composable private fun ProfileDonationDialog(language:AppLanguage,onClose:()->Unit) {
+    val context=LocalContext.current
+    var pendingQrPoster by remember { mutableStateOf<ByteArray?>(null) }
+    val saveQrPoster=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
+        if(uri!=null) pendingQrPoster?.let { bytes -> try { context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } } catch (_:Exception) {} }
+        pendingQrPoster=null
+    }
+    Dialog(onDismissRequest=onClose,properties=DialogProperties(usePlatformDefaultWidth=false)) {
+        Column(Modifier.fillMaxWidth(.94f).fillMaxHeight(.84f).clip(RoundedCornerShape(22.dp)).background(Panel)) {
+            Row(Modifier.fillMaxWidth().padding(start=16.dp,end=8.dp),verticalAlignment=Alignment.CenterVertically) { Text(tr(language,"Donasi CINVO","Support CINVO"),modifier=Modifier.weight(1f),fontWeight=FontWeight.Bold,color=Color.White);TextButton(onClick=onClose) { Text("✕",color=Color.White) } }
+            AndroidView(modifier=Modifier.fillMaxSize(),factory={context -> WebView(context).apply {
+                settings.javaScriptEnabled=true;settings.domStorageEnabled=true;settings.allowFileAccess=false;settings.allowContentAccess=false
+                addJavascriptInterface(QrDownloadBridge { bytes -> pendingQrPoster=bytes;saveQrPoster.launch("CINVO-Donasi-QRIS.png") },"CinvoDownload")
+                webViewClient=object:WebViewClient(){ override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean {val uri=request.url;return uri.scheme!="https" || uri.host!="cinvo.zevo.biz.id" || uri.path!="/donasi"} }
+                loadUrl("https://cinvo.zevo.biz.id/donasi?embedded=1&lang=${if(language==AppLanguage.ID) "id" else "en"}")
+            }},onRelease={it.removeJavascriptInterface("CinvoDownload");it.destroy()})
         }
     }
 }
@@ -1060,7 +1121,7 @@ private object PosterLookup {
     shortLoading:Boolean,
     onShort:(SourceTitle)->Unit
 ) {
-    val sources=remember { platforms.filter { it.ready && it.id !in listOf("shortmax","reelshort") } }
+    val sources=remember { platforms.filter { it.ready } }
     val catalogs=remember(language) { mutableStateMapOf<String,CatalogState>() }
     val trends=remember(language) { mutableStateMapOf<String,CatalogState>() }
     val context=LocalContext.current
@@ -1150,7 +1211,7 @@ private object PosterLookup {
                 Column(Modifier.fillMaxWidth().padding(top=14.dp,bottom=8.dp)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal=20.dp),verticalAlignment=Alignment.CenterVertically) {
                         Box(Modifier.width(3.dp).height(34.dp).clip(RoundedCornerShape(4.dp)).background(Brush.verticalGradient(listOf(Pink,Purple))))
-                        Spacer(Modifier.width(10.dp));ProviderLogo(source.id,32.dp);Spacer(Modifier.width(8.dp));Column(Modifier.weight(1f)) {Text(source.display + if(source.id=="shortmax") tr(language," · Arsip"," · Archived") else "",fontSize=19.sp,fontWeight=FontWeight.Black,color=Color.White);Text(tr(language,"KOLEKSI PLATFORM","PLATFORM COLLECTION"),fontSize=9.sp,color=Muted,letterSpacing=.8.sp)}
+                        Spacer(Modifier.width(10.dp));ProviderLogo(source.id,32.dp);Spacer(Modifier.width(8.dp));Column(Modifier.weight(1f)) {Text(source.display,fontSize=19.sp,fontWeight=FontWeight.Black,color=Color.White);Text(tr(language,"KOLEKSI PLATFORM","PLATFORM COLLECTION"),fontSize=9.sp,color=Muted,letterSpacing=.8.sp)}
                         TextButton(onClick={onBrowse(source.id)},contentPadding=PaddingValues(horizontal=8.dp)) {Text(tr(language,"Lihat semua ›","View all ›"),fontSize=11.sp,color=Cyan,fontWeight=FontWeight.Bold)}
                     }
                     if(ranked.isNotEmpty()) {
@@ -1184,25 +1245,24 @@ private object PosterLookup {
         }
         Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(horizontal=12.dp,vertical=10.dp).height(68.dp),shape=RoundedCornerShape(24.dp),color=Color(0xF51B1724),shadowElevation=12.dp) {
             Row(Modifier.fillMaxSize().padding(horizontal=6.dp),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically) {
-                HomeNavItem("⌂",tr(language,"Beranda","Home"),true) { }
-                HomeNavItem("⌕",tr(language,"Jelajah","Explore"),false) { onBrowse("netshort") }
+                HomeNavItem(R.drawable.ic_cinvo_home,tr(language,"Beranda","Home"),true) { }
+                HomeNavItem(R.drawable.ic_cinvo_search,tr(language,"Jelajah","Explore"),false) { onBrowse("netshort") }
                 Column(Modifier.weight(1f).clickable(enabled=firstAvailable!=null&&!shortLoading) { firstAvailable?.let(onShort) }.testTag("nav-short"),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
                     Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(Brush.linearGradient(listOf(Pink,Purple))),contentAlignment=Alignment.Center) {
                         if(shortLoading) CircularProgressIndicator(Modifier.size(18.dp),color=Color.White,strokeWidth=2.dp)
                         else Image(painterResource(R.drawable.cinvo_brand),contentDescription="Short CINVO",modifier=Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)),contentScale=ContentScale.Fit)
                     };Text("Short",fontSize=9.sp,fontWeight=FontWeight.Bold,color=Color.White)
                 }
-                HomeNavItem("▣",tr(language,"Arsip","Archive"),false) { onBrowse("shortmax") }
-                HomeNavItem("♡",tr(language,"Pustaka","Library"),false) { onLibrary() }
-                HomeNavItem("◉",tr(language,"Profil","Profile"),false) { onProfile() }
+                HomeNavItem(R.drawable.ic_cinvo_heart,tr(language,"Pustaka","Library"),false) { onLibrary() }
+                HomeNavItem(R.drawable.ic_cinvo_person,tr(language,"Profil","Profile"),false) { onProfile() }
             }
         }
     }
 }
 
-@Composable private fun RowScope.HomeNavItem(icon:String,label:String,active:Boolean,onClick:()->Unit) {
+@Composable private fun RowScope.HomeNavItem(icon:Int,label:String,active:Boolean,onClick:()->Unit) {
     Column(Modifier.weight(1f).clickable(onClick=onClick),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-        Text(icon,fontSize=21.sp,color=if(active) Pink else Muted,lineHeight=23.sp);Text(label,fontSize=9.sp,maxLines=1,color=if(active) Color.White else Muted,fontWeight=if(active) FontWeight.Bold else FontWeight.Normal)
+        Icon(painterResource(icon),contentDescription=null,modifier=Modifier.size(23.dp),tint=if(active) Pink else Muted);Text(label,fontSize=9.sp,maxLines=1,color=if(active) Color.White else Muted,fontWeight=if(active) FontWeight.Bold else FontWeight.Normal)
     }
 }
 
@@ -1267,10 +1327,10 @@ private object PosterLookup {
     }
 }
 
-@Composable private fun LibraryScreen(language:AppLanguage,onBack:()->Unit,onOpen:(SourceTitle)->Unit) {
+@Composable private fun LibraryScreen(language:AppLanguage,initialTab:String="saved",onBack:()->Unit,onOpen:(SourceTitle)->Unit) {
     val context=LocalContext.current
     val store=remember(context) { LocalLibrary(context) }
-    var tab by remember { mutableStateOf("saved") }
+    var tab by remember(initialTab) { mutableStateOf(initialTab) }
     var revision by remember { mutableIntStateOf(0) }
     val entries=remember(tab,revision) { store.read(tab) }
     Surface(Modifier.fillMaxSize(),color=Background) {

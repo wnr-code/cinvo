@@ -106,21 +106,34 @@ class HomeScreenTest {
     }
     @Test fun guestProfileKeepsLibraryArchiveAndPrivacy() {
         compose.waitUntil(timeoutMillis=15000) { compose.onAllNodesWithTag("cinema-home").fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithText("Arsip",substring=false).assertCountEquals(0)
         compose.onNodeWithText("Profil",substring=false).performClick()
         compose.onNodeWithTag("guest-profile").assertIsDisplayed()
         compose.onNodeWithText("Profil Tamu").assertIsDisplayed()
-        compose.onNodeWithText("Pustaka saya").assertIsDisplayed()
-        compose.onNodeWithText("Arsip platform").assertIsDisplayed()
+        compose.onNodeWithText("Pustaka saya").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Arsip",substring=false).performScrollTo().performClick()
+        compose.onNodeWithTag("archive-screen").assertIsDisplayed()
+        compose.onNodeWithText("Belum ada platform yang diarsipkan.").assertIsDisplayed()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithTag("profile-trending-switch").performScrollTo()
         assertTrue(!GlobalTrending.enabled(compose.activity))
         compose.onNodeWithTag("profile-trending-switch").performClick()
         assertTrue(GlobalTrending.enabled(compose.activity))
         compose.onNodeWithTag("profile-trending-switch").performClick()
         assertTrue(!GlobalTrending.enabled(compose.activity))
-        compose.onNodeWithText("Pustaka saya").performClick()
+        compose.onNodeWithText("Pustaka saya").performScrollTo().performClick()
+        compose.onNodeWithTag("local-library").assertIsDisplayed()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithTag("guest-profile").assertIsDisplayed()
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitUntil(timeoutMillis=15000) { compose.onAllNodesWithTag("cinema-home").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Arsip",substring=false).performClick()
-        compose.waitUntil(timeoutMillis=30000) { compose.onAllNodesWithText("ShortMax · ",substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Jelajah",substring=false).performClick()
+        compose.waitUntil(timeoutMillis=30000) { compose.onAllNodesWithText("NetShort · ",substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("NetShort · ",substring=true).performClick()
+        compose.onNodeWithTag("platform-picker-list").performScrollToNode(hasText("ReelShort",substring=false))
+        compose.onNodeWithText("ReelShort",substring=false).assertIsDisplayed()
+        compose.onNodeWithText("ShortMax",substring=false).assertIsDisplayed()
+        compose.onAllNodesWithText("Arsip · ShortMax",substring=false).assertCountEquals(0)
     }
     @Test fun homeShowsBrandAndCatalog() {
         compose.waitUntil(timeoutMillis = 10000) { compose.onAllNodesWithText("CIN").fetchSemanticsNodes().isNotEmpty() }
@@ -405,7 +418,7 @@ class HomeScreenTest {
     @Test fun switchingProvidersShowsSeparateCatalog() {
         openNetshort()
         compose.onNodeWithText("NetShort · ", substring=true).performClick()
-        compose.onNodeWithText("Arsip · ShortMax", substring=false).performClick()
+        compose.onNodeWithText("ShortMax", substring=false).performClick()
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("ShortMax · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("SHORTMAX · SHORT DRAMA"))
         compose.onAllNodesWithText("SHORTMAX · SHORT DRAMA")[0].assertIsDisplayed()
@@ -413,8 +426,8 @@ class HomeScreenTest {
     private fun probeOfficialPlayer(provider: String) {
         openNetshort()
         compose.onNodeWithText("NetShort · ",substring=true).performClick()
-        compose.onNodeWithTag("platform-picker-list").performScrollToNode(hasText("Arsip · $provider",substring=false))
-        compose.onNodeWithText("Arsip · $provider",substring=false).performClick()
+        compose.onNodeWithTag("platform-picker-list").performScrollToNode(hasText("$provider",substring=false))
+        compose.onNodeWithText("$provider",substring=false).performClick()
         compose.waitUntil(timeoutMillis=60000) { compose.onAllNodesWithText("$provider · ",substring=true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("${provider.uppercase()} · SHORT DRAMA"))
         compose.onAllNodesWithText("${provider.uppercase()} · SHORT DRAMA")[0].performClick()
@@ -456,7 +469,7 @@ class HomeScreenTest {
     @Test fun shortmaxShowsEpisodeNumbersWithoutSourceEpisodeIds() {
         openNetshort()
         compose.onNodeWithText("NetShort · ", substring=true).performClick()
-        compose.onNodeWithText("Arsip · ShortMax", substring=false).performClick()
+        compose.onNodeWithText("ShortMax", substring=false).performClick()
         compose.waitUntil(timeoutMillis = 30000) { compose.onAllNodesWithText("ShortMax · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("SHORTMAX · SHORT DRAMA"))
         compose.onAllNodesWithText("SHORTMAX · SHORT DRAMA")[0].performClick()
@@ -693,8 +706,8 @@ class HomeScreenTest {
     @Test fun reelshortRemainsSearchableOnlyInArchive() {
         openNetshort()
         compose.onNodeWithText("NetShort · ",substring=true).performClick()
-        compose.onNodeWithTag("platform-picker-list").performScrollToNode(hasText("Arsip · ReelShort",substring=false))
-        compose.onNodeWithText("Arsip · ReelShort",substring=false).performClick()
+        compose.onNodeWithTag("platform-picker-list").performScrollToNode(hasText("ReelShort",substring=false))
+        compose.onNodeWithText("ReelShort",substring=false).performClick()
         compose.waitUntil(timeoutMillis=60000) { compose.onAllNodesWithText("ReelShort · ",substring=true).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("REELSHORT · SHORT DRAMA"))
         compose.onAllNodesWithText("REELSHORT · SHORT DRAMA")[0].assertIsDisplayed()
