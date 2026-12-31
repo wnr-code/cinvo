@@ -261,7 +261,7 @@ class HomeScreenTest {
             if(view==null) lowPrefDone.countDown() else view.evaluateJavascript("localStorage.getItem('txp-history-definition')") { value -> lowPreference.set(value.orEmpty());lowPrefDone.countDown() }
         }
         assertTrue("The selected 144p preference must be stored",lowPrefDone.await(5,TimeUnit.SECONDS) && lowPreference.get()=="\"ld\"")
-        compose.onNodeWithTag("wetv-webview").performTouchInput { swipeUp() }
+        compose.onNodeWithTag("wetv-webview").performTouchInput { swipeUp(startY=height * 0.75f,endY=height * 0.25f) }
         compose.waitUntil(timeoutMillis=15000) { compose.onAllNodesWithTag("player-preparing").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("player-preparing").assertIsDisplayed()
         compose.waitUntil(timeoutMillis=60000) { compose.onAllNodesWithTag("player-preparing").fetchSemanticsNodes().isEmpty() }
