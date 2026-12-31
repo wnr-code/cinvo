@@ -146,11 +146,17 @@ class HomeScreenTest {
         compose.onNodeWithTag("platform-picker-list").performScrollToNode(hasText("WeTV", substring=false))
         compose.onNodeWithText("WeTV", substring=false).performClick()
         compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("WeTV · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("catalog-list").performScrollToNode(hasTestTag("wetv-categories"))
+        compose.onNodeWithTag("wetv-category-Drama").performClick()
+        compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("WETV · DRAMA"))
+        compose.onAllNodesWithText("WETV · DRAMA")[0].assertIsDisplayed()
+        compose.onNodeWithTag("catalog-list").performScrollToNode(hasTestTag("wetv-categories"))
+        compose.onNodeWithTag("wetv-category-Mini Series").performClick()
         compose.waitUntil(timeoutMillis = 60000) {
-            try { compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("WETV · SHORT DRAMA")); true }
+            try { compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("WETV · MINI SERIES")); true }
             catch (_: AssertionError) { false }
         }
-        compose.onAllNodesWithText("WETV · SHORT DRAMA")[0].performClick()
+        compose.onAllNodesWithText("WETV · MINI SERIES")[0].performClick()
         compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("Buka pemutar resmi WeTV", substring=true).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithText("Buka pemutar resmi WeTV", substring=true)[0].performClick()
         compose.waitUntil(timeoutMillis = 20000) {

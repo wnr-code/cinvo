@@ -150,7 +150,7 @@ private val Muted = Color(0xFFADA5BA)
 private val Pink = Color(0xFFF04BCD)
 private val Cyan = Color(0xFF5CE2EC)
 private val Purple = Color(0xFF9864F4)
-private data class SourceTitle(val provider: String, val sourceId: String, val title: String, val sourceUrl: String, val playbackUrl: String?, val coverUrl: String?, val subtitles: List<SourceSubtitle> = emptyList()) {
+private data class SourceTitle(val provider: String, val sourceId: String, val title: String, val sourceUrl: String, val playbackUrl: String?, val coverUrl: String?, val subtitles: List<SourceSubtitle> = emptyList(), val category: String? = null) {
     val key: String get() = "$provider:$sourceId"
 }
 private data class SourceSubtitle(val url: String, val language: String)
@@ -401,7 +401,7 @@ private suspend fun loadProviderCatalog(provider: String, language: AppLanguage)
                     val image = Uri.parse(candidate)
                     image.scheme == "https" && image.host in listOf("awscover.netshort.com", "akamai-static.shorttv.live", "shortweb-banner.shorttv.live", "zshipubcf.farsunpteltd.com", "v-img.crazymaplestudios.com", "video-cdn3.cdreader.com", "static.serealshort.com", "puui.wetvinfo.com", "puui.qpic.cn", "vcover-vt-pic.wetvinfo.com") && image.userInfo == null
                 }
-                SourceTitle(provider, id, title, link, playback, cover)
+                SourceTitle(provider, id, title, link, playback, cover, category = item.optString("category").takeIf { provider == "wetv" && it in setOf("Drama", "Mini Series") })
             }
         }.distinctBy { it.key }
         if (titles.isEmpty()) CatalogState.Unavailable else CatalogState.Ready(titles)
@@ -642,7 +642,10 @@ class MainActivity : ComponentActivity() {
                 }
             } } }, confirmButton={TextButton(onClick={pickerOpen=false}){Text(tr(language,"Tutup","Close"))}})
     }
-    val titles = (state as? CatalogState.Ready)?.titles.orEmpty().filter { matchesQuery(query, it.title, it.provider) }
+    var selectedCategory by remember(provider.id) { mutableStateOf("all") }
+    val allTitles = (state as? CatalogState.Ready)?.titles.orEmpty()
+    val categories = if(provider.id=="wetv") listOf("Mini Series","Drama").filter { category -> allTitles.any { it.category==category } } else emptyList()
+    val titles = allTitles.filter { matchesQuery(query, it.title, it.provider) && (selectedCategory=="all" || it.category==selectedCategory) }
     Surface(Modifier.fillMaxSize(),color=Background) {
         LazyColumn(modifier=Modifier.fillMaxSize().statusBarsPadding().testTag("catalog-list"),contentPadding=PaddingValues(bottom=36.dp)) {
             item {
@@ -663,7 +666,7 @@ class MainActivity : ComponentActivity() {
                     Column(Modifier.align(Alignment.CenterStart).padding(20.dp)) {
                         Text("✦  CINVO ORIGINAL EXPERIENCE",color=Cyan,fontSize=9.sp,letterSpacing=1.sp,fontWeight=FontWeight.Bold)
                         Spacer(Modifier.height(10.dp));Text(tr(language,"Satu layar.\nBanyak cerita.","One screen.\nEndless stories."),fontSize=27.sp,lineHeight=31.sp,fontWeight=FontWeight.Black)
-                        Spacer(Modifier.height(10.dp));Text(tr(language,"Drama pendek untuk setiap suasana.","Short dramas for every mood."),fontSize=12.sp,color=Color(0xFFDED4E5)); Spacer(Modifier.height(12.dp)); Text(tr(language,"✦  Jelajahi  ·  ","✦  Explore  ·  ")+provider.display,fontSize=10.sp,fontWeight=FontWeight.Bold,color=Cyan)
+                        Spacer(Modifier.height(10.dp));Text(if(provider.id=="wetv") tr(language,"Drama dan cerita untuk setiap suasana.","Drama and stories for every mood.") else tr(language,"Drama pendek untuk setiap suasana.","Short dramas for every mood."),fontSize=12.sp,color=Color(0xFFDED4E5)); Spacer(Modifier.height(12.dp)); Text(tr(language,"✦  Jelajahi  ·  ","✦  Explore  ·  ")+provider.display,fontSize=10.sp,fontWeight=FontWeight.Bold,color=Cyan)
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -684,6 +687,18 @@ class MainActivity : ComponentActivity() {
                 }
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(value=query,onValueChange={query=it},modifier=Modifier.fillMaxWidth().padding(horizontal=18.dp),singleLine=true,placeholder={Text(tr(language,"Cari judul...","Search titles..."),color=Muted,fontSize=13.sp)},leadingIcon={Text("⌕",color=Cyan,fontSize=22.sp)},shape=RoundedCornerShape(14.dp),colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=Panel,focusedContainerColor=Panel,unfocusedBorderColor=Color.Transparent,focusedBorderColor=Purple))
+                if(categories.isNotEmpty()) {
+                    Spacer(Modifier.height(14.dp))
+                    Text(tr(language,"Kategori WeTV","WeTV categories"),modifier=Modifier.padding(horizontal=20.dp),fontSize=12.sp,fontWeight=FontWeight.Bold,color=Color.White)
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal=18.dp).testTag("wetv-categories"),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        (listOf("all")+categories).forEach { category ->
+                            val active=selectedCategory==category
+                            val label=if(category=="all") tr(language,"Semua","All") else category
+                            Text(label,modifier=Modifier.clip(RoundedCornerShape(50)).background(if(active) Pink.copy(alpha=.25f) else Panel).clickable { selectedCategory=category }.testTag("wetv-category-"+category).padding(horizontal=15.dp,vertical=9.dp),fontSize=11.sp,color=if(active) Color.White else Muted,fontWeight=FontWeight.Bold)
+                        }
+                    }
+                }
                 Spacer(Modifier.height(16.dp))
                 if(query.isBlank() && titles.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth().padding(horizontal=20.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -919,7 +934,7 @@ class MainActivity : ComponentActivity() {
         Box(Modifier.fillMaxWidth().height(210.dp).background(Brush.linearGradient(listOf(Color(0xFF322352),Color(0xFF692E5D))))) {
             CinvoPosterImage(title.coverUrl,modifier=Modifier.fillMaxSize(),onError={ if(title.coverUrl!=null) Diagnostics.send(context,"android_image_failure") })
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0xB80D0B13)))))
-            Text((platforms.firstOrNull { it.id==title.provider }?.display ?: title.provider).uppercase()+" · SHORT DRAMA",modifier=Modifier.align(Alignment.BottomStart).padding(10.dp),fontSize=8.sp,color=Color.White,letterSpacing=.4.sp,fontWeight=FontWeight.Bold)
+            Text((platforms.firstOrNull { it.id==title.provider }?.display ?: title.provider).uppercase()+if(title.provider=="wetv") (title.category?.let { " · "+it.uppercase() } ?: "") else " · SHORT DRAMA",modifier=Modifier.align(Alignment.BottomStart).padding(10.dp),fontSize=8.sp,color=Color.White,letterSpacing=.4.sp,fontWeight=FontWeight.Bold)
         }
         Column(Modifier.padding(11.dp)) { Text(title.title,fontSize=13.sp,lineHeight=17.sp,fontWeight=FontWeight.Bold,maxLines=2,minLines=2,overflow=TextOverflow.Ellipsis);Spacer(Modifier.height(6.dp));Text(tr(language,"Lihat episode  →","View episodes  →"),fontSize=10.sp,color=Muted) }
     }

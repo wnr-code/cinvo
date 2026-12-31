@@ -112,7 +112,10 @@ test('WeTV catalog falls back to real verified snapshot when the source is unava
   assert.ok(result.items.some(item=>item.originalId==='b8y91cf93lj2u0q'));
   assert.ok(result.items.some(item=>item.originalId==='r8s0kuzi1zzulwi'));
   for (const id of ['vtj6oydkwttx1pa','54g83eqg0at2i31','0hh3wjai17pl61p','mela7x5p6zp0jig','7743sd3e3p9s3qr','pwtt4eua3ebrzwc','nblb2xzybxeayij']) assert.ok(result.items.some(item=>item.originalId===id));
-  assert.ok(!result.items.some(item=>item.originalId==='pzk4qf2zu5td6gr'));
+  assert.equal(result.items.find(item=>item.originalId==='pzk4qf2zu5td6gr').category,'Mini Series');
+  assert.equal(result.items.find(item=>item.originalId==='nmrrmu3fs9sldn4').category,'Drama');
+  assert.equal(result.items.length,34);
+  assert.ok(result.items.every(item=>['Drama','Mini Series'].includes(item.category)));
   assert.equal(new Set(result.items.map(item=>item.originalId)).size,result.items.length);
 });
 
