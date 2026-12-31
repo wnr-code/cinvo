@@ -168,6 +168,11 @@ class HomeScreenTest {
         }
     }
     @Test fun wetvCatalogOpensOfficialEpisodeInApp() {
+        val local=EpisodeHistory(compose.activity)
+        local.record("wetv","test-series","episode-173")
+        assertTrue(EpisodeHistory(compose.activity).started("wetv","test-series").contains("episode-173"))
+        assertTrue(EpisodeHistory(compose.activity).started("netshort","test-series").isEmpty())
+        assertTrue(EpisodeHistory(compose.activity).last("wetv","test-series")=="episode-173")
         openNetshort()
         compose.onNodeWithText("NetShort · ", substring=true).performClick()
         compose.onNodeWithTag("platform-picker-list").performScrollToNode(hasText("WeTV", substring=false))
@@ -229,6 +234,11 @@ class HomeScreenTest {
         assertTrue("WeTV video position must advance by at least two seconds",(final.getOrNull(2)?.toDoubleOrNull() ?: 0.0) - (initial.getOrNull(2)?.toDoubleOrNull() ?: 0.0) >= 2.0)
         logPreparationState()
         compose.waitUntil(timeoutMillis=15000) { compose.onAllNodesWithTag("player-preparing").fetchSemanticsNodes().isEmpty() }
+        var watchedUrl=""
+        compose.runOnIdle { watchedUrl=findWebView(compose.activity.window.decorView)?.url.orEmpty() }
+        val path=android.net.Uri.parse(watchedUrl).pathSegments
+        val playAt=path.indexOfFirst { it=="play" || it=="fullplay" }
+        assertTrue("WeTV progress should be recorded after playback starts",playAt>=0 && EpisodeHistory(compose.activity).started("wetv",path[playAt+1]).contains(path[playAt+2].substringBefore('-')))
         val snapshot=AtomicReference("")
         val done=CountDownLatch(1)
         compose.runOnIdle {

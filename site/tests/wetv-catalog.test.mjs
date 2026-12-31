@@ -185,3 +185,12 @@ test('WeTV explore represents an official empty category without fabricating tit
  const result=await getWeTVExplore('children','vip','en',async()=>response(html),FakeHTMLRewriter);
  assert.equal(result.error,undefined);assert.deepEqual(result.items,[]);
 });
+test('WeTV resolves a validated referenced ordered video list beyond the first 50',async()=>{
+ const id='19q8yj9d3bzqfqk';const ids=Array.from({length:173},(_,i)=>'v'+String(i+1).padStart(10,'0'));ids[172]='r4103w6gsqk';
+ const state={cid:id,album:{id,video_ids_country:'$bc',episode_updated_country:'173'},episodes:ids.slice(0,50).map((id,i)=>({id,episode:String(i+1)}))};
+ const chunk=ids.join(',');const script=x=>'<script>self.__next_f.push('+JSON.stringify([1,x])+')</script>';
+ const html=script('bc:T'+Buffer.byteLength(chunk).toString(16)+',')+script(chunk)+script('aa:'+JSON.stringify(['$','$x',null,state]));
+ const result=await getWeTVDetail('/id/play/'+id,async()=>response(html),FakeHTMLRewriter);
+ assert.equal(result.episodes.length,173);assert.equal(result.episodes[172].originalId,'r4103w6gsqk');assert.equal(result.episodes[172].locked,null);
+ const invalid=await getWeTVDetail('/id/play/'+id,async()=>response(html.replace('bc:T','bd:T')),FakeHTMLRewriter);assert.equal(invalid.episodes.length,50);
+});

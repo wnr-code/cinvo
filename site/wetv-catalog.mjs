@@ -324,6 +324,8 @@ export async function getWeTVDetail(value, fetcher = fetch, Rewriter = globalThi
     }
   };
   let inlineScript = '';
+  const flightChunks = [];
+  const deferredAlbums = [];
   const scripts = {
     element(element) {
       inlineScript = '';
@@ -333,6 +335,7 @@ export async function getWeTVDetail(value, fetcher = fetch, Rewriter = globalThi
         try {
           const envelope = JSON.parse(match[1]);
           if (!Array.isArray(envelope) || typeof envelope[1] !== 'string' || envelope[1].length > 500000) return;
+          flightChunks.push(envelope[1]);
           const payload = envelope[1].replace(/^[a-f0-9]+:/i,'');
           const parsed = JSON.parse(payload);
           const state = Array.isArray(parsed) ? parsed[3] : null;
@@ -351,16 +354,7 @@ export async function getWeTVDetail(value, fetcher = fetch, Rewriter = globalThi
             seenNumbers.add(number);
             episodes.set(id,{originalId:id,number,title:cleanText(entry.title) || 'Episode ' + number,locked:null,url:ORIGIN+prefix+'/play/'+seriesId+'/'+id,...(access ? {access} : {})});
           }
-          const album = state.album;
-          const rawIds = album?.video_ids_country;
-          const ids = typeof rawIds === 'string' ? rawIds.split(/[+,]/).map(id=>id.trim()) : Array.isArray(rawIds) ? rawIds.map(id=>String(id).trim()) : [];
-          const count = Number(album?.episode_updated_country);
-          const known = [...episodes.values()];
-          const reliable = album?.id === seriesId && Number.isSafeInteger(count) && count >= 2 && count <= MAX_ITEMS && ids.length === count && ids.every(id=>/^[a-z0-9]{11}$/i.test(id)) && new Set(ids).size === ids.length && known.length >= 2 && known.every(entry=>ids[entry.number-1] === entry.originalId);
-          if (reliable) ids.forEach((id,index)=>{
-            const number=index+1;
-            if (!episodes.has(id) && episodes.size < MAX_ITEMS) episodes.set(id,{originalId:id,number,title:'Episode '+number,locked:null,url:ORIGIN+prefix+'/play/'+seriesId+'/'+id});
-          });
+          deferredAlbums.push(state.album);
         } catch {}
       });
     },
@@ -368,6 +362,29 @@ export async function getWeTVDetail(value, fetcher = fetch, Rewriter = globalThi
   };
   const transformed = new Rewriter().on('meta[property],meta[name]',meta).on('a[href]',anchors).on('script',scripts).transform(fetched.html);
   await transformed.arrayBuffer();
+  const textRefs = new Map();
+  for (let i=0;i<flightChunks.length-1;i++) {
+    const match=/^([a-f0-9]+):T([a-f0-9]+),$/i.exec(flightChunks[i]);
+    if (!match) continue;
+    const length=parseInt(match[2],16);
+    const content=flightChunks[i+1];
+    if (length>0 && length<=10000 && new TextEncoder().encode(content).length===length && !textRefs.has(match[1])) textRefs.set(match[1],content);
+  }
+  for (const album of deferredAlbums) {
+    const raw = album?.video_ids_country;
+    const resolved = typeof raw==='string' && /^\$[a-f0-9]+$/i.test(raw) ? textRefs.get(raw.slice(1)) : raw;
+    const ids = typeof resolved === 'string' ? resolved.split(/[+,]/).map(id=>id.trim()) : Array.isArray(resolved) ? resolved.map(id=>String(id).trim()) : [];
+    const count = Number(album?.episode_updated_country);
+    const known = [...episodes.values()];
+    const reliable = album?.id === seriesId && Number.isSafeInteger(count) && count >= 2 && count <= MAX_ITEMS && ids.length === count && ids.every(id=>/^[a-z0-9]{11}$/i.test(id)) && new Set(ids).size === ids.length && known.length >= 2 && known.every(entry=>ids[entry.number-1] === entry.originalId);
+    if (reliable) {
+      const prefix = path.startsWith('/en/') ? '/en' : path.startsWith('/id/') ? '/id' : '';
+      ids.forEach((id,index)=>{
+        const number=index+1;
+        if (!episodes.has(id) && episodes.size < MAX_ITEMS) episodes.set(id,{originalId:id,number,title:'Episode '+number,locked:null,url:ORIGIN+prefix+'/play/'+seriesId+'/'+id});
+      });
+    }
+  }
   const list = [...episodes.values()].sort((a,b)=>a.number-b.number);
   return list.length ? {provider:'wetv',originalId:seriesId,title,synopsis,episodes:list,playbackMode:'official_webview'} : {provider:'wetv',originalId:seriesId,title,synopsis,error:'provider_empty_or_changed'};
 }

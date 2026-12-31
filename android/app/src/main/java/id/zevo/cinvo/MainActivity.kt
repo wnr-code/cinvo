@@ -1003,6 +1003,10 @@ class MainActivity : ComponentActivity() {
 @Composable private fun SeriesScreen(title: SourceTitle, language: AppLanguage, onBack: () -> Unit, onOfficial: (SourceTitle, String) -> Unit, onPlay: (SeriesDetail, Int) -> Unit) {
     val context=LocalContext.current
     val library=remember(context) { LocalLibrary(context) }
+    val history=remember(context) { EpisodeHistory(context) }
+    val started=remember(title.key) { history.started(title.provider,title.sourceId) }
+    val lastEpisode=remember(title.key) { history.last(title.provider,title.sourceId) }
+    var selectedRange by remember(title.key) { mutableIntStateOf(0) }
     var saved by remember(title.key) { mutableStateOf(library.read("saved").any { it.provider==title.provider && it.id==title.sourceId }) }
     var state by remember(title.key) { mutableStateOf<DetailState>(DetailState.Loading) }
     var retry by remember { mutableIntStateOf(0) }
@@ -1033,16 +1037,31 @@ class MainActivity : ComponentActivity() {
                 HorizontalDivider(Modifier.padding(horizontal=20.dp,vertical=16.dp),color=Color.White.copy(alpha=.08f))
                 Text(tr(language,"Daftar episode","Episodes"),modifier=Modifier.padding(horizontal=20.dp),fontSize=20.sp,fontWeight=FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
+                val loaded=(state as? DetailState.Ready)?.value
+                if(loaded!=null) {
+                    Text(tr(language,"Riwayat tersimpan di perangkat · ","History stored on this device · ")+started.size+tr(language," episode pernah diputar"," episodes played"),modifier=Modifier.padding(horizontal=20.dp),color=Muted,fontSize=11.sp)
+                    val lastIndex=loaded.episodes.indexOfFirst { it.id==lastEpisode }
+                    if(lastIndex>=0) TextButton(onClick={onPlay(loaded,lastIndex)},modifier=Modifier.padding(horizontal=16.dp).testTag("episode-continue")) { Text(tr(language,"Lanjutkan episode ","Continue episode ")+loaded.episodes[lastIndex].number,color=Cyan) }
+                    if(loaded.episodes.size>50) {
+                        LazyRow(contentPadding=PaddingValues(horizontal=20.dp),horizontalArrangement=Arrangement.spacedBy(6.dp),modifier=Modifier.fillMaxWidth().testTag("episode-ranges")) {
+                            items((0 until (loaded.episodes.size+49)/50).toList()) { range ->
+                                val first=loaded.episodes[range*50].number
+                                val last=loaded.episodes[minOf(range*50+49,loaded.episodes.lastIndex)].number
+                                FilterChip(selected=selectedRange==range,onClick={selectedRange=range},label={Text("$first–$last")},modifier=Modifier.testTag("episode-range-$range"))
+                            }
+                        }
+                    }
+                }
             }
             when(val detail=state) {
                 DetailState.Loading -> item { EpisodeLoadingRows() }
                 DetailState.Unavailable -> item { Column(Modifier.padding(20.dp)) { Text(tr(language,"Daftar episode belum dapat dimuat.","Episodes could not be loaded."),color=Muted);TextButton(onClick={retry++}){Text(tr(language,"Coba lagi","Try again"))} } }
-                is DetailState.Ready -> items(detail.value.episodes, key={it.id+":"+it.number}) { episode ->
+                is DetailState.Ready -> items(detail.value.episodes.drop(selectedRange*50).take(50), key={it.id+":"+it.number}) { episode ->
                     val canPlay = episode.locked == false || title.provider == "wetv"
                     val status = when { title.provider=="wetv" && episode.access=="vip" -> tr(language,"VIP · akses mengikuti akun WeTV","VIP · access depends on WeTV account"); title.provider=="wetv" && episode.access=="rent" -> tr(language,"Sewa · akses mengikuti WeTV","Rent · access depends on WeTV"); title.provider=="wetv" && episode.access=="free" -> tr(language,"Gratis menurut WeTV","Free according to WeTV"); episode.locked == true -> tr(language,"Terkunci oleh sumber","Locked by source"); title.provider == "wetv" -> tr(language,"Status akses belum diketahui","Access status unknown"); episode.locked == null -> tr(language,"Status akses belum diketahui","Access status unknown"); canPlay && title.provider == "netshort" -> tr(language,"Putar episode","Play episode"); canPlay -> tr(language,"Coba putar episode","Try playing episode"); else -> tr(language,"Video belum tersedia","Video not available yet") }
                     Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=4.dp).clip(RoundedCornerShape(14.dp)).background(Panel).clickable { onPlay(detail.value, detail.value.episodes.indexOf(episode)) }.testTag("episode-row-${episode.number}").padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
                         Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Purple.copy(alpha=.18f)),contentAlignment=Alignment.Center) { Text(episode.number.toString(),color=Color.White,fontWeight=FontWeight.Bold) }
-                        Spacer(Modifier.width(14.dp));Column(Modifier.weight(1f)) { Text("Episode ${episode.number}",fontWeight=FontWeight.Bold,fontSize=14.sp);Spacer(Modifier.height(3.dp));Text(status,color=if(canPlay) Cyan else Muted,fontSize=11.sp) }
+                        Spacer(Modifier.width(14.dp));Column(Modifier.weight(1f)) { Text("Episode ${episode.number}",fontWeight=FontWeight.Bold,fontSize=14.sp);Spacer(Modifier.height(3.dp));Text(status,color=if(canPlay) Cyan else Muted,fontSize=11.sp);Text(if(episode.id in started) tr(language,"Pernah diputar","Played") else tr(language,"Belum tercatat","Not yet recorded"),color=if(episode.id in started) Cyan else Muted,fontSize=10.sp) }
                         val officialUrl = remember(title.key, episode.id, episode.number) { officialEpisodeUrl(title.provider, title.sourceUrl, title.sourceId, episode.id, episode.number) }
                         if (officialUrl != null) TextButton(onClick={onOfficial(title,officialUrl)},contentPadding=PaddingValues(horizontal=6.dp),modifier=Modifier.testTag("official-episode-${episode.number}")) { Text(tr(language,"Resmi","Official"),fontSize=10.sp,color=Cyan) }
                         Text(if(episode.locked==true) "🔒" else if(canPlay) "▶" else "—",color=if(canPlay) Cyan else Muted)
@@ -1228,6 +1247,7 @@ class MainActivity : ComponentActivity() {
 
 @Composable private fun WeTVSessionPlayer(session: ReelSession, language: AppLanguage, onBack: () -> Unit) {
     var page by remember(session) { mutableIntStateOf(session.initialPage) }
+    val context=LocalContext.current
     val episode=session.detail.episodes.getOrNull(page)
     val target=episode?.officialUrl
     if(target==null) {
@@ -1238,7 +1258,12 @@ class MainActivity : ComponentActivity() {
             }
         }
     } else key(target) {
-        WeTVPlayer(target,language,onBack,onSwipeEpisode={direction -> page=(page+direction).coerceIn(0,session.detail.episodes.lastIndex) },onOfficialEpisode={officialUrl ->
+        WeTVPlayer(target,language,onBack,onPlaybackReady={
+            episode?.let {
+                EpisodeHistory(context).record(session.detail.source.provider,session.detail.source.sourceId,it.id)
+                LocalLibrary(context).add("history",LibraryEntry(session.detail.source.provider,session.detail.source.sourceId,session.detail.source.title,session.detail.source.sourceUrl,session.detail.source.coverUrl,it.number))
+            }
+        },onSwipeEpisode={direction -> page=(page+direction).coerceIn(0,session.detail.episodes.lastIndex) },onOfficialEpisode={officialUrl ->
             fun parts(value:String): Pair<String?,String?> {
                 val segments=Uri.parse(value).pathSegments
                 val index=segments.indexOfFirst { it=="play" || it=="fullplay" }
@@ -1251,7 +1276,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable private fun WeTVPlayer(url: String, language: AppLanguage, onBack: () -> Unit, onSwipeEpisode: (Int) -> Unit, onOfficialEpisode: (String) -> Unit) {
+@Composable private fun WeTVPlayer(url: String, language: AppLanguage, onBack: () -> Unit, onPlaybackReady: () -> Unit, onSwipeEpisode: (Int) -> Unit, onOfficialEpisode: (String) -> Unit) {
     val activity = LocalContext.current as? ComponentActivity
     val preferences=remember(activity) { activity?.getSharedPreferences("cinvo_settings",0) }
     var quality by remember { mutableStateOf(WeTVQuality.preference(preferences?.getString("wetv_quality","480").orEmpty())) }
@@ -1299,7 +1324,7 @@ class MainActivity : ComponentActivity() {
             view.evaluateJavascript("window.__cinvoSetFocus?.(true)",null)
         }
     }
-    OfficialPreparationWatcher(currentWebView,preparing,attempt,onReady={preparing=false},onSlow={slow=true})
+    OfficialPreparationWatcher(currentWebView,preparing,attempt,onReady={preparing=false;onPlaybackReady()},onSlow={slow=true})
     WeTVQualityWatcher(currentWebView) { qualitySafety=it }
     LaunchedEffect(qualitySafety) { if(qualitySafety!="ok") activity?.let { Diagnostics.videoFailure(it,"wetv",phase="quality") } }
     val monitor = remember(url) { WeTVMonitor { playbackState=it } }
@@ -1667,6 +1692,9 @@ class MainActivity : ComponentActivity() {
             }
         }
         if(drawer) {
+            var episodeRange by remember { mutableIntStateOf(pager.settledPage/50) }
+            val context=LocalContext.current
+            val played=remember(drawer,pager.settledPage) { EpisodeHistory(context).started(session.detail.source.provider,session.detail.source.sourceId) }
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.38f)).clickable { drawer=false })
             Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.58f),shape=RoundedCornerShape(topStart=26.dp,topEnd=26.dp),color=Color(0xE6181620),tonalElevation=0.dp) {
                 Column(Modifier.fillMaxSize().padding(horizontal=18.dp)) {
@@ -1675,11 +1703,19 @@ class MainActivity : ComponentActivity() {
                         Column(Modifier.weight(1f)) { Text(tr(language,"Daftar episode","Episodes"),color=Color.White,fontWeight=FontWeight.Bold,fontSize=18.sp);Text("${pager.settledPage+1} / ${session.detail.episodes.size}",color=Color.White.copy(alpha=.55f),fontSize=11.sp) }
                         TextButton(onClick={drawer=false}){Text(tr(language,"Tutup","Close"),color=Cyan)}
                     }
+                    if(session.detail.episodes.size>50) LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                        items((0 until (session.detail.episodes.size+49)/50).toList()) { range ->
+                            val first=session.detail.episodes[range*50].number
+                            val last=session.detail.episodes[minOf(range*50+49,session.detail.episodes.lastIndex)].number
+                            FilterChip(selected=episodeRange==range,onClick={episodeRange=range},label={Text("$first–$last")})
+                        }
+                    }
                     LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("reel-episode-list")) {
-                        items(session.detail.episodes, key={it.id+":"+it.number}) { episode ->
+                        items(session.detail.episodes.drop(episodeRange*50).take(50), key={it.id+":"+it.number}) { episode ->
                             val index=session.detail.episodes.indexOf(episode)
                             Row(Modifier.fillMaxWidth().padding(vertical=3.dp).clip(RoundedCornerShape(12.dp)).background(if(index==pager.settledPage) Color.White.copy(alpha=.12f) else Color.Transparent).clickable { drawer=false; scope.launch { pager.scrollToPage(index) } }.padding(vertical=12.dp,horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
                                 Text("Episode ${episode.number}",color=if(index==pager.settledPage) Cyan else Color.White,fontWeight=if(index==pager.settledPage) FontWeight.Bold else FontWeight.Normal,modifier=Modifier.weight(1f))
+                                if(episode.id in played) Text(tr(language,"Pernah diputar  ","Played  "),color=Cyan,fontSize=10.sp)
                                 if(episode.locked==true)Text(tr(language,"Terkunci oleh sumber","Locked by source"),color=Muted,fontSize=11.sp)
                                 else if(episode.locked==null) Text(tr(language,"Status belum diketahui","Status unknown"),color=Muted,fontSize=11.sp)
                             }
@@ -2009,6 +2045,7 @@ private data class SubtitleTranslationConfig(val source: String, val target: Str
             var recorded=false
             while(true) {
                 if(!recorded && player.currentPosition >= 2000 && frameRendered) {
+                    EpisodeHistory(context).record(detail.source.provider,detail.source.sourceId,episode.id)
                     LocalLibrary(context).add("history",LibraryEntry(detail.source.provider,detail.source.sourceId,detail.source.title,detail.source.sourceUrl,detail.source.coverUrl,episode.number))
                     recorded=true
                 }

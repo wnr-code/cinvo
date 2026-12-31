@@ -14,7 +14,7 @@ internal class LocalLibrary(context:Context) {
             val data=JSONArray(prefs.getString(key,"[]")); (0 until minOf(data.length(),100)).mapNotNull { i ->
                 val o=data.optJSONObject(i) ?: return@mapNotNull null
                 val provider=o.optString("provider");val id=o.optString("id");val title=o.optString("title");val source=o.optString("source")
-                if(provider !in setOf("netshort","flickreels","moboreels","sereal","shortmax","reelshort") || id.isBlank() || id.length>100 || title.isBlank() || title.length>240 || !source.startsWith("https://") || source.length>500) return@mapNotNull null
+                if(provider !in setOf("netshort","flickreels","moboreels","sereal","shortmax","reelshort","wetv") || id.isBlank() || id.length>100 || title.isBlank() || title.length>240 || !source.startsWith("https://") || source.length>500) return@mapNotNull null
                 LibraryEntry(provider,id,title,source,o.optString("cover").takeIf{it.startsWith("https://")&&it.length<=1000},o.optInt("episode").coerceIn(0,10000))
             }.distinctBy { it.provider+":"+it.id }
         } catch (_:Exception) { emptyList() }
