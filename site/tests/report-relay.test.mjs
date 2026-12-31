@@ -30,3 +30,13 @@ test('stage is allowlisted and creates separate deduplication keys',async()=>{
  assert.deepEqual(JSON.parse(calls[0].body).metadata,{category:'android_wetv_video_failure',stage:'login'});
  assert.ok(!calls[2].body.includes('private-value'));
 });
+test('aggregated reports carry only validated count and time with per-window idempotency',async()=>{
+ const calls=[];const f=async(url,opts)=>{calls.push(opts);return new Response('',{status:200})};const env={LAPORAN_APP_KEY:'test'};
+ const summary={bucket:1800000,count:42,firstAt:1800001,lastAt:1800050};
+ await reportServerFailure('android_wetv_video_failure',env,1,f,8000,'0.3.0','player',summary);
+ await reportServerFailure('android_wetv_video_failure',env,1,f,8000,'0.3.0','player',summary);
+ await reportServerFailure('android_wetv_video_failure',env,1,f,8000,'0.3.0','player',{...summary,bucket:2700000});
+ assert.equal(calls[0].headers['idempotency-key'],calls[1].headers['idempotency-key']);
+ assert.notEqual(calls[0].headers['idempotency-key'],calls[2].headers['idempotency-key']);
+ assert.deepEqual(JSON.parse(calls[0].body).metadata,{category:'android_wetv_video_failure',stage:'player',count:42,window_start:1800000});
+});

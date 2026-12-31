@@ -1,0 +1,31 @@
+import {reportServerFailure} from './report-relay.mjs';
+
+export const REPORT_WINDOW_MS=15*60*1000;
+const RETAIN_MS=7*24*60*60*1000;
+const LEASE_MS=2*60*1000;
+export function aggregateEligible(event) {
+  return event==='android_crash' || event==='android_image_failure' || /^android_(?:(?:shortmax|netshort|flickreels|reelshort|moboreels|sereal|wetv)_)?video_failure$/.test(event);
+}
+export async function addReportAggregate(db,event,stage,version,now=Date.now()) {
+  const bucket=Math.floor(now/REPORT_WINDOW_MS)*REPORT_WINDOW_MS;
+  await db.prepare(`INSERT INTO cinvo_report_buckets (event,stage,version,bucket,count,first_at,last_at) VALUES (?,?,?,?,1,?,?) ON CONFLICT(event,stage,version,bucket) DO UPDATE SET count=count+1,last_at=MAX(last_at,excluded.last_at)`).bind(event,stage||'unspecified',version||'unknown',bucket,now,now).run();
+}
+export async function flushReportAggregates(env,now=Date.now(),send=reportServerFailure,limit=25) {
+  if(!env?.DONATION_DB || !env?.LAPORAN_APP_KEY) return {sent:0,failed:0};
+  let sent=0,failed=0;
+  for(let i=0;i<limit;i++) {
+    const token=crypto.randomUUID();
+    const row=await env.DONATION_DB.prepare(`UPDATE cinvo_report_buckets SET lease_token=?,lease_until=? WHERE rowid=(SELECT rowid FROM cinvo_report_buckets WHERE bucket<=? AND sent_at IS NULL AND (lease_until IS NULL OR lease_until<?) ORDER BY bucket ASC LIMIT 1) RETURNING event,stage,version,bucket,count,first_at,last_at`).bind(token,now+LEASE_MS,now-REPORT_WINDOW_MS,now).first();
+    if(!row) break;
+    const result=await send(row.event,env,now,fetch,15000,row.version,row.stage==='unspecified'?undefined:row.stage,{bucket:row.bucket,count:row.count,firstAt:row.first_at,lastAt:row.last_at});
+    if(result.sent) {
+      await env.DONATION_DB.prepare('UPDATE cinvo_report_buckets SET sent_at=?,lease_token=NULL,lease_until=NULL WHERE event=? AND stage=? AND version=? AND bucket=? AND lease_token=?').bind(now,row.event,row.stage,row.version,row.bucket,token).run();
+      sent++;
+    } else {
+      await env.DONATION_DB.prepare('UPDATE cinvo_report_buckets SET lease_token=NULL,lease_until=? WHERE event=? AND stage=? AND version=? AND bucket=? AND lease_token=?').bind(now+5*60*1000,row.event,row.stage,row.version,row.bucket,token).run();
+      failed++;
+    }
+  }
+  await env.DONATION_DB.prepare('DELETE FROM cinvo_report_buckets WHERE sent_at IS NOT NULL AND sent_at<?').bind(now-RETAIN_MS).run();
+  return {sent,failed};
+}

@@ -1,4 +1,5 @@
 import {reportServerFailure} from './report-relay.mjs';
+import {addReportAggregate,aggregateEligible} from './report-aggregate.mjs';
 
 
 
@@ -31,7 +32,14 @@ export async function clientReport(request, env, ctx, cache = globalThis.caches?
   const key=new Request('https://cinvo.zevo.biz.id/_report-limit/'+body.event+'/'+stage+'/'+hash);
   const categoryKey=new Request('https://cinvo.zevo.biz.id/_report-category/'+body.event+'/'+stage);
   try {
-    if(await cache.match(key) || await cache.match(categoryKey)) return new Response(null,{status:429,headers});
+    if(await cache.match(key)) return new Response(null,{status:429,headers});
+    if(aggregateEligible(body.event)) {
+      if(!env.DONATION_DB) return new Response(null,{status:503,headers});
+      await addReportAggregate(env.DONATION_DB,body.event,body.stage,body.version);
+      await cache.put(key,new Response('',{headers:{'Cache-Control':'public, max-age=3600'}}));
+      return new Response(null,{status:202,headers});
+    }
+    if(await cache.match(categoryKey)) return new Response(null,{status:429,headers});
     const result=await reportServerFailure(body.event,env,Date.now(),fetch,15000,body.version,body.stage);
     if(!result.sent) return new Response(null,{status:503,headers});
     await cache.put(categoryKey,new Response('',{headers:{'Cache-Control':'public, max-age=300'}}));

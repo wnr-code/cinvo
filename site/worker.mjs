@@ -19,6 +19,7 @@ import { handleShortmaxProxy } from "./shortmax-proxy.mjs";
 import { getFlickreelsDetail, getFlickreelsPlayback } from "./flickreels-detail.mjs";
 import { reportServerFailure } from "./report-relay.mjs";
 import { clientReport } from "./client-report.mjs";
+import { flushReportAggregates } from "./report-aggregate.mjs";
 import { archiveCatalog } from "./archive-catalog.mjs";
 import { getPublicCatalog } from "./public-catalog.mjs";
 import { mergeFlickreelsCatalog, flickreelsSnapshotFor } from "./flickreels-catalog.mjs";
@@ -32,7 +33,7 @@ function queueProviderFailure(ctx, env, provider, operation, result) {
   ctx.waitUntil(reportServerFailure(event, env, Date.now(), fetch, 4000));
 }
 
-export default { async fetch(request, env, ctx) {
+export default { async scheduled(controller,env,ctx) { ctx.waitUntil(flushReportAggregates(env)); }, async fetch(request, env, ctx) {
   const url = new URL(request.url);
   if (url.pathname === "/api/v1/client-report") return clientReport(request, env, ctx);
   if (url.pathname === "/api/zevo-pay/webhook") return handlePaymentWebhook(request, env);
