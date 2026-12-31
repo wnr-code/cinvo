@@ -20,6 +20,12 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.performScrollToNode
 import android.view.View
 import android.view.ViewGroup
+import android.view.MotionEvent
+import android.os.SystemClock
+import android.util.Log
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import android.webkit.WebView
 import androidx.media3.ui.PlayerView
 import org.junit.Assert.assertTrue
@@ -42,6 +48,16 @@ class HomeScreenTest {
         if (view is WebView) return view
         if (view is ViewGroup) for (i in 0 until view.childCount) findWebView(view.getChildAt(i))?.let { return it }
         return null
+    }
+    private fun wetvVideoState(): String {
+        val value=AtomicReference("")
+        val done=CountDownLatch(1)
+        compose.runOnIdle {
+            val webView=findWebView(compose.activity.window.decorView)
+            if (webView == null) done.countDown() else webView.evaluateJavascript("(() => { const v=document.querySelector('video'); return v ? [v.videoWidth,v.videoHeight,v.currentTime,v.paused,v.readyState].join('|') : 'missing'; })()") { result -> value.set(result.orEmpty().trim('"'));done.countDown() }
+        }
+        done.await(5,TimeUnit.SECONDS)
+        return value.get()
     }
     private fun showReelControls() {
         compose.runOnIdle { findReelPlayer(compose.activity.window.decorView)?.showController() }
@@ -128,13 +144,31 @@ class HomeScreenTest {
         compose.onAllNodesWithText("Buka pemutar resmi WeTV", substring=true)[0].performClick()
         compose.waitUntil(timeoutMillis = 20000) {
             var found=false
-            compose.runOnIdle { found = findWebView(compose.activity.window.decorView) != null }
+            compose.runOnIdle { found = findWebView(compose.activity.window.decorView)?.url?.startsWith("https://wetv.vip/") == true }
             found
         }
         compose.runOnIdle {
             val webView = findWebView(compose.activity.window.decorView)
             assertTrue("WeTV WebView should open an official HTTPS episode", webView?.url?.startsWith("https://wetv.vip/") == true)
         }
+        var first=""
+        val deadline=SystemClock.elapsedRealtime()+45000
+        while (SystemClock.elapsedRealtime()<deadline) {
+            first=wetvVideoState()
+            if (first.isNotEmpty() && first!="missing" && first!="null") break
+            Thread.sleep(1000)
+        }
+        if (first.contains("|true|")) compose.runOnIdle {
+            findWebView(compose.activity.window.decorView)?.let { view ->
+                val now=SystemClock.uptimeMillis()
+                val down=MotionEvent.obtain(now,now,MotionEvent.ACTION_DOWN,view.width/2f,view.height/2f,0)
+                val up=MotionEvent.obtain(now,now+50,MotionEvent.ACTION_UP,view.width/2f,view.height/2f,0)
+                view.dispatchTouchEvent(down);view.dispatchTouchEvent(up);down.recycle();up.recycle()
+            }
+        }
+        if (first.isNotEmpty() && first!="missing" && first!="null") Thread.sleep(30000)
+        val last=wetvVideoState()
+        Log.i("CinvoWeTVProbe", "initial=$first final=$last")
     }
     @Test fun liveCatalogOpensAnInAppDetailNotExternalBrowser() {
         openNetshort()
