@@ -399,7 +399,7 @@ private suspend fun loadProviderCatalog(provider: String, language: AppLanguage)
                 val playback: String? = null
                 val cover = item.optString("coverUrl").takeIf { candidate ->
                     val image = Uri.parse(candidate)
-                    image.scheme == "https" && image.host in listOf("awscover.netshort.com", "akamai-static.shorttv.live", "shortweb-banner.shorttv.live", "zshipubcf.farsunpteltd.com", "v-img.crazymaplestudios.com", "video-cdn3.cdreader.com", "static.serealshort.com", "puui.wetvinfo.com", "puui.qpic.cn") && image.userInfo == null
+                    image.scheme == "https" && image.host in listOf("awscover.netshort.com", "akamai-static.shorttv.live", "shortweb-banner.shorttv.live", "zshipubcf.farsunpteltd.com", "v-img.crazymaplestudios.com", "video-cdn3.cdreader.com", "static.serealshort.com", "puui.wetvinfo.com", "puui.qpic.cn", "vcover-vt-pic.wetvinfo.com") && image.userInfo == null
                 }
                 SourceTitle(provider, id, title, link, playback, cover)
             }

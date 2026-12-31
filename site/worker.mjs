@@ -42,9 +42,14 @@ export default { async fetch(request, env, ctx) {
   if (url.pathname === "/api/v1/providers/wetv/catalog") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
     const language=url.searchParams.get('lang')==='en'?'en':'id';
+    const cache=globalThis.caches?.default;
+    const cacheKey=new Request(`https://cinvo.zevo.biz.id/api/v1/providers/wetv/catalog?lang=${language}`);
+    if (cache) { try { const hit=await cache.match(cacheKey);if(hit) return hit; } catch {} }
     const result=await getWeTVCatalog(fetch,globalThis.HTMLRewriter,language);
     queueProviderFailure(ctx,env,"wetv","catalog",result);
-    return Response.json(result,{status:result.error?503:200,headers:{"Cache-Control":result.error?"no-store":"public, max-age=120"}});
+    const response=Response.json(result,{status:result.error?503:200,headers:{"Cache-Control":result.error?"no-store":result.catalogSource==="snapshot"?"public, max-age=300":"public, max-age=3600"}});
+    if (cache && !result.error && ctx?.waitUntil) ctx.waitUntil(cache.put(cacheKey,response.clone()).catch(()=>{}));
+    return response;
   }
   if (url.pathname === "/api/v1/providers/wetv/detail") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});

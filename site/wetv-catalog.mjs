@@ -1,6 +1,7 @@
 const ORIGIN = 'https://wetv.vip';
 const MAX_HTML_BYTES = 2_000_000;
 const MAX_ITEMS = 500;
+const VERIFIED_SNAPSHOT = Object.freeze([Object.freeze({provider:'wetv',originalId:'vtj6oydkwttx1pa',title:'He Divorced the Wrong Dragon Princess',sourceUrl:'https://wetv.vip/id/play/vtj6oydkwttx1pa',coverUrl:'https://vcover-vt-pic.wetvinfo.com/vcover_vt_pic/0/vtj6oydkwttx1pa1798015930476/0'})]);
 
 function safePath(value, kind) {
   if (typeof value !== 'string' || value.length > 500 || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return null;
@@ -60,45 +61,94 @@ async function fetchOfficial(path, fetcher) {
   } finally { clearTimeout(timer); }
 }
 
-export async function getWeTVCatalog(fetcher = fetch, Rewriter = globalThis.HTMLRewriter, language = 'id') {
-  if (!Rewriter) return {provider:'wetv',error:'provider_unavailable'};
-  const path = language === 'en' ? '/' : '/id/';
+function episodeDurationSeconds(value) {
+  if (typeof value !== 'string') return null;
+  const parts = /^PT(?:(\d{1,3})H)?(?:(\d{1,2})M)?(?:(\d{1,2})S)?$/.exec(value);
+  if (!parts || !parts.slice(1).some(Boolean)) return null;
+  const seconds = Number(parts[1] || 0) * 3600 + Number(parts[2] || 0) * 60 + Number(parts[3] || 0);
+  return seconds > 0 ? seconds : null;
+}
+
+function verifiedShortMetadata(documents, id) {
+  for (const document of documents) {
+    const graph = Array.isArray(document?.['@graph']) ? document['@graph'] : [document];
+    const series = graph.find(item => item?.['@type'] === 'TVSeries');
+    const episode = graph.find(item => item?.['@type'] === 'TVEpisode');
+    const video = graph.find(item => item?.['@type'] === 'VideoObject');
+    if (!series || !episode || !video || episode.episodeNumber !== 1 || !Number.isSafeInteger(series.numberOfEpisodes) || series.numberOfEpisodes < 2) continue;
+    const seriesPath = (() => { try { const u = new URL(series.url); return u.origin === ORIGIN ? safePath(u.pathname, 'detail') : null; } catch { return null; } })();
+    const seriesId = seriesPath && /\/(?:fullplay|play)\/([a-z0-9]{8,40})/i.exec(seriesPath)?.[1];
+    if (seriesId !== id || episode.partOfSeries?.['@id'] !== series['@id'] || episode.video?.['@id'] !== video['@id']) continue;
+    if (episode.url !== video.url) continue;
+    try {
+      const episodeUrl = new URL(episode.url);
+      if (episodeUrl.origin !== ORIGIN || !new RegExp('^/(?:id/|en/)?(?:fullplay|play)/' + id + '/[a-z0-9]{8,40}(?:-[^/]+)?/?$', 'i').test(episodeUrl.pathname)) continue;
+    } catch { continue; }
+    const seconds = episodeDurationSeconds(video.duration);
+    const title = cleanText(series.name);
+    if (seconds && seconds <= 300 && title && title.length <= 240) return {title, seconds};
+  }
+  return null;
+}
+
+async function verifyShortCandidate(candidate, fetcher, Rewriter) {
+  const fetched = await fetchOfficial(candidate.path, fetcher);
+  if (fetched.error) return null;
+  let script = '';
+  const documents = [];
+  const handler = {
+    element(element) {
+      script = '';
+      element.onEndTag(() => {
+        if (script.length <= 200000) { try { documents.push(JSON.parse(script)); } catch {} }
+        script = '';
+      });
+    },
+    text(chunk) { if (script.length <= 200000) script += chunk.text; }
+  };
+  try {
+    await new Rewriter().on('script[type="application/ld+json"]',handler).transform(fetched.html).arrayBuffer();
+    const verified = verifiedShortMetadata(documents, candidate.id);
+    if (!verified) return null;
+    return {provider:'wetv',originalId:candidate.id,title:verified.title,sourceUrl:ORIGIN+candidate.path,...(candidate.coverUrl ? {coverUrl:candidate.coverUrl} : {})};
+  } catch { return null; }
+}
+
+export async function getWeTVCatalog(fetcher = fetch, Rewriter = globalThis.HTMLRewriter, language = 'id', snapshot = VERIFIED_SNAPSHOT) {
+  const fallback = () => snapshot.length ? {provider:'wetv',items:snapshot.map(item=>({...item,sourceUrl:language==='en'?item.sourceUrl.replace('/id/play/','/en/play/'):item.sourceUrl})),catalogSource:'snapshot'} : {provider:'wetv',error:'provider_empty_or_changed'};
+  if (!Rewriter) return fallback();
+  const path = language === 'en' ? '/en/' : '/id/';
   const fetched = await fetchOfficial(path, fetcher);
-  if (fetched.error) return {provider:'wetv',...fetched};
-  const items = new Map();
+  if (fetched.error) return fallback();
+  const candidates = new Map();
   let current = null;
   const handler = {
     element(element) {
-      const category = ['data-content-type','data-category','data-genre'].map(name => element.getAttribute(name) || '').join(' ');
-      if (!/(?:^|[\s,])(?:short-drama|short_drama|shortdrama|micro-drama)(?:$|[\s,])/i.test(category)) return;
       const href = element.getAttribute('href') || '';
       const match = /^\/(?:id\/|en\/)?(?:fullplay|play)\/([a-z0-9]{8,40})(?:-([^/?#]+))?\/?$/i.exec(href);
       if (!match) return;
       const candidate = {id:match[1],path:href,title:'',coverUrl:null};
       current = candidate;
       element.onEndTag(() => {
-        const extracted = cleanText(candidate.title);
-        const title = !extracted || /^(tonton|watch|play|lihat)$/i.test(extracted) ? slugTitle(candidate.path) : extracted;
-        if (title && title.length <= 240 && !items.has(candidate.id) && items.size < MAX_ITEMS) {
-          items.set(candidate.id,{provider:'wetv',originalId:candidate.id,title,sourceUrl:ORIGIN+candidate.path,...(candidate.coverUrl ? {coverUrl:candidate.coverUrl} : {})});
-        }
+        if (!candidates.has(candidate.id) && candidates.size < 20) candidates.set(candidate.id,candidate);
+        else if (candidates.has(candidate.id) && !candidates.get(candidate.id).coverUrl && candidate.coverUrl) candidates.get(candidate.id).coverUrl = candidate.coverUrl;
         if (current === candidate) current = null;
       });
     },
-    text(chunk) { if (current && current.title.length < 500) current.title += chunk.text; },
     image(element) {
       if (!current) return;
       const src = element.getAttribute('src') || element.getAttribute('data-src') || '';
       try {
         const image = new URL(src, ORIGIN);
-        if (image.protocol === 'https:' && ['wetv.vip','puui.wetvinfo.com','puui.qpic.cn'].includes(image.hostname) && !image.username && !image.password) current.coverUrl = image.href;
+        if (image.protocol === 'https:' && ['wetv.vip','puui.wetvinfo.com','puui.qpic.cn','vcover-vt-pic.wetvinfo.com'].includes(image.hostname) && !image.username && !image.password && !image.port) current.coverUrl = image.href;
       } catch {}
     }
   };
   const transformed = new Rewriter().on('a[href]',handler).on('a[href] img',{element:element=>handler.image(element)}).transform(fetched.html);
   await transformed.arrayBuffer();
-  const result = [...items.values()];
-  return result.length ? {provider:'wetv',items:result} : {provider:'wetv',error:'provider_empty_or_changed'};
+  const verified = await Promise.all([...candidates.values()].map(item => verifyShortCandidate(item, fetcher, Rewriter)));
+  const items = verified.filter(Boolean);
+  return items.length ? {provider:'wetv',items,catalogSource:'live'} : fallback();
 }
 
 export async function getWeTVDetail(value, fetcher = fetch, Rewriter = globalThis.HTMLRewriter) {

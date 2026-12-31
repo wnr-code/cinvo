@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.performScrollToNode
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.WebView
 import androidx.media3.ui.PlayerView
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -35,6 +36,11 @@ class HomeScreenTest {
     private fun findReelPlayer(view: View): PlayerView? {
         if (view is PlayerView) return view
         if (view is ViewGroup) for (i in 0 until view.childCount) findReelPlayer(view.getChildAt(i))?.let { return it }
+        return null
+    }
+    private fun findWebView(view: View): WebView? {
+        if (view is WebView) return view
+        if (view is ViewGroup) for (i in 0 until view.childCount) findWebView(view.getChildAt(i))?.let { return it }
         return null
     }
     private fun showReelControls() {
@@ -108,6 +114,26 @@ class HomeScreenTest {
             }
             compose.onNodeWithText("‹  Kembali").performClick()
             selectedProvider = provider
+        }
+    }
+    @Test fun wetvCatalogOpensOfficialEpisodeInApp() {
+        openNetshort()
+        compose.onNodeWithText("NetShort · ", substring=true).performClick()
+        compose.onNodeWithTag("platform-picker-list").performScrollToNode(hasText("WeTV", substring=false))
+        compose.onNodeWithText("WeTV", substring=false).performClick()
+        compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("WeTV · ", substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("WETV · SHORT DRAMA"))
+        compose.onAllNodesWithText("WETV · SHORT DRAMA")[0].performClick()
+        compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("Buka pemutar resmi WeTV", substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithText("Buka pemutar resmi WeTV", substring=true)[0].performClick()
+        compose.waitUntil(timeoutMillis = 20000) {
+            var found=false
+            compose.runOnIdle { found = findWebView(compose.activity.window.decorView) != null }
+            found
+        }
+        compose.runOnIdle {
+            val webView = findWebView(compose.activity.window.decorView)
+            assertTrue("WeTV WebView should open an official HTTPS episode", webView?.url?.startsWith("https://wetv.vip/") == true)
         }
     }
     @Test fun liveCatalogOpensAnInAppDetailNotExternalBrowser() {

@@ -10,6 +10,15 @@ class FakeHTMLRewriter {
     return {arrayBuffer:async()=>{
       const html=await response.text();
       const attrs=raw=>Object.fromEntries([...raw.matchAll(/([\w:-]+)\s*=\s*["']([^"']*)["']/g)].map(m=>[m[1],m[2]]));
+      for(const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+        const values=attrs(match[1]);
+        for(const entry of handlers.filter(x=>x.selector==='script[type="application/ld+json"]' && values.type==='application/ld+json')) {
+          let end=()=>{};
+          entry.handler.element({getAttribute:name=>values[name]??null,onEndTag:callback=>{end=callback;}});
+          entry.handler.text?.({text:match[2]});
+          end();
+        }
+      }
       for(const match of html.matchAll(/<meta\b([^>]*)>/gi)) {
         const values=attrs(match[1]);
         for(const entry of handlers.filter(x=>x.selector.startsWith('meta'))) entry.handler.element({getAttribute:name=>values[name]??null});
@@ -35,14 +44,32 @@ class FakeHTMLRewriter {
 }
 
 const response=html=>new Response(html,{status:200,headers:{'content-type':'text/html'}});
-test('WeTV catalog only returns official series links',async()=>{
-  const html='<a data-content-type="short-drama" href="/id/fullplay/nmrrmu3fs9sldn4-Liao_Zhai"><img src="https://puui.wetvinfo.com/poster.jpg">Tonton</a><a href="https://evil.test/id/fullplay/abcdefgh-Lost">Bad</a>';
-  const result=await getWeTVCatalog(async()=>response(html),FakeHTMLRewriter,'id');
+function sourcePage(id, duration, opts={}) {
+  const url=`https://wetv.vip/id/play/${id}/abcdefghij1-EP01%3A_Title`;
+  const seriesId=`https://wetv.vip/id/play/${id}-Title#series`;
+  const graph=[
+    {'@type':'TVSeries','@id':seriesId,url:`https://wetv.vip/id/play/${id}-Title`,name:'A short drama',numberOfEpisodes:48},
+    {'@type':'TVEpisode',url,episodeNumber:1,partOfSeries:{'@id':seriesId},video:{'@id':url+'#video'}},
+    {'@type':'VideoObject','@id':url+'#video',url,duration}
+  ];
+  if (opts.otherId) graph[0].url=`https://wetv.vip/id/play/${opts.otherId}`;
+  return `<script type="application/ld+json">${JSON.stringify({'@graph':graph})}</script>`;
+}
+function catalogFetcher(catalog, pages) {
+  return async url=>{
+    const path=new URL(url).pathname;
+    return response(path==='/id/' ? catalog : (pages[path] || ''));
+  };
+}
+test('WeTV catalog verifies the first episode duration from the same official series',async()=>{
+  const html='<a href="/id/play/abcdefghijklmno"><img src="https://vcover-vt-pic.wetvinfo.com/poster.jpg">A drama</a><a href="/id/play/longseriesid123">Long</a><a href="https://evil.test/id/play/foreignsource12">Bad</a>';
+  const pages={'/id/play/abcdefghijklmno':sourcePage('abcdefghijklmno','PT0H3M4S'),'/id/play/longseriesid123':sourcePage('longseriesid123','PT0H42M17S')};
+  const result=await getWeTVCatalog(catalogFetcher(html,pages),FakeHTMLRewriter,'id');
   assert.equal(result.provider,'wetv');
   assert.equal(result.items.length,1);
-  assert.equal(result.items[0].originalId,'nmrrmu3fs9sldn4');
-  assert.equal(result.items[0].sourceUrl,'https://wetv.vip/id/fullplay/nmrrmu3fs9sldn4-Liao_Zhai');
-  assert.equal(result.items[0].coverUrl,'https://puui.wetvinfo.com/poster.jpg');
+  assert.equal(result.items[0].originalId,'abcdefghijklmno');
+  assert.equal(result.items[0].sourceUrl,'https://wetv.vip/id/play/abcdefghijklmno');
+  assert.equal(result.items[0].coverUrl,'https://vcover-vt-pic.wetvinfo.com/poster.jpg');
 });
 test('WeTV detail returns episode page URLs, not media URLs',async()=>{
   const html='<meta property="og:title" content="Liao Zhai"><meta property="og:description" content="Series synopsis"><a href="/id/fullplay/nmrrmu3fs9sldn4/l4103rt0xw1-EP01%3A_Liao_Zhai">1</a><a href="/id/fullplay/nmrrmu3fs9sldn4/u4103p2cp75-EP09%3A_Liao_Zhai">9</a><a href="/id/fullplay/nmrrmu3fs9sldn4/b41030z68el-Trailer_EP08">8</a>';
@@ -66,14 +93,18 @@ test('WeTV current play paths retain episode identity and do not invent access',
   assert.match(result.episodes[0].url,/wetv\.vip\/id\/play\//);
 });
 
-test('WeTV catalog does not classify ordinary unmarked series as short drama',async()=>{
-  const html='<a href="/id/fullplay/nmrrmu3fs9sldn4-Liao_Zhai">A series</a>';
-  const result=await getWeTVCatalog(async()=>response(html),FakeHTMLRewriter,'id');
-  assert.equal(result.error,'provider_empty_or_changed');
+test('WeTV catalog rejects unverified duration and cross-series metadata',async()=>{
+  const html='<a href="/id/play/nmrrmu3fs9sldn4">A series</a>';
+  for (const page of ['',sourcePage('nmrrmu3fs9sldn4','PT0H42M17S'),sourcePage('nmrrmu3fs9sldn4','PT0H1M0S',{otherId:'otherseriesid12'})]) {
+    const result=await getWeTVCatalog(catalogFetcher(html,{'/id/play/nmrrmu3fs9sldn4':page}),FakeHTMLRewriter,'id',[]);
+    assert.equal(result.error,'provider_empty_or_changed');
+  }
 });
 
-test('WeTV catalog accepts explicitly identified short drama on current play paths',async()=>{
-  const html='<a data-content-type="short-drama" href="/id/play/nmrrmu3fs9sldn4">A short drama</a>';
-  const result=await getWeTVCatalog(async()=>response(html),FakeHTMLRewriter,'id');
-  assert.equal(result.items[0].sourceUrl,'https://wetv.vip/id/play/nmrrmu3fs9sldn4');
+test('WeTV catalog falls back to real verified snapshot when the source is unavailable',async()=>{
+  const result=await getWeTVCatalog(async()=>new Response(null,{status:503}),FakeHTMLRewriter,'id');
+  assert.equal(result.catalogSource,'snapshot');
+  assert.equal(result.items[0].originalId,'vtj6oydkwttx1pa');
+  assert.equal(result.items[0].sourceUrl,'https://wetv.vip/id/play/vtj6oydkwttx1pa');
+  assert.equal(Object.hasOwn(result.items[0],'locked'),false);
 });
