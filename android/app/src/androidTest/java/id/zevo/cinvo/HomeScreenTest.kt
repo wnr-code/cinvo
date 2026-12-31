@@ -187,6 +187,35 @@ class HomeScreenTest {
         compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("SHORTMAX · SHORT DRAMA"))
         compose.onAllNodesWithText("SHORTMAX · SHORT DRAMA")[0].assertIsDisplayed()
     }
+    private fun probeOfficialPlayer(provider: String) {
+        openNetshort()
+        compose.onNodeWithText("NetShort · ",substring=true).performClick()
+        compose.onNodeWithTag("platform-picker-list").performScrollToNode(hasText("Arsip · $provider",substring=false))
+        compose.onNodeWithText("Arsip · $provider",substring=false).performClick()
+        compose.waitUntil(timeoutMillis=60000) { compose.onAllNodesWithText("$provider · ",substring=true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("${provider.uppercase()} · SHORT DRAMA"))
+        compose.onAllNodesWithText("${provider.uppercase()} · SHORT DRAMA")[0].performClick()
+        compose.waitUntil(timeoutMillis=30000) { compose.onAllNodesWithTag("official-player").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("official-player").performClick()
+        compose.waitUntil(timeoutMillis=30000) {
+            var loaded=false
+            compose.runOnIdle { loaded=findWebView(compose.activity.window.decorView)?.url?.startsWith("https://") == true }
+            loaded
+        }
+        SystemClock.sleep(15000)
+        val result=AtomicReference("")
+        val done=CountDownLatch(1)
+        compose.runOnIdle {
+            val webView=findWebView(compose.activity.window.decorView)
+            if(webView==null) done.countDown() else webView.evaluateJavascript("(() => { const v=document.querySelector('video');const p=document.querySelector('#player-video');const rect=p?.getBoundingClientRect();return JSON.stringify({videos:document.querySelectorAll('video').length,width:v?.videoWidth||0,height:v?.videoHeight||0,time:v?.currentTime||0,paused:v?.paused??null,ready:v?.readyState??null,playerWidth:rect?.width||0,playerHeight:rect?.height||0,playerTop:rect?.top??null,scrollY:window.scrollY}); })()") { value -> result.set(value.orEmpty());done.countDown() }
+        }
+        assertTrue(done.await(5,TimeUnit.SECONDS))
+        Log.i("CinvoOfficialProbe", "$provider ${result.get()}")
+        assertTrue(result.get().isNotBlank())
+    }
+    @Test fun probeOfficialShortmaxPage() { probeOfficialPlayer("ShortMax") }
+    @Test fun probeOfficialReelshortPage() { probeOfficialPlayer("ReelShort") }
+
     @Test fun shortmaxShowsEpisodeNumbersWithoutSourceEpisodeIds() {
         openNetshort()
         compose.onNodeWithText("NetShort · ", substring=true).performClick()
