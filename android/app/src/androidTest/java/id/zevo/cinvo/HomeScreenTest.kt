@@ -262,6 +262,40 @@ class HomeScreenTest {
         compose.onNodeWithText("CC",substring=false).assertIsDisplayed()
     }
 
+    @Test fun videoEndingAutomaticallyAdvancesToNextEpisode() {
+        openNetshort()
+        compose.onNodeWithText("Cari judul...").performTextInput("Dari Goblin Menjadi Dewa Abadi")
+        compose.waitUntil(timeoutMillis=30000) { compose.onAllNodesWithText("NETSHORT · SHORT DRAMA").fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithText("NETSHORT · SHORT DRAMA")[0].performClick()
+        compose.waitUntil(timeoutMillis=45000) { compose.onAllNodesWithText("Episode 1",substring=false).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Episode 1",substring=false).performClick()
+        compose.waitUntil(timeoutMillis=45000) {
+            var ready=false
+            compose.runOnIdle { val player=findReelPlayer(compose.activity.window.decorView)?.player;ready=player?.isPlaying == true && player.duration > 3000 }
+            ready
+        }
+        val original=AtomicReference<androidx.media3.common.Player?>()
+        compose.runOnIdle {
+            val player=findReelPlayer(compose.activity.window.decorView)?.player
+            original.set(player)
+            if(player!=null) player.seekTo((player.duration-1500).coerceAtLeast(0L))
+        }
+        compose.waitUntil(timeoutMillis=45000) {
+            showReelControls()
+            compose.onAllNodesWithText("NETSHORT  ·  Episode 2",substring=false).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitUntil(timeoutMillis=45000) {
+            var progressing=false
+            compose.runOnIdle {
+                val player=findReelPlayer(compose.activity.window.decorView)?.player
+                progressing=player != null && player !== original.get() && player.isPlaying && player.currentPosition > 2000
+            }
+            progressing
+        }
+        showReelControls()
+        compose.onNodeWithText("NETSHORT  ·  Episode 2").assertIsDisplayed()
+    }
+
     @Test fun flickreelsEpisodeTenPlaysInsideReel() {
         openNetshort()
         compose.onNodeWithText("NetShort · ", substring=true).performClick()

@@ -612,7 +612,7 @@ class MainActivity : ComponentActivity() {
     BackHandler(enabled = playing != null) { playing = null }
     if (playing != null) { ReelPlayer(playing!!,language) { playing = null }; return }
     BackHandler(enabled = selected != null) { selected = null }
-    if (selected != null) { SeriesScreen(selected!!, language, onBack = { selected = null }, onOfficial = { officialPage = it.provider to it.sourceUrl }, onPlay = { detail, page -> if (detail.source.provider == "wetv") playingWeTV = detail.episodes[page].officialUrl else playing = ReelSession(detail, page) }); return }
+    if (selected != null) { SeriesScreen(selected!!, language, onBack = { selected = null }, onOfficial = { title, url -> officialPage = title.provider to url }, onPlay = { detail, page -> if (detail.source.provider == "wetv") playingWeTV = detail.episodes[page].officialUrl else playing = ReelSession(detail, page) }); return }
     BackHandler(enabled = showLibrary) { showLibrary=false;showHome=true }
     if(showLibrary) { LibraryScreen(language,onBack={showLibrary=false;showHome=true},onOpen={ selected=it }); return }
     if(showHome) {
@@ -954,7 +954,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@Composable private fun SeriesScreen(title: SourceTitle, language: AppLanguage, onBack: () -> Unit, onOfficial: (SourceTitle) -> Unit, onPlay: (SeriesDetail, Int) -> Unit) {
+@Composable private fun SeriesScreen(title: SourceTitle, language: AppLanguage, onBack: () -> Unit, onOfficial: (SourceTitle, String) -> Unit, onPlay: (SeriesDetail, Int) -> Unit) {
     val context=LocalContext.current
     val library=remember(context) { LocalLibrary(context) }
     var saved by remember(title.key) { mutableStateOf(library.read("saved").any { it.provider==title.provider && it.id==title.sourceId }) }
@@ -979,7 +979,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 TextButton(onClick={ if(saved) library.remove("saved",title.provider,title.sourceId) else library.add("saved",LibraryEntry(title.provider,title.sourceId,title.title,title.sourceUrl,title.coverUrl));saved=!saved },modifier=Modifier.padding(horizontal=16.dp).testTag("save-title")) { Text(if(saved) tr(language,"♥ Tersimpan di perangkat","♥ Saved on device") else tr(language,"♡ Simpan ke Pustaka","♡ Save to Library"),color=Cyan) }
-                if (title.provider in listOf("shortmax", "reelshort")) TextButton(onClick={onOfficial(title)}, modifier=Modifier.padding(horizontal=16.dp).testTag("official-player")) {
+                if (title.provider in listOf("shortmax", "reelshort")) TextButton(onClick={onOfficial(title, if(title.provider=="shortmax") officialEpisodeUrl(title.provider,title.sourceUrl,title.sourceId,"1",1) ?: title.sourceUrl else title.sourceUrl)}, modifier=Modifier.padding(horizontal=16.dp).testTag("official-player")) {
                     Text(tr(language,"Buka pemutar resmi", "Open official player"),color=Cyan)
                 }
                 val synopsis=(state as? DetailState.Ready)?.value?.synopsis.orEmpty()
@@ -997,6 +997,8 @@ class MainActivity : ComponentActivity() {
                     Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=4.dp).clip(RoundedCornerShape(14.dp)).background(Panel).clickable { onPlay(detail.value, detail.value.episodes.indexOf(episode)) }.padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
                         Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Purple.copy(alpha=.18f)),contentAlignment=Alignment.Center) { Text(episode.number.toString(),color=Color.White,fontWeight=FontWeight.Bold) }
                         Spacer(Modifier.width(14.dp));Column(Modifier.weight(1f)) { Text("Episode ${episode.number}",fontWeight=FontWeight.Bold,fontSize=14.sp);Spacer(Modifier.height(3.dp));Text(status,color=if(canPlay) Cyan else Muted,fontSize=11.sp) }
+                        val officialUrl = remember(title.key, episode.id, episode.number) { officialEpisodeUrl(title.provider, title.sourceUrl, title.sourceId, episode.id, episode.number) }
+                        if (officialUrl != null) TextButton(onClick={onOfficial(title,officialUrl)},contentPadding=PaddingValues(horizontal=6.dp),modifier=Modifier.testTag("official-episode-${episode.number}")) { Text(tr(language,"Resmi","Official"),fontSize=10.sp,color=Cyan) }
                         Text(if(episode.locked==true) "🔒" else if(canPlay) "▶" else "—",color=if(canPlay) Cyan else Muted)
                     }
                 }
