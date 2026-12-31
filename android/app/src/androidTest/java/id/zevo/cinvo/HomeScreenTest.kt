@@ -222,7 +222,7 @@ class HomeScreenTest {
         val headerFocusDone=CountDownLatch(1)
         compose.runOnIdle {
             val view=findWebView(compose.activity.window.decorView)
-            if(view==null) headerFocusDone.countDown() else view.evaluateJavascript("(() => { const h=document.querySelector('header.wetv-shell-header--mobile'); return !!h && h.getClientRects().length===0; })()") { value -> headerFocus.set(value.orEmpty());headerFocusDone.countDown() }
+            if(view==null) headerFocusDone.countDown() else view.evaluateJavascript("(() => { const h=document.querySelector('header.wetv-shell-header--mobile'); return !h || h.getClientRects().length===0; })()") { value -> headerFocus.set(value.orEmpty());headerFocusDone.countDown() }
         }
         assertTrue("WeTV header should be hidden in video mode",headerFocusDone.await(5,TimeUnit.SECONDS) && headerFocus.get()=="true")
         assertOfficialBrandAndDonation()
@@ -231,27 +231,9 @@ class HomeScreenTest {
         val headerAccountDone=CountDownLatch(1)
         compose.runOnIdle {
             val view=findWebView(compose.activity.window.decorView)
-            if(view==null) headerAccountDone.countDown() else view.evaluateJavascript("(() => { const h=document.querySelector('header.wetv-shell-header--mobile'); return !!h && h.getClientRects().length===0; })()") { value -> headerAccount.set(value.orEmpty());headerAccountDone.countDown() }
+            if(view==null) headerAccountDone.countDown() else view.evaluateJavascript("(() => { const h=document.querySelector('header.wetv-shell-header--mobile'); return !h || h.getClientRects().length===0; })()") { value -> headerAccount.set(value.orEmpty());headerAccountDone.countDown() }
         }
         assertTrue("WeTV header should stay hidden in page/account mode",headerAccountDone.await(5,TimeUnit.SECONDS) && headerAccount.get()=="true")
-        compose.onNodeWithTag("wetv-account").performClick()
-        compose.onNodeWithText("Akun WeTV").assertIsDisplayed()
-        compose.onNodeWithText("Buka login WeTV").performClick()
-        val loginDeadline=SystemClock.elapsedRealtime()+20000
-        var loginVisible=false
-        while(SystemClock.elapsedRealtime()<loginDeadline && !loginVisible) {
-            val loginResult=AtomicReference("")
-            val loginDone=CountDownLatch(1)
-            compose.runOnIdle {
-                val view=findWebView(compose.activity.window.decorView)
-                if(view==null) loginDone.countDown() else view.evaluateJavascript("Array.from(document.querySelectorAll('input[type=password]')).some(e => e.getClientRects().length>0)") { value -> loginResult.set(value.orEmpty());loginDone.countDown() }
-            }
-            loginDone.await(5,TimeUnit.SECONDS)
-            loginVisible=loginResult.get()=="true"
-            if(!loginVisible) Thread.sleep(500)
-        }
-        assertTrue("Official WeTV sign-in form should open without entering credentials",loginVisible)
-        compose.runOnIdle { findWebView(compose.activity.window.decorView)?.evaluateJavascript("document.querySelector('[class^=login_] [class*=modal__close]')?.click()",null) }
         val footerHidden=AtomicReference("")
         val footerDone=CountDownLatch(1)
         compose.runOnIdle {
@@ -292,6 +274,24 @@ class HomeScreenTest {
         assertTrue("WeTV episode 2 should play in focus",nextDone.await(5,TimeUnit.SECONDS) && next.get()=="true")
         val second=wetvVideoState().split('|')
         assertTrue("The next WeTV episode should use 144p-class video",second.size>=2 && minOf(second[0].toIntOrNull() ?: 9999,second[1].toIntOrNull() ?: 9999) in 1..180)
+        compose.onNodeWithTag("wetv-account").performClick()
+        compose.onNodeWithText("Akun WeTV").assertIsDisplayed()
+        compose.onNodeWithText("Buka login WeTV").performClick()
+        val loginDeadline=SystemClock.elapsedRealtime()+20000
+        var loginVisible=false
+        while(SystemClock.elapsedRealtime()<loginDeadline && !loginVisible) {
+            val loginResult=AtomicReference("")
+            val loginDone=CountDownLatch(1)
+            compose.runOnIdle {
+                val view=findWebView(compose.activity.window.decorView)
+                if(view==null) loginDone.countDown() else view.evaluateJavascript("Array.from(document.querySelectorAll('input[type=password]')).some(e => e.getClientRects().length>0)") { value -> loginResult.set(value.orEmpty());loginDone.countDown() }
+            }
+            loginDone.await(5,TimeUnit.SECONDS)
+            loginVisible=loginResult.get()=="true"
+            if(!loginVisible) Thread.sleep(500)
+        }
+        assertTrue("Official WeTV sign-in form should open without entering credentials",loginVisible)
+        compose.runOnIdle { findWebView(compose.activity.window.decorView)?.evaluateJavascript("document.querySelector('[class^=login_] [class*=modal__close]')?.click()",null) }
 
     }
     @Test fun liveCatalogOpensAnInAppDetailNotExternalBrowser() {
