@@ -36,7 +36,7 @@ class FakeHTMLRewriter {
 
 const response=html=>new Response(html,{status:200,headers:{'content-type':'text/html'}});
 test('WeTV catalog only returns official series links',async()=>{
-  const html='<a href="/id/fullplay/nmrrmu3fs9sldn4-Liao_Zhai"><img src="https://puui.wetvinfo.com/poster.jpg">Tonton</a><a href="https://evil.test/id/fullplay/abcdefgh-Lost">Bad</a>';
+  const html='<a data-content-type="short-drama" href="/id/fullplay/nmrrmu3fs9sldn4-Liao_Zhai"><img src="https://puui.wetvinfo.com/poster.jpg">Tonton</a><a href="https://evil.test/id/fullplay/abcdefgh-Lost">Bad</a>';
   const result=await getWeTVCatalog(async()=>response(html),FakeHTMLRewriter,'id');
   assert.equal(result.provider,'wetv');
   assert.equal(result.items.length,1);
@@ -64,4 +64,16 @@ test('WeTV current play paths retain episode identity and do not invent access',
   assert.deepEqual(result.episodes.map(x=>x.number),[1,2]);
   assert.equal(result.episodes[0].locked,null);
   assert.match(result.episodes[0].url,/wetv\.vip\/id\/play\//);
+});
+
+test('WeTV catalog does not classify ordinary unmarked series as short drama',async()=>{
+  const html='<a href="/id/fullplay/nmrrmu3fs9sldn4-Liao_Zhai">A series</a>';
+  const result=await getWeTVCatalog(async()=>response(html),FakeHTMLRewriter,'id');
+  assert.equal(result.error,'provider_empty_or_changed');
+});
+
+test('WeTV catalog accepts explicitly identified short drama on current play paths',async()=>{
+  const html='<a data-content-type="short-drama" href="/id/play/nmrrmu3fs9sldn4">A short drama</a>';
+  const result=await getWeTVCatalog(async()=>response(html),FakeHTMLRewriter,'id');
+  assert.equal(result.items[0].sourceUrl,'https://wetv.vip/id/play/nmrrmu3fs9sldn4');
 });

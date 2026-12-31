@@ -69,8 +69,10 @@ export async function getWeTVCatalog(fetcher = fetch, Rewriter = globalThis.HTML
   let current = null;
   const handler = {
     element(element) {
+      const category = ['data-content-type','data-category','data-genre'].map(name => element.getAttribute(name) || '').join(' ');
+      if (!/(?:^|[\s,])(?:short-drama|short_drama|shortdrama|micro-drama)(?:$|[\s,])/i.test(category)) return;
       const href = element.getAttribute('href') || '';
-      const match = /^\/(?:id\/)?fullplay\/([a-z0-9]{8,40})(?:-([^/?#]+))?\/?$/i.exec(href);
+      const match = /^\/(?:id\/|en\/)?(?:fullplay|play)\/([a-z0-9]{8,40})(?:-([^/?#]+))?\/?$/i.exec(href);
       if (!match) return;
       const candidate = {id:match[1],path:href,title:'',coverUrl:null};
       current = candidate;
