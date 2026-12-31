@@ -32,3 +32,7 @@ test('fetches selected public episode afresh on every playback request',async()=
  assert.equal((await getFlickreelsPlayback(path,2,f)).episodeId,'102');
  assert.equal(count,2);
 });
+test('extracts a source poster for the same verified series only',()=>{
+ const html='<script id="__NUXT_DATA__" type="application/json">'+JSON.stringify([{playlet_id:1,title:2,list:3,cover:9},'123','Judul',[4],{chapter_id:5,chapter_num:6,is_lock:7},'111',1,0,null,'https://zshipubcf.farsunpteltd.com/poster.jpg'])+'</script>';
+ const result=parseFlickreelsDetail(html,'123');assert.equal(result.coverUrl,'https://zshipubcf.farsunpteltd.com/poster.jpg');assert.equal(parseFlickreelsDetail(html,'999'),null);
+});

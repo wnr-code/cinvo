@@ -97,6 +97,8 @@ import kotlinx.coroutines.supervisorScope
 import androidx.compose.animation.Crossfade
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -169,7 +171,7 @@ private sealed interface DetailState {
     data class Ready(val value: SeriesDetail) : DetailState
 }
 private suspend fun readApi(provider: String, endpoint: String, sourcePath: String, episode: Int? = null): JSONObject? = withContext(Dispatchers.IO) {
-    if (provider !in listOf("netshort", "shortmax", "flickreels", "reelshort", "moboreels", "sereal", "wetv") || endpoint !in listOf("detail", "playback")) return@withContext null
+    if (provider !in listOf("netshort", "shortmax", "flickreels", "reelshort", "moboreels", "sereal", "wetv") || endpoint !in listOf("detail", "playback", "poster") || (endpoint == "poster" && provider != "flickreels")) return@withContext null
     val query = Uri.Builder().appendQueryParameter("path", sourcePath).apply { if (episode != null) appendQueryParameter("episode", episode.toString()) }.build().encodedQuery
     var connection: HttpURLConnection? = null
     try {
@@ -610,6 +612,7 @@ class MainActivity : ComponentActivity() {
     var query by remember { mutableStateOf("") }
     var showHome by remember { mutableStateOf(true) }
     var showLibrary by remember { mutableStateOf(false) }
+    var showProfile by remember { mutableStateOf(false) }
     val homeScope = rememberCoroutineScope()
     var shortLoading by remember { mutableStateOf(false) }
     var wetvChannel by remember { mutableStateOf("collection") }
@@ -632,10 +635,12 @@ class MainActivity : ComponentActivity() {
     if (playing != null) { ReelPlayer(playing!!,language,onEpisodeIndex={episodeRange=it/50}) { playing = null }; return }
     BackHandler(enabled = selected != null) { selected = null }
     if (selected != null) { SeriesScreen(selected!!, language, selectedRange=episodeRange, onRangeChange={episodeRange=it}, onBack = { selected = null }, onOfficial = { title, url -> officialPage = title to url }, onPlay = { detail, page -> episodeRange=page/50;if (detail.source.provider == "wetv") playingWeTV = ReelSession(detail,page) else playing = ReelSession(detail, page) }); return }
+    BackHandler(enabled = showProfile) { showProfile=false;showHome=true }
+    if(showProfile) { GuestProfile(language,onBack={showProfile=false;showHome=true},onLibrary={showProfile=false;showLibrary=true},onArchive={showProfile=false;provider=platforms.first { it.id=="shortmax" };query="";state=CatalogState.Loading;showHome=false}); return }
     BackHandler(enabled = showLibrary) { showLibrary=false;showHome=true }
     if(showLibrary) { LibraryScreen(language,onBack={showLibrary=false;showHome=true},onOpen={ selected=it }); return }
     if(showHome) {
-        CinemaHome(language=language,onLanguage=onLanguage,onOpen={selected=it},onLibrary={showLibrary=true;showHome=false},onBrowse={source ->
+        CinemaHome(language=language,onLanguage=onLanguage,onOpen={selected=it},onLibrary={showLibrary=true;showHome=false},onProfile={showProfile=true;showHome=false},onBrowse={source ->
             provider=platforms.first { it.id==source };query="";state=CatalogState.Loading;showHome=false
         },shortLoading=shortLoading,onShort={candidate ->
             if(!shortLoading) { shortLoading=true;homeScope.launch {
@@ -837,7 +842,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
                     HorizontalPager(state=hero,modifier=Modifier.fillMaxWidth().padding(horizontal=18.dp).height(225.dp).clip(RoundedCornerShape(22.dp)).testTag("wetv-featured")) { index ->
                         val title=popular[index]
                         Box(Modifier.fillMaxSize().background(Panel).clickable {onOpen(title)}) {
-                            CinvoPosterImage(title.coverUrl,modifier=Modifier.fillMaxSize())
+                            CinvoPosterImage(rememberPosterUrl(title),modifier=Modifier.fillMaxSize())
                             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x33100B19),Color(0xEE100B19)))))
                             Column(Modifier.align(Alignment.BottomStart).padding(18.dp)) {
                                 Text(tr(language,"🔥 POPULER DI WETV","🔥 POPULAR ON WETV"),color=Cyan,fontSize=10.sp,fontWeight=FontWeight.Bold)
@@ -999,11 +1004,58 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
     }
 }
 
+@Composable private fun GuestProfile(language:AppLanguage,onBack:()->Unit,onLibrary:()->Unit,onArchive:()->Unit) {
+    val context=LocalContext.current
+    var share by remember { mutableStateOf(GlobalTrending.enabled(context)) }
+    Surface(Modifier.fillMaxSize(),color=Background) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp).testTag("guest-profile")) {
+            TextButton(onClick=onBack) { Text(tr(language,"‹ Kembali","‹ Back"),color=Cyan) }
+            Spacer(Modifier.height(14.dp))
+            Text(tr(language,"Profil Tamu","Guest profile"),fontSize=26.sp,fontWeight=FontWeight.Black,color=Color.White)
+            Text(tr(language,"Anda menggunakan CINVO sebagai tamu.","You are using CINVO as a guest."),color=Muted,fontSize=13.sp)
+            Spacer(Modifier.height(20.dp))
+            Button(onClick=onLibrary,modifier=Modifier.fillMaxWidth()) { Text(tr(language,"Pustaka saya","My library")) }
+            OutlinedButton(onClick=onArchive,modifier=Modifier.fillMaxWidth()) { Text(tr(language,"Arsip platform","Platform archive")) }
+            Spacer(Modifier.height(20.dp))
+            Text(tr(language,"Privasi Trending","Trending privacy"),color=Color.White,fontSize=17.sp,fontWeight=FontWeight.Bold)
+            Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                Text(tr(language,"Bagikan pemutaran anonim","Share anonymous plays"),modifier=Modifier.weight(1f),color=Color.White,fontSize=13.sp)
+                Switch(checked=share,onCheckedChange={share=it;GlobalTrending.setEnabled(context,it)},modifier=Modifier.testTag("profile-trending-switch"))
+            }
+            Text(tr(language,"Trending menghitung perkiraan awal pemutaran, bukan penonton unik, selama 7 hari kalender UTC. ID judul dan penyedia dikirim; IP di-hash sementara untuk membatasi trafik. Matikan untuk tidak membagikan pemutaran berikutnya.","Trending estimates playback starts, not unique viewers, over 7 UTC calendar days. Title and provider IDs are sent; IP is temporarily hashed for rate limiting. Turn off to stop sharing future plays."),color=Muted,fontSize=11.sp,lineHeight=16.sp)
+        }
+    }
+}
+
+private object PosterLookup {
+    val gate=Semaphore(3)
+    val cached=java.util.concurrent.ConcurrentHashMap<String,String>()
+}
+@Composable private fun rememberPosterUrl(title:SourceTitle):String? {
+    var url by remember(title.key,title.coverUrl) { mutableStateOf(title.coverUrl ?: PosterLookup.cached[title.key]) }
+    LaunchedEffect(title.key,title.coverUrl) {
+        if(url==null && title.provider=="flickreels") {
+            val parsed=Uri.parse(title.sourceUrl)
+            if(parsed.scheme=="https" && parsed.host=="www.flickreels.net") {
+                PosterLookup.gate.withPermit {
+                    val cached=PosterLookup.cached[title.key]
+                    val json=if(cached==null) readApi("flickreels","poster",parsed.path.orEmpty()) else null
+                    val candidate=cached ?: json?.takeIf { it.optString("originalId")==title.sourceId }?.optString("coverUrl")
+                    val image=Uri.parse(candidate.orEmpty())
+                    if(image.scheme=="https" && image.host=="zshipubcf.farsunpteltd.com") { PosterLookup.cached[title.key]=candidate!!;url=candidate }
+                }
+            }
+        }
+    }
+    return url
+}
+
 @Composable private fun CinemaHome(
     language:AppLanguage,
     onLanguage:(AppLanguage)->Unit,
     onOpen:(SourceTitle)->Unit,
     onLibrary:()->Unit,
+    onProfile:()->Unit,
     onBrowse:(String)->Unit,
     shortLoading:Boolean,
     onShort:(SourceTitle)->Unit
@@ -1015,7 +1067,6 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
     var weekly by remember { mutableStateOf<List<GlobalTrend>?>(null) }
     var weeklyError by remember { mutableStateOf(false) }
     var weeklyRetry by remember { mutableIntStateOf(0) }
-    var shareTrending by remember { mutableStateOf(GlobalTrending.enabled(context)) }
     LaunchedEffect(Unit) {context.getSharedPreferences("cinvo_weekly_trending",0).edit().clear().apply()}
     LaunchedEffect(weeklyRetry) { weeklyError=false;weekly=GlobalTrending.load();weeklyError=weekly==null }
     LaunchedEffect(language) {
@@ -1075,14 +1126,10 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
                 Row(Modifier.fillMaxWidth().padding(start=20.dp,end=20.dp,top=16.dp),verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(tr(language,"🔥 Trending CINVO · Minggu ini","🔥 CINVO trending · This week"),fontSize=18.sp,fontWeight=FontWeight.Black,color=Color.White)
-                        Text(tr(language,"Pemutaran yang dibagikan pengguna CINVO · 7 hari kalender UTC","Shared anonymous CINVO plays · 7 UTC calendar days"),fontSize=10.sp,color=Muted)
-                        Text(tr(language,"Perkiraan, bukan jumlah penonton unik.","Approximate plays, not unique viewers."),fontSize=10.sp,color=Muted)
+                        Text(tr(language,"Perkiraan pemutaran bersama · 7 hari UTC","Approximate shared plays · 7 UTC days"),fontSize=10.sp,color=Muted)
                     }
                 }
-                TextButton(onClick={shareTrending=!shareTrending;GlobalTrending.setEnabled(context,shareTrending)},modifier=Modifier.padding(start=12.dp).testTag("trending-sharing")) {
-                    Text(if(shareTrending) tr(language,"Data pemutaran anonim: Aktif · Nonaktifkan","Anonymous play sharing: On · Turn off") else tr(language,"Data pemutaran anonim: Nonaktif · Aktifkan","Anonymous play sharing: Off · Turn on"),color=Cyan,fontSize=10.sp)
-                }
-                Text(tr(language,"Hanya ID judul dan penyedia dikirim; IP di-hash sementara untuk batas trafik.","Only title and provider IDs are sent; IP is temporarily hashed for rate limiting."),modifier=Modifier.padding(horizontal=20.dp),color=Muted,fontSize=10.sp,lineHeight=14.sp)
+                TextButton(onClick=onProfile,modifier=Modifier.padding(start=12.dp).testTag("trending-sharing")) { Text(tr(language,"Privasi & pengaturan","Privacy & settings"),color=Cyan,fontSize=10.sp) }
                 Spacer(Modifier.height(4.dp))
                 if(weeklyError) TextButton(onClick={weeklyRetry++},modifier=Modifier.padding(horizontal=12.dp)) {Text(tr(language,"Tren belum tersedia · Coba lagi","Trending unavailable · Retry"),color=Cyan)}
                 else if(weekly==null) Text(tr(language,"Memuat tren CINVO…","Loading CINVO trends…"),color=Muted,fontSize=12.sp,modifier=Modifier.padding(horizontal=20.dp,vertical=10.dp))
@@ -1147,6 +1194,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
                 }
                 HomeNavItem("▣",tr(language,"Arsip","Archive"),false) { onBrowse("shortmax") }
                 HomeNavItem("♡",tr(language,"Pustaka","Library"),false) { onLibrary() }
+                HomeNavItem("◉",tr(language,"Profil","Profile"),false) { onProfile() }
             }
         }
     }
@@ -1162,7 +1210,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
     val context=LocalContext.current
     Column(Modifier.width(114.dp).clip(RoundedCornerShape(14.dp)).background(Panel).clickable(onClick=onOpen)) {
         Box(Modifier.fillMaxWidth().height(147.dp)) {
-            CinvoPosterImage(title.coverUrl,modifier=Modifier.fillMaxSize(),onError={ if(title.coverUrl!=null) Diagnostics.send(context,"android_image_failure") })
+            CinvoPosterImage(rememberPosterUrl(title),modifier=Modifier.fillMaxSize(),onError={ if(title.coverUrl!=null) Diagnostics.send(context,"android_image_failure") })
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0xAA0D0B13)))))
             Text(title.provider.uppercase(),modifier=Modifier.align(Alignment.BottomStart).padding(7.dp),color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Black)
         }
@@ -1211,7 +1259,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
     val context=LocalContext.current
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Panel).clickable(onClick=onOpen)) {
         Box(Modifier.fillMaxWidth().height(210.dp).background(Brush.linearGradient(listOf(Color(0xFF322352),Color(0xFF692E5D))))) {
-            CinvoPosterImage(title.coverUrl,modifier=Modifier.fillMaxSize(),onError={ if(title.coverUrl!=null) Diagnostics.send(context,"android_image_failure") })
+            CinvoPosterImage(rememberPosterUrl(title),modifier=Modifier.fillMaxSize(),onError={ if(title.coverUrl!=null) Diagnostics.send(context,"android_image_failure") })
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent,Color(0xB80D0B13)))))
             Text((platforms.firstOrNull { it.id==title.provider }?.display ?: title.provider).uppercase()+if(title.provider=="wetv") (title.category?.let { " · "+it.uppercase() } ?: "") else " · SHORT DRAMA",modifier=Modifier.align(Alignment.BottomStart).padding(10.dp),fontSize=8.sp,color=Color.White,letterSpacing=.4.sp,fontWeight=FontWeight.Bold)
         }
@@ -1272,7 +1320,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal=20.dp, vertical=12.dp),horizontalArrangement=Arrangement.spacedBy(18.dp)) {
                     Box(Modifier.width(115.dp).height(170.dp).clip(RoundedCornerShape(18.dp)).background(Panel)) {
-                        CinvoPosterImage(title.coverUrl,modifier=Modifier.fillMaxSize())
+                        CinvoPosterImage(rememberPosterUrl(title),modifier=Modifier.fillMaxSize())
                     }
                     Column(Modifier.weight(1f)) {
                         Text(if(title.provider=="wetv") "CINVO  ·  WETV" else "CINVO  ·  SHORT DRAMA",color=Pink,fontSize=10.sp,fontWeight=FontWeight.Bold,letterSpacing=.8.sp)

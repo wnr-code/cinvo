@@ -16,6 +16,7 @@ export function parseFlickreelsDetail(html,expectedId,expectedNumber=1){
   for(const ix of rawList.slice(0,1000)){let ch=ref(ix);if(!ch||typeof ch!=='object')continue;const id=String(ref(ch.chapter_id)??''),number=ref(ch.chapter_num),lock=ref(ch.is_lock);if(!/^[0-9]{1,30}$/.test(id)||!Number.isSafeInteger(number)||number<1||seen.has(id))continue;seen.add(id);episodes.push({originalId:id,number,locked:lock===1?true:lock===0?false:null})}
   if(!episodes.length)return null;
   const intro=ref(obj.introduce),result={provider:'flickreels',originalId:expectedId,title:title.trim().slice(0,240),synopsis:typeof intro==='string'?intro.slice(0,4000):'',episodes};
+  try {const cover=new URL(ref(obj.cover));if(cover.protocol==='https:' && cover.hostname==='zshipubcf.farsunpteltd.com' && !cover.username && !cover.password && !cover.port)result.coverUrl=cover.href}catch{}
   const episode=episodes.find(e=>e.number===expectedNumber);
   if(episode?.locked===false){
    for(const candidate of table){

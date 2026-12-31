@@ -1,3 +1,4 @@
+import {netshortMetadata} from "./source-cover-metadata.mjs";
 
 
 const ORIGIN = 'https://netshort.com';
@@ -24,7 +25,7 @@ export function createAnchorHandler(language='en') {
       const candidate = {id:match[2], href, text:'', coverUrl:null, alt:''};
       current = candidate;
       element.onEndTag(() => {
-        const title = decodeEntities(candidate.text || candidate.alt).replace(/\s+/g,' ').trim();
+        const title = decodeEntities(candidate.alt || candidate.text).replace(/\s+/g,' ').trim();
         const existing = items.get(candidate.id);
         if (title && title.length <= 240 && !existing) {
           items.set(candidate.id, {provider:'netshort',originalId:candidate.id,title,sourceUrl:ORIGIN+candidate.href,...(candidate.coverUrl ? {coverUrl:candidate.coverUrl} : {})});
@@ -68,10 +69,13 @@ export async function getNetshortCatalog(fetcher = fetch, Rewriter = globalThis.
     for (;;) { const {done,value} = await reader.read(); if (done) break; size += value.byteLength; if (size > MAX_HTML_BYTES) { await reader.cancel(); return {error:'provider_response_too_large'}; } chunks.push(value); }
     const bytes = new Uint8Array(size); let offset=0; for (const part of chunks) {bytes.set(part,offset);offset+=part.byteLength;}
     phase = 'parse';
-    const handler = createAnchorHandler(language);
-    const rewritten = new Rewriter().on('a[href]', handler).on('a[href] img', {element: element => handler.image(element)}).transform(new Response(bytes,{headers:{'content-type':'text/html; charset=utf-8'}}));
+    const handler = createAnchorHandler(language),scripts=[];let script='';
+    const scriptHandler={element(element){script='';element.onEndTag(()=>{if(script.length<=500000)scripts.push(script)})},text(chunk){if(script.length<=500000)script+=chunk.text}};
+    const rewritten = new Rewriter().on('a[href]', handler).on('a[href] img', {element: element => handler.image(element)}).on('script',scriptHandler).transform(new Response(bytes,{headers:{'content-type':'text/html; charset=utf-8'}}));
     await rewritten.arrayBuffer();
+    const metadata=netshortMetadata(scripts,language);
     const items = Array.from(handler.items.values());
+    for(const item of items) {const row=metadata.get(item.originalId);if(row){item.title=row.title;item.coverUrl=row.cover}}
     return items.length ? {provider:'netshort',items} : {error:'provider_empty_or_changed'};
   } catch (error) { const message = String(error?.message || '').toLowerCase(); const kind = error?.name === 'AbortError' ? 'timeout' : message.includes('redirect') ? 'redirect_error' : message.includes('fetch') ? 'fetch_error' : 'upstream_failure'; return {error:'provider_unavailable', phase, kind}; }
   finally { clearTimeout(timeout); }

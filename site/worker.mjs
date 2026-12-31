@@ -122,6 +122,18 @@ export default { async scheduled(controller,env,ctx) { ctx.waitUntil(flushReport
     const status=result.error==='invalid_path'||result.error==='invalid_episode'?400:result.error==='episode_not_found'?404:result.error==='source_locked'||result.error==='access_unknown'?403:result.error?503:200;
     return Response.json(result,{status,headers:{"Cache-Control":"no-store"}});
   }
+  if (url.pathname === "/api/v1/providers/flickreels/poster") {
+    if(request.method!=="GET")return new Response("Method Not Allowed",{status:405,headers:{Allow:"GET"}});
+    const path=url.searchParams.get('path')||'';
+    if(!/^\/(?:id\/)?playlist\/[a-z0-9-]{1,200}\/[0-9]{1,30}\/episode-1\/?$/i.test(path)) return Response.json({error:'invalid_path'},{status:400,headers:{"Cache-Control":"no-store"}});
+    const cache=globalThis.caches?.default,keyUrl=new URL('https://cinvo.zevo.biz.id/_flickreels-poster-v1');keyUrl.searchParams.set('path',path);const key=new Request(keyUrl);
+    if(cache){try{const hit=await cache.match(key);if(hit)return hit}catch{}}
+    const result=await getFlickreelsDetail(path);
+    if(result.error || !result.coverUrl)return Response.json({error:result.error||'poster_unavailable'},{status:503,headers:{"Cache-Control":"no-store"}});
+    const response=Response.json({provider:'flickreels',originalId:result.originalId,coverUrl:result.coverUrl},{headers:{"Cache-Control":"public, max-age=86400"}});
+    if(cache && ctx?.waitUntil)ctx.waitUntil(cache.put(key,response.clone()).catch(()=>{}));
+    return response;
+  }
   if (url.pathname === "/api/v1/providers/flickreels/detail") {
     if (request.method !== "GET") return new Response("Method Not Allowed", {status:405,headers:{Allow:"GET"}});
     const result=await getFlickreelsDetail(url.searchParams.get('path'));

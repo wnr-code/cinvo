@@ -1,3 +1,4 @@
+import {flickreelsCovers as extractFlickreelsCovers,netshortMetadata} from "./source-cover-metadata.mjs";
 const SOURCES=Object.freeze({
  netshort:{origin:'https://netshort.com',scope:'div.mb-10',headings:{id:['Drama Populer'],en:['Trending Now']},path:{id:'/id/',en:'/'}},
  moboreels:{origin:'https://www.moboreels.com',scope:'div.home-list',headings:{id:['Seri Populer'],en:['Popular Series']},path:{id:'/id/',en:'/'}},
@@ -46,7 +47,7 @@ export async function getProviderTrending(provider,language='id',fetcher=fetch,R
    const target=new URL(location,next);if(target.origin!==config.origin || target.username || target.password)return {provider,error:'provider_unavailable'};next=target.href;
   }
   if(!response?.ok || !response.body || response.redirected)return {provider,error:'provider_unavailable'};
-  let scope=null,current=null,heading=null,verified=false;const items=new Map();
+  let scope=null,current=null,heading=null,verified=false,nuxt='',script='';const items=new Map(),scripts=[];
   const container={element(e){const target={ranked:false};scope=target;e.onEndTag(()=>{if(scope===target)scope=null})}};
   const h2={element(e){if(!scope)return;const state={text:'',scope};heading=state;e.onEndTag(()=>{if(state.scope===scope && config.headings[language].some(label=>state.text.includes(label))){scope.ranked=true;verified=true}if(heading===state)heading=null})},text(c){if(heading)heading.text+=c.text}};
   const anchor={element(e){
@@ -58,7 +59,10 @@ export async function getProviderTrending(provider,language='id',fetcher=fetch,R
    e.onEndTag(()=>{const title=(target.title||target.text).replace(/\s+/g,' ').trim().slice(0,240);if(title && !items.has(target.id)){const item={provider,originalId:target.id,title,sourceUrl:config.origin+target.href};if(target.cover)item.coverUrl=target.cover;items.set(target.id,item)}if(current===target)current=null})
   },text(c){if(current && current.text.length<500)current.text+=c.text}};
   const image={element(e){if(!current)return;current.title=(e.getAttribute('alt')||'').trim();try{const u=new URL(e.getAttribute('src'));const hosts=provider==='netshort'?['awscover.netshort.com']:provider==='moboreels'?['video-cdn3.cdreader.com']:['zshipubcf.farsunpteltd.com'];if(u.protocol==='https:'&&hosts.includes(u.hostname)&&!u.username&&!u.password&&!u.port)current.cover=u.href}catch{}}};
-  await new Rewriter().on(config.scope,container).on('h2',h2).on('a[href]',anchor).on('a[href] img',image).transform(response).arrayBuffer();
+  const scriptHandler={element(e){script='';e.onEndTag(()=>{if(script.length<=500000)scripts.push(script)})},text(c){if(script.length<=500000)script+=c.text}};
+  await new Rewriter().on(config.scope,container).on('h2',h2).on('a[href]',anchor).on('a[href] img',image).on('script',scriptHandler).on('script[id="__NUXT_DATA__"]',{text(c){if(nuxt.length<=1000000)nuxt+=c.text}}).transform(response).arrayBuffer();
+  if(provider==='flickreels') {const covers=extractFlickreelsCovers(nuxt);for(const item of items.values()){const cover=covers.get(item.originalId);if(cover)item.coverUrl=cover}}
+  if(provider==='netshort') {const metadata=netshortMetadata(scripts,language);for(const item of items.values()){const row=metadata.get(item.originalId);if(row){item.title=row.title;item.coverUrl=row.cover}}}
   return verified&&items.size?{provider,items:[...items.values()],catalogSource:'official_trending'}:{provider,error:'provider_ranking_unverified'};
  } catch {return {provider,error:'provider_unavailable'}} finally{clearTimeout(timer)}
 }

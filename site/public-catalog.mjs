@@ -1,3 +1,4 @@
+import {flickreelsCovers as extractFlickreelsCovers} from "./source-cover-metadata.mjs";
 import { decodeEntities } from './netshort-catalog.mjs';
 const CONFIG = Object.freeze({
   shortmax:{origin:'https://www.shorttv.live',prefix:'/drama/',homePath:'/id/',imageHosts:['akamai-static.shorttv.live','shortweb-banner.shorttv.live']},
@@ -52,9 +53,10 @@ export async function getPublicCatalog(provider,fetcher=fetch,Rewriter=globalThi
     const reader=upstream.body.getReader();const parts=[];let size=0;
     for(;;){const{done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>2000000){await reader.cancel();return {error:'provider_response_too_large'}}parts.push(value)}
     const bytes=new Uint8Array(size);let offset=0;for(const p of parts){bytes.set(p,offset);offset+=p.byteLength}
-    const handler=createPublicCatalogHandler(provider);
-    const output=new Rewriter().on('a[href]',handler).on('a[href] img',{element:e=>handler.image(e)}).transform(new Response(bytes,{headers:{'content-type':'text/html; charset=utf-8'}}));
+    const handler=createPublicCatalogHandler(provider);let nuxt='';
+    const output=new Rewriter().on('a[href]',handler).on('a[href] img',{element:e=>handler.image(e)}).on('script[id="__NUXT_DATA__"]',{text(c){if(nuxt.length<=1000000)nuxt+=c.text}}).transform(new Response(bytes,{headers:{'content-type':'text/html; charset=utf-8'}}));
     await output.arrayBuffer();const items=Array.from(handler.items.values());
+    if(provider==='flickreels') {const covers=extractFlickreelsCovers(nuxt);for(const item of items){const cover=covers.get(item.originalId);if(cover)item.coverUrl=cover}}
     return items.length?{provider,items}:{error:'provider_empty_or_changed'};
   }catch{return {error:'provider_unavailable'}}finally{clearTimeout(timer)}
 }
