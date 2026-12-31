@@ -22,6 +22,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -49,6 +50,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -600,6 +602,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable private fun CinvoApp(language:AppLanguage, onLanguage:(AppLanguage)->Unit) {
+    val homeContext=LocalContext.current
     var state by remember { mutableStateOf<CatalogState>(CatalogState.Loading) }
     var provider by remember { mutableStateOf(platforms.first { it.id == "netshort" }) }
     var pickerOpen by remember { mutableStateOf(false) }
@@ -616,15 +619,19 @@ class MainActivity : ComponentActivity() {
     var episodeRange by remember(selected?.key) { mutableIntStateOf(0) }
     var playing by remember { mutableStateOf<ReelSession?>(null) }
     var playingWeTV by remember { mutableStateOf<ReelSession?>(null) }
-    var officialPage by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var officialPage by remember { mutableStateOf<Pair<SourceTitle, String>?>(null) }
     BackHandler(enabled = officialPage != null) { officialPage = null }
-    if (officialPage != null) { ArchivedOfficialPlayer(officialPage!!.first, officialPage!!.second, language) { officialPage = null }; return }
+    if (officialPage != null) {
+        val page=officialPage!!
+        ArchivedOfficialPlayer(page.first.provider,page.second,language,onPlaybackReady={GlobalTrending.record(homeContext,page.first.provider,page.first.sourceId)}) { officialPage = null }
+        return
+    }
     BackHandler(enabled = playingWeTV != null) { playingWeTV = null }
     if (playingWeTV != null) { WeTVSessionPlayer(playingWeTV!!,language,onEpisodeIndex={episodeRange=it/50}) { playingWeTV = null }; return }
     BackHandler(enabled = playing != null) { playing = null }
     if (playing != null) { ReelPlayer(playing!!,language,onEpisodeIndex={episodeRange=it/50}) { playing = null }; return }
     BackHandler(enabled = selected != null) { selected = null }
-    if (selected != null) { SeriesScreen(selected!!, language, selectedRange=episodeRange, onRangeChange={episodeRange=it}, onBack = { selected = null }, onOfficial = { title, url -> officialPage = title.provider to url }, onPlay = { detail, page -> episodeRange=page/50;if (detail.source.provider == "wetv") playingWeTV = ReelSession(detail,page) else playing = ReelSession(detail, page) }); return }
+    if (selected != null) { SeriesScreen(selected!!, language, selectedRange=episodeRange, onRangeChange={episodeRange=it}, onBack = { selected = null }, onOfficial = { title, url -> officialPage = title to url }, onPlay = { detail, page -> episodeRange=page/50;if (detail.source.provider == "wetv") playingWeTV = ReelSession(detail,page) else playing = ReelSession(detail, page) }); return }
     BackHandler(enabled = showLibrary) { showLibrary=false;showHome=true }
     if(showLibrary) { LibraryScreen(language,onBack={showLibrary=false;showHome=true},onOpen={ selected=it }); return }
     if(showHome) {
@@ -1005,7 +1012,12 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
     val catalogs=remember(language) { mutableStateMapOf<String,CatalogState>() }
     val trends=remember(language) { mutableStateMapOf<String,CatalogState>() }
     val context=LocalContext.current
-    val weekly=remember { WeeklyTrending(context).ranked().map { it.entry }.map { SourceTitle(it.provider,it.id,it.title,it.sourceUrl,null,it.coverUrl) } }
+    var weekly by remember { mutableStateOf<List<GlobalTrend>?>(null) }
+    var weeklyError by remember { mutableStateOf(false) }
+    var weeklyRetry by remember { mutableIntStateOf(0) }
+    var shareTrending by remember { mutableStateOf(GlobalTrending.enabled(context)) }
+    LaunchedEffect(Unit) {context.getSharedPreferences("cinvo_weekly_trending",0).edit().clear().apply()}
+    LaunchedEffect(weeklyRetry) { weeklyError=false;weekly=GlobalTrending.load();weeklyError=weekly==null }
     LaunchedEffect(language) {
         sources.forEach { catalogs[it.id]=CatalogState.Loading;trends[it.id]=CatalogState.Loading }
         supervisorScope { sources.forEach { source ->
@@ -1014,6 +1026,8 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
             if(source.id=="wetv") launch { trends[source.id]=loadProviderCatalog("wetv",language,"all","all",0) }
         } }
     }
+    val knownTitles=sources.flatMap { source -> (catalogs[source.id] as? CatalogState.Ready)?.titles.orEmpty()+(trends[source.id] as? CatalogState.Ready)?.titles.orEmpty() } + remember(context) {LocalLibrary(context).read("history").map { SourceTitle(it.provider,it.id,it.title,it.sourceUrl,null,it.coverUrl) }}
+    val knownById=knownTitles.associateBy { it.key }
     val featured= sources.flatMap { (catalogs[it.id] as? CatalogState.Ready)?.titles.orEmpty().take(20) }.filter { it.coverUrl!=null }.distinctBy { it.key }
     var currentKey by remember(language) { mutableStateOf<String?>(null) }
     LaunchedEffect(featured.map { it.key }) {
@@ -1060,15 +1074,24 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
             item(key="weekly-trending") {
                 Row(Modifier.fillMaxWidth().padding(start=20.dp,end=20.dp,top=16.dp),verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(tr(language,"🔥 Trending CINVO · Minggu ini","🔥 CINVO trending · This week"),fontSize=18.sp,fontWeight=FontWeight.Black)
-                        Text(tr(language,"Berdasarkan tontonan di perangkat ini, 7 hari terakhir","Based on plays on this device over the last 7 days"),fontSize=10.sp,color=Muted)
+                        Text(tr(language,"🔥 Trending CINVO · Minggu ini","🔥 CINVO trending · This week"),fontSize=18.sp,fontWeight=FontWeight.Black,color=Color.White)
+                        Text(tr(language,"Pemutaran anonim seluruh pengguna · 7 hari kalender UTC","Anonymous plays across CINVO · 7 UTC calendar days"),fontSize=10.sp,color=Muted)
+                        Text(tr(language,"Perkiraan, bukan jumlah penonton unik.","Approximate plays, not unique viewers."),fontSize=10.sp,color=Muted)
                     }
                 }
-                Spacer(Modifier.height(10.dp))
-                if(weekly.isEmpty()) Text(tr(language,"Mulai menonton untuk melihat tren pribadimu.","Start watching to see your personal trends."),color=Muted,fontSize=12.sp,modifier=Modifier.padding(horizontal=20.dp,vertical=10.dp))
+                TextButton(onClick={shareTrending=!shareTrending;GlobalTrending.setEnabled(context,shareTrending)},modifier=Modifier.padding(start=12.dp).testTag("trending-sharing")) {
+                    Text(if(shareTrending) tr(language,"Data pemutaran anonim: Aktif · Nonaktifkan","Anonymous play sharing: On · Turn off") else tr(language,"Data pemutaran anonim: Nonaktif · Aktifkan","Anonymous play sharing: Off · Turn on"),color=Cyan,fontSize=10.sp)
+                }
+                Text(tr(language,"Hanya ID judul dan penyedia dikirim; IP di-hash sementara untuk batas trafik.","Only title and provider IDs are sent; IP is temporarily hashed for rate limiting."),modifier=Modifier.padding(horizontal=20.dp),color=Muted,fontSize=10.sp,lineHeight=14.sp)
+                Spacer(Modifier.height(4.dp))
+                if(weeklyError) TextButton(onClick={weeklyRetry++},modifier=Modifier.padding(horizontal=12.dp)) {Text(tr(language,"Tren belum tersedia · Coba lagi","Trending unavailable · Retry"),color=Cyan)}
+                else if(weekly==null) Text(tr(language,"Memuat tren CINVO…","Loading CINVO trends…"),color=Muted,fontSize=12.sp,modifier=Modifier.padding(horizontal=20.dp,vertical=10.dp))
+                else if(weekly!!.isEmpty()) Text(tr(language,"Belum ada data tontonan bersama minggu ini.","No shared viewing data this week yet."),color=Muted,fontSize=12.sp,modifier=Modifier.padding(horizontal=20.dp,vertical=10.dp))
                 else LazyRow(contentPadding=PaddingValues(horizontal=18.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),modifier=Modifier.testTag("cinvo-weekly-trending")) {
-                    items(weekly.take(20).withIndex().toList(),key={it.value.key}) { (index,title) ->
-                        Box {MiniPoster(title,language){onOpen(title)};Text("${index+1}",modifier=Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha=.8f)).padding(horizontal=7.dp,vertical=3.dp),color=Color.White,fontWeight=FontWeight.Black,fontSize=13.sp)}
+                    items(weekly!!.take(20).withIndex().toList(),key={it.value.provider+":"+it.value.id}) { (index,ranked) ->
+                        val title=knownById[ranked.provider+":"+ranked.id]
+                        if(title!=null) RankedPoster(title,index+1,language){onOpen(title)}
+                        else RankedUnknownPoster(ranked.provider,index+1,language)
                     }
                 }
             }
@@ -1088,7 +1111,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
                         Text(tr(language,"🔥 Populer menurut ","🔥 Popular on ")+source.display,modifier=Modifier.padding(horizontal=20.dp),fontSize=12.sp,fontWeight=FontWeight.Bold,color=Color.White)
                         Spacer(Modifier.height(8.dp))
                         LazyRow(contentPadding=PaddingValues(horizontal=18.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),modifier=Modifier.fillMaxWidth().testTag("trending-"+source.id)) {
-                            items(ranked.take(20),key={it.key}) { title -> MiniPoster(title,language){onOpen(title)} }
+                            items(ranked.take(20).withIndex().toList(),key={it.value.key}) { (index,title) -> RankedPoster(title,index+1,language){onOpen(title)} }
                         }
                     }
                     Spacer(Modifier.height(10.dp))
@@ -1144,6 +1167,43 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
             Text(title.provider.uppercase(),modifier=Modifier.align(Alignment.BottomStart).padding(7.dp),color=Color.White,fontSize=8.sp,fontWeight=FontWeight.Black)
         }
         Text(title.title,modifier=Modifier.padding(horizontal=8.dp,vertical=7.dp),fontSize=10.sp,lineHeight=13.sp,fontWeight=FontWeight.SemiBold,maxLines=2,minLines=2,overflow=TextOverflow.Ellipsis,color=Color.White)
+    }
+}
+
+@Composable private fun RankedPoster(title:SourceTitle,rank:Int,language:AppLanguage,onOpen:()->Unit) {
+    Box(Modifier.width(142.dp).testTag("ranking-$rank")) {
+        Box(Modifier.align(Alignment.CenterEnd)) { MiniPoster(title,language,onOpen) }
+        RankOutline(rank,Modifier.align(Alignment.BottomStart))
+    }
+}
+
+@Composable private fun RankOutline(rank:Int,modifier:Modifier=Modifier) {
+    Canvas(modifier.width(78.dp).height(142.dp)) {
+            val text=rank.toString()
+            val paint=android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                typeface=android.graphics.Typeface.create("sans-serif-condensed",android.graphics.Typeface.BOLD)
+                textSize=if(rank<10) 104.sp.toPx() else 79.sp.toPx()
+                strokeJoin=android.graphics.Paint.Join.ROUND
+                strokeWidth=2.5.dp.toPx()
+            }
+            val baseline=size.height-9.dp.toPx()
+            paint.style=android.graphics.Paint.Style.STROKE
+            paint.color=android.graphics.Color.WHITE
+            drawContext.canvas.nativeCanvas.drawText(text,3.dp.toPx(),baseline,paint)
+            paint.style=android.graphics.Paint.Style.FILL
+            paint.color=android.graphics.Color.rgb(20,17,27)
+            drawContext.canvas.nativeCanvas.drawText(text,3.dp.toPx(),baseline,paint)
+        }
+}
+
+@Composable private fun RankedUnknownPoster(provider:String,rank:Int,language:AppLanguage) {
+    Box(Modifier.width(142.dp).height(190.dp).testTag("ranking-$rank")) {
+        Column(Modifier.align(Alignment.CenterEnd).width(114.dp).fillMaxHeight().clip(RoundedCornerShape(14.dp)).background(Panel).padding(10.dp),verticalArrangement=Arrangement.Bottom) {
+            Text(provider.uppercase(),color=Cyan,fontSize=10.sp,fontWeight=FontWeight.Bold)
+            Spacer(Modifier.height(5.dp))
+            Text(tr(language,"Judul belum tersedia di katalog ini","Title not available in this catalog"),color=Color.White,fontSize=11.sp,lineHeight=14.sp)
+        }
+        RankOutline(rank,Modifier.align(Alignment.BottomStart))
     }
 }
 
@@ -1330,7 +1390,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
     }
 }
 
-@Composable private fun ArchivedOfficialPlayer(provider: String, url: String, language: AppLanguage, onBack: () -> Unit) {
+@Composable private fun ArchivedOfficialPlayer(provider: String, url: String, language: AppLanguage, onPlaybackReady:()->Unit, onBack: () -> Unit) {
     val safeUrl = remember(provider, url) {
         val uri = Uri.parse(url)
         val expectedHost = when (provider) { "shortmax" -> "www.shorttv.live"; "reelshort" -> "www.reelshort.com"; else -> "" }
@@ -1354,7 +1414,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
             view.evaluateJavascript("window.__cinvoSetFocus?.(true)",null)
         }
     }
-    OfficialPreparationWatcher(currentOfficialView,preparing,attempt,onReady={preparing=false},onSlow={slow=true})
+    OfficialPreparationWatcher(currentOfficialView,preparing,attempt,onReady={preparing=false;onPlaybackReady()},onSlow={slow=true})
     DisposableEffect(activity) {
         val controller=activity?.window?.let { WindowCompat.getInsetsController(it,it.decorView) }
         controller?.hide(WindowInsetsCompat.Type.systemBars())
@@ -1457,7 +1517,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
                 EpisodeHistory(context).record(session.detail.source.provider,session.detail.source.sourceId,it.id)
                 val entry=LibraryEntry(session.detail.source.provider,session.detail.source.sourceId,session.detail.source.title,session.detail.source.sourceUrl,session.detail.source.coverUrl,it.number)
                 LocalLibrary(context).add("history",entry)
-                WeeklyTrending(context).record(entry)
+                GlobalTrending.record(context,entry.provider,entry.id)
             }
         },onSwipeEpisode={direction -> page=(page+direction).coerceIn(0,session.detail.episodes.lastIndex);onEpisodeIndex(page) },onOfficialEpisode={officialUrl ->
             fun parts(value:String): Pair<String?,String?> {
@@ -2245,7 +2305,7 @@ private data class SubtitleTranslationConfig(val source: String, val target: Str
                     EpisodeHistory(context).record(detail.source.provider,detail.source.sourceId,episode.id)
                     val entry=LibraryEntry(detail.source.provider,detail.source.sourceId,detail.source.title,detail.source.sourceUrl,detail.source.coverUrl,episode.number)
                     LocalLibrary(context).add("history",entry)
-                    WeeklyTrending(context).record(entry)
+                    GlobalTrending.record(context,entry.provider,entry.id)
                     recorded=true
                 }
                 delay(1000)

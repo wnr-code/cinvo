@@ -34,10 +34,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.After
+import org.junit.Before
 import androidx.test.platform.app.InstrumentationRegistry
 
 class HomeScreenTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @Before fun disableTrendingTelemetry() { GlobalTrending.setEnabled(InstrumentationRegistry.getInstrumentation().targetContext,false) }
     @After fun resetLanguagePreference() {
         InstrumentationRegistry.getInstrumentation().targetContext.getSharedPreferences("cinvo_settings", 0).edit().clear().commit()
     }
@@ -353,12 +355,9 @@ class HomeScreenTest {
 
     }
     @Test fun longWeTVEpisodeRangesSurviveReturningFromPlayer() {
-        val weekly=WeeklyTrending(compose.activity)
-        val sample=LibraryEntry("wetv","trend-test","Trend test","https://wetv.vip/id/play/trendtestid1",null)
-        val now=System.currentTimeMillis()
-        weekly.record(sample,now-8L*24*60*60*1000)
-        weekly.record(sample,now)
-        assertTrue(weekly.ranked(now).first { it.entry.id=="trend-test" }.plays==1)
+        val parsed=GlobalTrending.parse("""{"items":[{"provider":"wetv","originalId":"0qgqd4kcd9ajxrs","plays":3},{"provider":"netshort","originalId":"123456789","plays":2}]}""")
+        assertTrue(parsed.size==2 && parsed[0].provider=="wetv" && parsed[1].provider=="netshort")
+        assertTrue(!GlobalTrending.enabled(compose.activity))
         openNetshort()
         compose.onNodeWithText("NetShort · ",substring=true).performClick()
         compose.onNodeWithTag("platform-picker-list").performScrollToNode(hasText("WeTV",substring=false))
