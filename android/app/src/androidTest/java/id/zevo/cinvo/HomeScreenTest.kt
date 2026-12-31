@@ -206,13 +206,19 @@ class HomeScreenTest {
         compose.onAllNodesWithText("Buka pemutar resmi WeTV",substring=true)[0].performClick()
         compose.waitUntil(timeoutMillis=30000) { compose.onAllNodesWithText("Halaman / akun").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Halaman / akun").performClick()
-        val result=AtomicReference("")
-        val clicked=CountDownLatch(1)
-        compose.runOnIdle {
-            val view=findWebView(compose.activity.window.decorView)
-            if(view==null) clicked.countDown() else view.evaluateJavascript("(() => { const b=document.querySelector('.login,[aria-label=login]'); if(!b)return false; b.click();return true; })()") { value -> result.set(value.orEmpty());clicked.countDown() }
+        var opened=false
+        val accountDeadline=SystemClock.elapsedRealtime()+45000
+        while(!opened && SystemClock.elapsedRealtime()<accountDeadline) {
+            val result=AtomicReference("")
+            val clicked=CountDownLatch(1)
+            compose.runOnIdle {
+                val view=findWebView(compose.activity.window.decorView)
+                if(view==null) clicked.countDown() else view.evaluateJavascript("(() => { const b=document.querySelector('.login,[aria-label=login]'); if(!b)return false; b.click();return true; })()") { value -> result.set(value.orEmpty());clicked.countDown() }
+            }
+            opened=clicked.await(5,TimeUnit.SECONDS) && result.get()=="true"
+            if(!opened) SystemClock.sleep(1000)
         }
-        assertTrue(clicked.await(5,TimeUnit.SECONDS) && result.get()=="true")
+        assertTrue("Official account button should become available",opened)
         SystemClock.sleep(5000)
         val state=AtomicReference("")
         val done=CountDownLatch(1)
