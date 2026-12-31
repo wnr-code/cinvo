@@ -33,7 +33,7 @@ internal object OfficialPlayerLayout {
             else -> return null
         }
         val promo = when(provider) {
-            "wetv" -> ".wetv-m-banner,.sidebar__download,.download__wrapper,.footerForMobile,.wetv-shell-footer--mobile,footer"
+            "wetv" -> ".wetv-m-banner,.sidebar__download,.download__wrapper,.download-tips,.footerForMobile,.wetv-shell-footer--mobile,footer"
             "shortmax" -> ".download-bottom"
             else -> "footer,[class*=\"Footer_footer\"],[class*=\"DownloadBanner\"],[class*=\"downloadBanner\"],[class*=\"appBanner\"]"
         }

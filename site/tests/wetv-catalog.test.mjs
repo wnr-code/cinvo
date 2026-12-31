@@ -163,3 +163,11 @@ test('WeTV detail rejects unaligned or foreign ordered metadata',async()=>{
   assert.deepEqual(result.episodes.map(e=>e.number),[1,2]);
  }
 });
+test('WeTV access labels require consistent verified source statuses and remain separate from entitlement',async()=>{
+ const id='nmrrmu3fs9sldn4';
+ const entries=[{id:'abcdefghij1',episode:'01',default_pay_status:8,isFree:true},{id:'abcdefghij2',episode:'02',default_pay_status:6,isFree:false},{id:'abcdefghij3',episode:'03',default_pay_status:9,isFree:false},{id:'abcdefghij4',episode:'04',default_pay_status:9,isFree:true},{id:'abcdefghij5',episode:'05',isFree:false}];
+ const script='self.__next_f.push('+JSON.stringify([1,'16:'+JSON.stringify(['$','$x',null,{cid:id,episodes:entries}])+'\n'])+')';
+ const result=await getWeTVDetail('/id/play/'+id,async()=>response('<script>'+script+'</script>'),FakeHTMLRewriter);
+ assert.deepEqual(result.episodes.map(x=>x.access??null),['free','vip','rent',null,null]);
+ assert.ok(result.episodes.every(x=>x.locked===null));
+});

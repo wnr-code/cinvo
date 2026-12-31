@@ -211,6 +211,14 @@ export async function getWeTVCatalog(fetcher = fetch, Rewriter = globalThis.HTML
   return {provider:'wetv',items,catalogSource:'live'};
 }
 
+function episodeAccess(entry) {
+  const status=entry?.default_pay_status;
+  if(status===8 && entry.isFree===true) return 'free';
+  if(status===6 && entry.isFree===false) return 'vip';
+  if(status===9 && entry.isFree===false) return 'rent';
+  return null;
+}
+
 export async function getWeTVDetail(value, fetcher = fetch, Rewriter = globalThis.HTMLRewriter) {
   const path = safePath(value,'detail');
   if (!path) return {provider:'wetv',error:'invalid_path'};
@@ -276,9 +284,13 @@ export async function getWeTVDetail(value, fetcher = fetch, Rewriter = globalThi
             const id = typeof entry?.id === 'string' ? entry.id : '';
             const rawNumber = String(entry?.episode ?? '');
             const number = /^[0-9]{1,4}$/.test(rawNumber) ? Number(rawNumber) : 0;
-            if (!/^[a-z0-9]{8,40}$/i.test(id) || number < 1 || seenNumbers.has(number) || episodes.has(id) || /trailer/i.test(String(entry.title || ''))) continue;
+            if (!/^[a-z0-9]{8,40}$/i.test(id) || number < 1 || /trailer/i.test(String(entry.title || ''))) continue;
+            const access=episodeAccess(entry);
+            const existing=episodes.get(id);
+            if(existing) { if(existing.number===number && access) existing.access=access; continue; }
+            if(seenNumbers.has(number)) continue;
             seenNumbers.add(number);
-            episodes.set(id,{originalId:id,number,title:cleanText(entry.title) || 'Episode ' + number,locked:null,url:ORIGIN+prefix+'/play/'+seriesId+'/'+id});
+            episodes.set(id,{originalId:id,number,title:cleanText(entry.title) || 'Episode ' + number,locked:null,url:ORIGIN+prefix+'/play/'+seriesId+'/'+id,...(access ? {access} : {})});
           }
           const album = state.album;
           const rawIds = album?.video_ids_country;

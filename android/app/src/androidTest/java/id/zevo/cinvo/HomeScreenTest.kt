@@ -59,6 +59,23 @@ class HomeScreenTest {
         done.await(5,TimeUnit.SECONDS)
         return value.get()
     }
+    private fun waitForWeTVAgent(desktop:Boolean) {
+        val deadline=SystemClock.elapsedRealtime()+30000
+        var matched=false
+        while(SystemClock.elapsedRealtime()<deadline && !matched) {
+            val value=AtomicReference("")
+            val done=CountDownLatch(1)
+            compose.runOnIdle {
+                val view=findWebView(compose.activity.window.decorView)
+                if(view==null) done.countDown() else view.evaluateJavascript("navigator.userAgent") { result -> value.set(result.orEmpty());done.countDown() }
+            }
+            done.await(5,TimeUnit.SECONDS)
+            val agent=value.get()
+            matched=agent.contains("Chrome/") && (if(desktop) !agent.contains("Android") && !agent.contains("Mobile") else agent.contains("Android") && agent.contains("Mobile"))
+            if(!matched) Thread.sleep(300)
+        }
+        assertTrue(if(desktop) "WeTV fullscreen must use desktop mode" else "WeTV page must use mobile mode",matched)
+    }
     private fun logPreparationState() {
         val done=CountDownLatch(1)
         compose.runOnIdle {
@@ -165,8 +182,8 @@ class HomeScreenTest {
             catch (_: AssertionError) { false }
         }
         compose.onAllNodesWithText("WETV · MINI SERIES")[0].performClick()
-        compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithText("Buka pemutar resmi WeTV", substring=true).fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodesWithText("Buka pemutar resmi WeTV", substring=true)[0].performClick()
+        compose.waitUntil(timeoutMillis = 45000) { compose.onAllNodesWithTag("episode-row-1").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("episode-row-1").performClick()
         compose.onNodeWithTag("player-preparing").assertIsDisplayed()
         compose.waitUntil(timeoutMillis = 20000) {
             var found=false
@@ -177,6 +194,7 @@ class HomeScreenTest {
             val webView = findWebView(compose.activity.window.decorView)
             assertTrue("WeTV WebView should open an official HTTPS episode", webView?.url?.startsWith("https://wetv.vip/") == true)
         }
+        waitForWeTVAgent(true)
         var first=""
         val deadline=SystemClock.elapsedRealtime()+45000
         while (SystemClock.elapsedRealtime()<deadline) {
@@ -227,6 +245,7 @@ class HomeScreenTest {
         assertTrue("WeTV header should be hidden in video mode",headerFocusDone.await(5,TimeUnit.SECONDS) && headerFocus.get()=="true")
         assertOfficialBrandAndDonation()
         compose.onNodeWithText("Halaman / akun").performClick()
+        waitForWeTVAgent(false)
         val headerAccount=AtomicReference("")
         val headerAccountDone=CountDownLatch(1)
         compose.runOnIdle {
@@ -242,7 +261,8 @@ class HomeScreenTest {
         }
         assertTrue("WeTV footer should be hidden",footerDone.await(5,TimeUnit.SECONDS) && footerHidden.get()=="true")
         compose.onNodeWithText("Layar video").performClick()
-        compose.waitUntil(timeoutMillis=15000) { compose.onAllNodesWithTag("player-preparing").fetchSemanticsNodes().isEmpty() }
+        waitForWeTVAgent(true)
+        compose.waitUntil(timeoutMillis=60000) { compose.onAllNodesWithTag("player-preparing").fetchSemanticsNodes().isEmpty() }
         compose.onNodeWithTag("wetv-quality").performClick()
         compose.onNodeWithText("720p",substring=false).performClick()
         val preference=AtomicReference("")
