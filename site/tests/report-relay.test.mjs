@@ -21,3 +21,12 @@ test('fixed sanitized payload and stable category deduplication key',async()=>{
  assert.deepEqual(body.metadata,{category:'netshort_catalog_failure'});
  assert.ok(!calls[0].opts.body.includes('test-only'));
 });
+test('stage is allowlisted and creates separate deduplication keys',async()=>{
+ const calls=[];const f=async(url,opts)=>{calls.push(opts);return new Response('',{status:200})};const env={LAPORAN_APP_KEY:'test'};
+ await reportServerFailure('android_wetv_video_failure',env,1,f,8000,'0.3.0','login');
+ await reportServerFailure('android_wetv_video_failure',env,1,f,8000,'0.3.0','quality');
+ await reportServerFailure('android_wetv_video_failure',env,1,f,8000,'0.3.0','private-value');
+ assert.notEqual(calls[0].headers['idempotency-key'],calls[1].headers['idempotency-key']);
+ assert.deepEqual(JSON.parse(calls[0].body).metadata,{category:'android_wetv_video_failure',stage:'login'});
+ assert.ok(!calls[2].body.includes('private-value'));
+});

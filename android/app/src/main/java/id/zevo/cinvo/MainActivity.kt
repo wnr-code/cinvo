@@ -1258,9 +1258,10 @@ class MainActivity : ComponentActivity() {
     }
     OfficialPreparationWatcher(currentWebView,preparing,attempt,onReady={preparing=false},onSlow={slow=true})
     WeTVQualityWatcher(currentWebView) { qualitySafety=it }
+    LaunchedEffect(qualitySafety) { if(qualitySafety!="ok") activity?.let { Diagnostics.videoFailure(it,"wetv",phase="quality") } }
     val monitor = remember(url) { WeTVMonitor { playbackState=it } }
     LaunchedEffect(playbackState?.error, pageFailure) {
-        if ((playbackState?.error ?: 0) > 0 || pageFailure) Diagnostics.videoFailure(activity ?: return@LaunchedEffect, "wetv")
+        if ((playbackState?.error ?: 0) > 0 || pageFailure) Diagnostics.videoFailure(activity ?: return@LaunchedEffect, "wetv",phase=if(pageFailure) "web_page" else "player_error")
     }
     DisposableEffect(monitor) { onDispose { monitor.stop() } }
     DisposableEffect(activity) {
@@ -1281,7 +1282,7 @@ class MainActivity : ComponentActivity() {
             focusWeTV=false;preparing=false
             view.evaluateJavascript("window.__cinvoSetFocus?.(false)",null)
             loginOpening=true
-            login.open(view) { opened -> loginOpening=false;if(!opened) activity?.let { Toast.makeText(it,tr(language,"Login WeTV belum dapat dibuka. Coba lagi.","WeTV sign-in could not be opened. Try again."),Toast.LENGTH_LONG).show() } }
+            login.open(view) { opened -> loginOpening=false;if(!opened) activity?.let { Diagnostics.videoFailure(it,"wetv",phase="login");Toast.makeText(it,tr(language,"Login WeTV belum dapat dibuka. Coba lagi.","WeTV sign-in could not be opened. Try again."),Toast.LENGTH_LONG).show() } }
         }
     }) { Text(tr(language,"Buka login WeTV","Open WeTV sign-in")) }},dismissButton={TextButton(onClick={accountDialog=false}){Text(tr(language,"Batal","Cancel"))}})
     if(loginOpening) AlertDialog(onDismissRequest={login.cancel();loginOpening=false},title={Text(tr(language,"Menyiapkan login WeTV","Preparing WeTV sign-in"))},text={Text(tr(language,"Membuka halaman resmi…","Opening the official page…"))},confirmButton={TextButton(onClick={login.cancel();loginOpening=false}){Text(tr(language,"Batal","Cancel"))}})

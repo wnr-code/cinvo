@@ -21,22 +21,24 @@ const REPORTS = Object.freeze({
   android_wetv_video_failure: {title:'Android: video WeTV gagal diputar',description:'Pemutar WeTV melaporkan kegagalan.'},
   netshort_catalog_failure: {title:'NetShort: katalog tidak dapat dimuat',description:'Backend CINVO gagal mengambil atau memproses katalog publik NetShort.'},
 });
+const STAGES = new Set(['source','player','first_frame','web_page','quality','login']);
 function providerReport(kind) {
   const match = /^provider_(wetv|shortmax|flickreels|reelshort|moboreels|sereal|netshort)_(catalog|detail|playback)_failure$/.exec(kind);
   if (!match) return null;
   return {title:`Backend: ${match[1]} ${match[2]} gagal`,description:`Backend CINVO mengalami kegagalan pada ${match[2]} provider ${match[1]}.`};
 }
-export async function reportServerFailure(kind, env, now = Date.now(), fetcher = fetch, timeoutMs = 8000, version = 'unknown') {
+export async function reportServerFailure(kind, env, now = Date.now(), fetcher = fetch, timeoutMs = 8000, version = 'unknown', stage = undefined) {
   const report = REPORTS[kind] || providerReport(kind);
   if (!report || !env?.LAPORAN_APP_KEY) return {sent:false,reason:'not_configured'};
 
 
   const safeVersion = typeof version === 'string' && /^[0-9]{1,4}(?:\.[0-9]{1,4}){1,3}(?:[-+][A-Za-z0-9.-]{1,20})?$/.test(version) ? version : 'unknown';
+  const safeStage = kind.includes('video_failure') && STAGES.has(stage) ? stage : undefined;
   try {
     const response = await fetcher('https://bug.zevo.biz.id/api/v1/report', {
       method:'POST', redirect:'manual',
-      headers:{'content-type':'application/json','x-app-id':'cinvo','x-app-key':env.LAPORAN_APP_KEY,'idempotency-key':`cinvo-${kind}`},
-      body:JSON.stringify({type:kind==='android_crash'?'crash':'error',title:report.title,description:report.description,app_version:kind.startsWith('android_')?safeVersion:'backend',platform:kind.startsWith('android_')?'android':'cloudflare-worker',metadata:{category:kind}}),
+      headers:{'content-type':'application/json','x-app-id':'cinvo','x-app-key':env.LAPORAN_APP_KEY,'idempotency-key':`cinvo-${kind}${safeStage ? '-'+safeStage : ''}`},
+      body:JSON.stringify({type:kind==='android_crash'?'crash':'error',title:report.title,description:report.description,app_version:kind.startsWith('android_')?safeVersion:'backend',platform:kind.startsWith('android_')?'android':'cloudflare-worker',metadata:{category:kind,...(safeStage ? {stage:safeStage} : {})}}),
       signal:AbortSignal.timeout(timeoutMs),
     });
     return {sent:response.ok};

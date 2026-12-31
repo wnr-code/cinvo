@@ -34,3 +34,16 @@ test('does not acknowledge or suppress retry when relay fails',async()=>{
  globalThis.fetch=async()=>{calls++;return new Response('',{status:503})};
  try {assert.equal((await clientReport(req('{"event":"android_crash"}'),env,ctx,c)).status,503);assert.equal((await clientReport(req('{"event":"android_crash"}'),env,ctx,c)).status,503);assert.equal(calls,2)} finally {globalThis.fetch=old}
 });
+test('video stage is allowlisted, separated for throttling, and cannot contain user data',async()=>{
+ const c=cache(),ctx={waitUntil:()=>{}},sent=[],old=globalThis.fetch;
+ globalThis.fetch=async (url,options)=>{sent.push(JSON.parse(options.body));return new Response('',{status:200})};
+ try {
+  assert.equal((await clientReport(req('{"event":"android_wetv_video_failure","version":"0.3.0","stage":"login"}'),env,ctx,c)).status,202);
+  assert.equal((await clientReport(req('{"event":"android_wetv_video_failure","stage":"login"}'),env,ctx,c)).status,429);
+  assert.equal((await clientReport(req('{"event":"android_wetv_video_failure","stage":"quality"}'),env,ctx,c)).status,202);
+  assert.equal((await clientReport(req('{"event":"android_wetv_video_failure","stage":"https://example.com/video"}'),env,ctx,c)).status,400);
+  assert.equal((await clientReport(req('{"event":"android_crash","stage":"login"}'),env,ctx,c)).status,400);
+  assert.deepEqual(sent.map(x=>x.metadata.stage),['login','quality']);
+  assert.ok(!JSON.stringify(sent).includes('192.0.2.1'));
+ } finally {globalThis.fetch=old}
+});

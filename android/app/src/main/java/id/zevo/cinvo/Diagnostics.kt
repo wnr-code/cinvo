@@ -17,6 +17,7 @@ import java.util.concurrent.TimeUnit
 
 internal object Diagnostics {
     internal val allowed = setOf("android_crash", "android_caption_failure", "android_video_failure", "android_shortmax_video_failure", "android_netshort_video_failure", "android_flickreels_video_failure", "android_reelshort_video_failure", "android_reelshort_client_fetch_failure", "android_moboreels_video_failure", "android_sereal_video_failure", "android_image_failure", "android_caption_speech_model_failure", "android_caption_speech_recognition_failure", "android_caption_translation_model_failure", "android_caption_translation_inference_failure", "android_caption_translation_empty_result", "android_subtitle_track_failure", "android_wetv_video_failure")
+    internal val stages = setOf("source", "player", "first_frame", "web_page", "quality", "login")
     @Volatile private var installed = false
     @Volatile private var appContext: Context? = null
     private val lock = Any()
@@ -47,23 +48,26 @@ internal object Diagnostics {
             "wetv" -> "android_wetv_video_failure"
             else -> "android_video_failure"
         }
-        send(context, event)
+        val stage=when(phase) { "load_playback" -> "source"; "player_error" -> "player"; "frame_watchdog" -> "first_frame"; "web_page" -> "web_page"; "quality" -> "quality"; "login" -> "login"; else -> "player" }
+        send(context, event, mapOf("stage" to stage))
     }
     fun send(context: Context, event: String, details: Map<String, String> = emptyMap()) {
         if (event !in allowed) return
+        val stage=details["stage"]?.takeIf { event.contains("video_failure") && it in stages }
+        val entry=if(stage==null) event else "$event|$stage"
         val app=context.applicationContext
         val shouldSchedule = synchronized(lock) {
             val prefs=app.getSharedPreferences("cinvo_diagnostics",Context.MODE_PRIVATE)
             val events=prefs.getStringSet("pending",emptySet()).orEmpty().toMutableSet()
-            val recentlyDelivered=System.currentTimeMillis()-prefs.getLong("last_$event",0L)<60*60*1000L
-            if (event in events) false
+            val recentlyDelivered=System.currentTimeMillis()-prefs.getLong("last_$entry",0L)<60*60*1000L
+            if (entry in events) false
             else if (recentlyDelivered) { if(event=="android_crash") prefs.edit().remove("pending_crash").commit(); false }
-            else { events.add(event);prefs.edit().putStringSet("pending",events).commit();true }
+            else { events.add(entry);prefs.edit().putStringSet("pending",events).commit();true }
         }
         if(shouldSchedule) schedule(app)
     }
     internal fun pending(context:Context):Set<String> = synchronized(lock) {
-        context.getSharedPreferences("cinvo_diagnostics",Context.MODE_PRIVATE).getStringSet("pending",emptySet()).orEmpty().filter{it in allowed}.toSet()
+        context.getSharedPreferences("cinvo_diagnostics",Context.MODE_PRIVATE).getStringSet("pending",emptySet()).orEmpty().filter{ entry -> val parts=entry.split('|');parts.size<=2 && parts[0] in allowed && (parts.size==1 || (parts[0].contains("video_failure") && parts[1] in stages)) }.toSet()
     }
     internal fun delivered(context:Context,event:String) = synchronized(lock) {
         val prefs=context.getSharedPreferences("cinvo_diagnostics",Context.MODE_PRIVATE)
@@ -84,7 +88,10 @@ internal object Diagnostics {
 class ReportRetryWorker(context:Context,params:WorkerParameters):Worker(context,params) {
     override fun doWork(): Result {
         var retry=false
-        for(event in Diagnostics.pending(applicationContext)) {
+        for(entry in Diagnostics.pending(applicationContext)) {
+            val parts=entry.split('|')
+            val event=parts[0]
+            val stage=parts.getOrNull(1)
             if(isStopped) return Result.retry()
             var connection:HttpURLConnection?=null
             try {
@@ -92,8 +99,9 @@ class ReportRetryWorker(context:Context,params:WorkerParameters):Worker(context,
                     requestMethod="POST";connectTimeout=5000;readTimeout=20000;instanceFollowRedirects=false;doOutput=true
                     setRequestProperty("Content-Type","application/json")
                 }
-                connection.outputStream.use { it.write("{\"event\":\"$event\",\"version\":\"${BuildConfig.VERSION_NAME}\"}".toByteArray(Charsets.UTF_8)) }
-                if(connection.responseCode==202 || connection.responseCode==429) Diagnostics.delivered(applicationContext,event) else retry=true
+                val stageJson=if(stage==null) "" else ",\"stage\":\"$stage\""
+                connection.outputStream.use { it.write("{\"event\":\"$event\",\"version\":\"${BuildConfig.VERSION_NAME}\"$stageJson}".toByteArray(Charsets.UTF_8)) }
+                if(connection.responseCode==202 || connection.responseCode==429) Diagnostics.delivered(applicationContext,entry) else retry=true
             } catch (_:Exception) { retry=true } finally { connection?.disconnect() }
         }
         return if(retry || Diagnostics.pending(applicationContext).isNotEmpty()) Result.retry() else Result.success()
