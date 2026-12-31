@@ -1075,7 +1075,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
                 Row(Modifier.fillMaxWidth().padding(start=20.dp,end=20.dp,top=16.dp),verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(tr(language,"🔥 Trending CINVO · Minggu ini","🔥 CINVO trending · This week"),fontSize=18.sp,fontWeight=FontWeight.Black,color=Color.White)
-                        Text(tr(language,"Pemutaran anonim seluruh pengguna · 7 hari kalender UTC","Anonymous plays across CINVO · 7 UTC calendar days"),fontSize=10.sp,color=Muted)
+                        Text(tr(language,"Pemutaran yang dibagikan pengguna CINVO · 7 hari kalender UTC","Shared anonymous CINVO plays · 7 UTC calendar days"),fontSize=10.sp,color=Muted)
                         Text(tr(language,"Perkiraan, bukan jumlah penonton unik.","Approximate plays, not unique viewers."),fontSize=10.sp,color=Muted)
                     }
                 }
