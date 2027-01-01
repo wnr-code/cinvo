@@ -11,6 +11,17 @@ android {
         versionName = "0.3.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    // Credentials are supplied only by the release build environment, never by source control.
+    val releaseKeystorePath = System.getenv("CINVO_RELEASE_KEYSTORE")
+    if (!releaseKeystorePath.isNullOrBlank()) {
+        val releaseSigning = signingConfigs.create("cinvoRelease") {
+            storeFile = file(releaseKeystorePath)
+            storePassword = System.getenv("CINVO_RELEASE_STORE_PASSWORD") ?: error("Missing release keystore password")
+            keyAlias = System.getenv("CINVO_RELEASE_KEY_ALIAS") ?: error("Missing release key alias")
+            keyPassword = System.getenv("CINVO_RELEASE_KEY_PASSWORD") ?: error("Missing release key password")
+        }
+        buildTypes.getByName("release").signingConfig = releaseSigning
+    }
     buildFeatures { compose = true; buildConfig = true }
     splits {
         abi {
