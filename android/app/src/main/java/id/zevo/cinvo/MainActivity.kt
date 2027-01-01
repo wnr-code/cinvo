@@ -480,9 +480,14 @@ class MainActivity : ComponentActivity() {
         }
     }
     LaunchedEffect(Unit) { delay(2600); splash = false }
-    if (splash) SplashScreen(splashPosters) else CinvoApp(language) {
-        language = it
-        preferences.edit().putString("language", if (it == AppLanguage.ID) "id" else "en").apply()
+    if (splash) SplashScreen(splashPosters) else {
+        Box {
+            CinvoApp(language) {
+                language = it
+                preferences.edit().putString("language", if (it == AppLanguage.ID) "id" else "en").apply()
+            }
+            AppUpdatePrompt(language==AppLanguage.ID)
+        }
     }
 }
 
