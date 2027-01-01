@@ -16,7 +16,7 @@ function identical(row,account,comment){return row && row.account_key===account 
 
 // Routed but disabled by default until payment, moderation and migration are ready.
 export async function coinComments(req,env) {
- if(env?.CINVO_COIN_ENABLED!=='true')return reply({error:'not_available'},503);
+ if(env?.CINVO_COIN_ENABLED!=='true'||env?.CINVO_DISCUSSION_ENABLED!=='true')return reply({error:'not_available'},503);
  if(!['GET','POST'].includes(req.method))return reply({error:'method_not_allowed'},405);
  if(!env.CINVO_RATINGS_DB)return reply({error:'not_configured'},503);
  try {
