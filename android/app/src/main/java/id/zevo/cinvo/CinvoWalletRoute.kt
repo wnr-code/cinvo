@@ -160,6 +160,14 @@ import java.util.UUID
         }
     }
     ObservePendingCoinOrder(session,pending?.id,lifecycleOwner) { if(!busy)checkOrder(automatic=true) }
+    // A previously left QR may be paid later. Refresh the wallet after resume
+    // and periodically while no other order is being checked.
+    LaunchedEffect(session,lifecycleOwner) {
+        if(session==null)return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while(true) { if(!busy && pending==null)refresh();delay(30_000) }
+        }
+    }
     if(session==null){
         AlertDialog(onDismissRequest=onBack,title={Text(t("Dompet Coin","Coin wallet"))},text={Text(t("Masuk ke CINVO untuk melihat saldo dan transaksi.","Sign in to CINVO to view your balance and orders."))},confirmButton={TextButton(onClick=onLogin){Text(t("Masuk","Sign in"))}},dismissButton={TextButton(onClick=onBack){Text(t("Kembali","Back"))}})
         return
