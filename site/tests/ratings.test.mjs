@@ -2,7 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import {web
 globalThis.crypto ||= webcrypto;
 const store=new Map();let sample;
 const db={prepare(sql){let vals=[];return {bind(...a){vals=a;return this},async first(){if(sql.startsWith('SELECT COUNT'))return {count:store.size,total:[...store.values()].reduce((a,b)=>a+b.stars,0)};return store.get(vals[0])||null},async all(){const counts={};for(const x of store.values())for(const c of JSON.parse(x.choices))counts[c]=(counts[c]||0)+1;return {results:Object.entries(counts).map(([choice,count])=>({choice,count}))}},async run(){if(sql.startsWith('DELETE'))store.delete(vals[0]);else {sample=vals;store.set(vals[0],{stars:vals[1],choices:vals[2]})}return {success:true}}}}};
-const env={CINVO_RATINGS_DB:db,RATING_GOOGLE_WEB_CLIENT_ID:'123456-abcdef.apps.googleusercontent.com',RATING_HMAC_KEY:'x'.repeat(40)};
+const env={CINVO_RATINGS_DB:db,RATING_GOOGLE_WEB_CLIENT_ID:'123456-abcdef.apps.googleusercontent.com',RATING_HMAC_KEY:'x'.repeat(40),RATING_PUBLIC:'true'};
 const handler=createRatingsHandler({verify:async token=>{if(token!=='valid')throw Error();return '1234567890'}});
 const req=(method,body,token='valid')=>new Request('https://cinvo.example/api/v1/ratings/me',{method,headers:{authorization:'Bearer '+token,...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
 test('fail closed when auth configuration is missing',async()=>{const r=await handler(req('GET'),{},'me');assert.equal(r.status,503)});
@@ -24,3 +24,5 @@ test('real JWT verifier enforces signature, issuer, audience and expiration with
   for(const bad of [jwt({aud:'other-client.apps.googleusercontent.com'}),jwt({iss:'https://evil.example'}),jwt({exp:now-100}),jwt({},generateKeyPairSync('rsa',{modulusLength:2048}).privateKey)]){r=await ratings(req('GET',null,bad),env,'me');assert.equal(r.status,401)}
  } finally {globalThis.fetch=previous}
 });
+
+test('summary hides all test ratings until public display is explicitly enabled',async()=>{store.clear();await handler(req('PUT',{stars:4,choices:['easy']}),env,'me');const r=await handler(new Request('https://cinvo.example/api/v1/ratings/summary'),{...env,RATING_PUBLIC:'false'},'summary');assert.deepEqual(await r.json(),{count:0,average:null,choices:[]});store.clear()});

@@ -33,6 +33,8 @@ export function createRatingsHandler({verify=verifyGoogle}={}) {
   if(!methods.includes(request.method))return new Response(null,{status:405,headers:{...headers,Allow:methods.join(', ')}});
   if(!validConfig(env))return json({error:'not_configured'},503);
   if(which==='summary') {
+   // Never publish test ratings or search markup until the operator explicitly enables display.
+   if(env.RATING_PUBLIC!=='true')return json({count:0,average:null,choices:[]});
    try {
     const cache=globalThis.caches?.default;
     const key=new Request('https://cinvo.zevo.biz.id/_cache/rating-summary-v1');
