@@ -4,6 +4,10 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
 import org.junit.Test
 import java.util.UUID
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.MultiFormatReader
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.common.HybridBinarizer
 
 class PendingStoresTest {
     @Test fun commentOutboxIsDurableIsolatedAndDoesNotOverwriteDifferentAttempt() {
@@ -21,6 +25,10 @@ class PendingStoresTest {
         val image=createQrisBitmap("0002010102122668001234567890",250)
         assertEquals(250,image.width);assertEquals(250,image.height)
         assertEquals(android.graphics.Color.WHITE,image.getPixel(0,0))
+        val pixels=IntArray(image.width*image.height)
+        image.getPixels(pixels,0,image.width,0,0,image.width,image.height)
+        val result=MultiFormatReader().decode(BinaryBitmap(HybridBinarizer(RGBLuminanceSource(image.width,image.height,pixels))))
+        assertEquals("0002010102122668001234567890",result.text)
         try {createQrisBitmap("<svg>invalid</svg>");fail("must reject invalid QRIS")}catch(_:IllegalArgumentException){}
     }
     @Test fun coinOutboxRefusesToReplaceUnresolvedOrder() {
