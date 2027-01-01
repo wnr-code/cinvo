@@ -17,6 +17,7 @@ import { getProviderTrending } from "./provider-trending.mjs";
 import page from "./landing-page.mjs";
 import donationPage from "./donation-page.mjs";
 import { donationMethods, createDonation, donationStatus } from "./donation.mjs";
+import { donationAutoStatus } from "./donation-auto-status.mjs";
 import { handlePaymentWebhook } from "./payment-webhook.mjs";
 import { getNetshortCatalog } from "./netshort-catalog.mjs";
 import { getNetshortDetail, getNetshortPlayback } from "./netshort-detail.mjs";
@@ -81,6 +82,7 @@ export default { async scheduled(controller,env,ctx) { ctx.waitUntil(flushReport
   if (url.pathname === "/api/donasi/metode") return donationMethods(request, env);
   if (url.pathname === "/api/donasi/buat") return createDonation(request, env);
   if (url.pathname === "/api/donasi/status") return donationStatus(request, env);
+  if (url.pathname === "/api/donasi/auto-status") return donationAutoStatus(request, env);
   if (/^\/api\/v1\/providers\/(?:netshort|moboreels|flickreels|sereal)\/trending$/.test(url.pathname)) {
     if(request.method!=="GET")return new Response("Method Not Allowed",{status:405,headers:{Allow:"GET"}});
     const provider=url.pathname.split('/')[4],language=url.searchParams.get('lang')==='en'?'en':'id';

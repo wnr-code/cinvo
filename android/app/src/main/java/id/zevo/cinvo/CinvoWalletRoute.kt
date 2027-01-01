@@ -16,12 +16,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -30,7 +34,7 @@ import java.util.UUID
 /** Gated route; not reachable until checkout, support and release checks are complete. */
 @Composable internal fun CinvoWalletRoute(indonesian:Boolean,account:CinvoAccount,onBack:()->Unit,onLogin:()->Unit) {
     fun t(a:String,b:String)=if(indonesian)a else b
-    val context=LocalContext.current;val scope=rememberCoroutineScope();val session=account.sessionToken
+    val context=LocalContext.current;val lifecycleOwner=LocalLifecycleOwner.current;val scope=rememberCoroutineScope();val session=account.sessionToken
     val outbox=remember(context){PendingCoinOrderStore(context)}
     var state by remember(session){mutableStateOf(WalletViewState())}
     var pending by remember(session){mutableStateOf<PendingCoinOrder?>(null)}
@@ -113,21 +117,27 @@ import java.util.UUID
             }finally{busy=false}
         }
     }
-    fun checkOrder(){
-        val token=session?:return;val order=pending?:return;busy=true;paymentMessage=t("Memeriksa pembayaran…","Checking payment…")
+    fun checkOrder(automatic:Boolean=false){
+        val token=session?:return;val order=pending?:return;if(busy)return;busy=true;if(!automatic)paymentMessage=t("Memeriksa pembayaran…","Checking payment…")
         scope.launch {
             try {
                 val result=CinvoCommunityApi.orderStatus(token,order.id)
-                if(account.sessionToken!=token)return@launch
+                if(account.sessionToken!=token||pending?.id!=order.id)return@launch
                 when(result.optString("status")){
-                    "PAID"->{withContext(Dispatchers.IO){outbox.remove(order)};pending=null;paymentOpen=false;qr=null;refresh()}
-                    else->{val provider=result.optString("providerStatus");paymentMessage=when {
+                    "PAID"->{withContext(Dispatchers.IO){outbox.remove(order)};pending=null;qr=null;paymentMessage=t("Pembayaran berhasil. Saldo Coin telah diperbarui.","Payment successful. Your Coin balance has been updated.");refresh()}
+                    else->{val provider=result.optString("providerStatus");if(!automatic || provider in listOf("EXPIRED","CANCELLED","FAILED"))paymentMessage=when {
                         result.optString("verification")=="unavailable" -> t("Status belum dapat diverifikasi. Jangan membayar ulang; periksa lagi nanti.","Status cannot be verified yet. Do not pay again; check later.")
                         provider in listOf("EXPIRED","CANCELLED","FAILED") -> t("Penyedia melaporkan transaksi $provider. Hubungi bantuan jika Anda sudah membayar.","The provider reports this order as $provider. Contact support if you have paid.")
                         else -> t("Pembayaran belum terkonfirmasi. Saldo bertambah setelah verifikasi.","Payment is not confirmed. Coins are added after verification.")
                     }}
                 }
-            }catch(c:CancellationException){throw c}catch(e:Exception){paymentMessage=description(e)}finally{busy=false}
+            }catch(c:CancellationException){throw c}catch(e:Exception){if(!automatic)paymentMessage=description(e)}finally{busy=false}
+        }
+    }
+    LaunchedEffect(session,pending?.id,paymentOpen,lifecycleOwner){
+        if(session==null || pending==null || !paymentOpen)return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED){
+            while(true){if(!busy)checkOrder(automatic=true);delay(30_000)}
         }
     }
     if(session==null){
@@ -144,6 +154,6 @@ import java.util.UUID
         if(busy){Spacer(Modifier.height(8.dp));LinearProgressIndicator(Modifier.fillMaxWidth())}
     }},confirmButton={Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
         if(qr!=null)TextButton(onClick={saveQr.launch("CINVO-QRIS.png")},enabled=!busy){Text(t("Simpan QR","Save QR"))}
-        TextButton(onClick=::checkOrder,enabled=!busy&&pending!=null){Text(t("Periksa status","Check status"))}
+        TextButton(onClick={checkOrder()},enabled=!busy&&pending!=null){Text(t("Periksa status","Check status"))}
     }},dismissButton={TextButton(onClick={paymentOpen=false},enabled=!busy){Text(t("Tutup","Close"))}})
 }

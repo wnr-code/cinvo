@@ -38,7 +38,7 @@ export async function createCoinOrder(req,env,fetcher=fetch){
   if(row.status==='PAID')return reply({status:'PAID',coins:p.coins});
   if(!['CREATING','PENDING'].includes(row.status)||now-row.created_at>47*3600000)return reply({error:'attempt_expired'},409);
   const payload={amount:p.amount,currency:'IDR',payment_method:'midtrans-qris',external_reference:'coin-'+v.id,description:'Isi Coin CINVO',return_url:'https://cinvo.zevo.biz.id/'};
-  const {response,body}=await upstream('https://pay.zevo.biz.id/api/v1/payments/create',{method:'POST',headers:{Authorization:'Bearer '+env.CGS_APP_API_KEY,'Idempotency-Key':'cinvo-coin-'+v.id,'Content-Type':'application/json'},body:JSON.stringify(payload)},fetcher);
+  const {response,body}=await upstream('https://pay.zevo.biz.id/api/v1/payments/create',{method:'POST',headers:{Authorization:'Bearer '+(env.CGS_APP_API_KEY_NEXT||env.CGS_APP_API_KEY),'Idempotency-Key':'cinvo-coin-'+v.id,'Content-Type':'application/json'},body:JSON.stringify(payload)},fetcher);
   if(!response.ok){if(body?.error?.code==='amount_requires_rounding')return reply({error:'amount_requires_rounding'},409);return reply({error:'payment_unavailable'},503)}
   if(!body||!payId.test(body.payment_id||'')||!orderId.test(body.order_id||'')||body.amount!==p.amount||body.requested_amount!==p.amount||body.currency!=='IDR'||!checkoutValid(body.checkout_url))return reply({error:'invalid_provider_response'},502);
   const result=await db.prepare("UPDATE cinvo_coin_orders SET payment_id=COALESCE(payment_id,?),provider_order_id=COALESCE(provider_order_id,?),status=CASE WHEN status='PAID' THEN 'PAID' ELSE 'PENDING' END,updated_at=? WHERE order_key=? AND (payment_id IS NULL OR payment_id=?) AND (provider_order_id IS NULL OR provider_order_id=?)").bind(body.payment_id,body.order_id,Date.now(),v.id,body.payment_id,body.order_id).run();
@@ -86,7 +86,7 @@ export async function coinOrderStatus(req,env,fetcher=fetch){
   if(!row.payment_id||!row.provider_order_id||!env.CGS_APP_API_KEY)return reply({status:row.status,amount:row.amount,coins:row.coins,verification:'pending'});
   if(!await takeCoinLimit(db,user.accountKey,'coin_status',30))return reply({error:'rate_limited'},429);
   try{
-   const {response,body}=await upstream('https://pay.zevo.biz.id/api/v1/payments/'+encodeURIComponent(row.payment_id),{headers:{Authorization:'Bearer '+env.CGS_APP_API_KEY}},fetcher);
+   const {response,body}=await upstream('https://pay.zevo.biz.id/api/v1/payments/'+encodeURIComponent(row.payment_id),{headers:{Authorization:'Bearer '+(env.CGS_APP_API_KEY_NEXT||env.CGS_APP_API_KEY)}},fetcher);
    if(!response.ok||body?.payment_id!==row.payment_id||body?.order_id!==row.provider_order_id||body?.amount!==row.amount||body?.requested_amount!==row.amount||body?.currency!=='IDR'||!['PENDING','PAID','EXPIRED','CANCELLED','FAILED'].includes(body?.status))throw Error('provider_mismatch');
    if(body.status==='PAID'){
     const event={id:'reconcile_'+row.payment_id,event:'payment.paid',data:{external_reference:'coin-'+key,payment_id:row.payment_id,order_id:row.provider_order_id,amount:row.amount,currency:'IDR',status:'PAID'}};
