@@ -7,9 +7,12 @@ android {
         applicationId = "id.zevo.cinvo"
         minSdk = 24
         targetSdk = 37
-        versionCode = 4
-        versionName = "0.3.2"
+        versionCode = 5
+        versionName = "0.3.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        val ratingClientId = System.getenv("CINVO_RATING_WEB_CLIENT_ID") ?: ""
+        require(ratingClientId.isEmpty() || ratingClientId.matches(Regex("[0-9]+-[a-z0-9-]+\\.apps\\.googleusercontent\\.com"))) { "Invalid Google Web client ID" }
+        buildConfigField("String", "RATING_GOOGLE_WEB_CLIENT_ID", "\"$ratingClientId\"")
     }
     // Credentials are supplied only by the release build environment, never by source control.
     val releaseKeystorePath = System.getenv("CINVO_RELEASE_KEYSTORE")
@@ -41,6 +44,9 @@ dependencies {
     implementation(composeBom)
     androidTestImplementation(composeBom)
     implementation("androidx.activity:activity-compose:1.13.0")
+    implementation("androidx.credentials:credentials:1.6.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.6.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.2.1")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.ui:ui-tooling-preview")

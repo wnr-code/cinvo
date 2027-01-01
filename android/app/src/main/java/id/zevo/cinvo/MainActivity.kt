@@ -1051,6 +1051,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
     val context=LocalContext.current
     var share by remember { mutableStateOf(GlobalTrending.enabled(context)) }
     var donationOpen by remember { mutableStateOf(false) }
+    var ratingOpen by remember { mutableStateOf(false) }
     Surface(Modifier.fillMaxSize(),color=Background) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal=18.dp).testTag("guest-profile")) {
             Row(Modifier.fillMaxWidth().padding(top=8.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -1071,6 +1072,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
             ProfileMenu(R.drawable.ic_cinvo_heart,tr(language,"Pustaka saya","My library"),tr(language,"Judul yang disimpan","Saved titles")) { onLibrary("saved") }
             ProfileMenu(R.drawable.ic_cinvo_history,tr(language,"Riwayat tontonan","Watch history"),tr(language,"Lanjutkan cerita Anda","Continue your stories")) { onLibrary("history") }
             ProfileMenu(R.drawable.ic_cinvo_archive,tr(language,"Arsip","Archive"),tr(language,"Platform yang diarsipkan","Archived platforms"),onArchive)
+            ProfileMenu(R.drawable.ic_cinvo_heart,tr(language,"Beri rating CINVO","Rate CINVO"),tr(language,"Bintang dan pengalaman","Stars and experience")) { ratingOpen=true }
             Spacer(Modifier.height(20.dp))
             Row(verticalAlignment=Alignment.CenterVertically) { Icon(painterResource(R.drawable.ic_cinvo_shield),contentDescription=null,tint=Cyan,modifier=Modifier.size(20.dp));Spacer(Modifier.width(8.dp));Text(tr(language,"Privasi Trending","Trending privacy"),color=Color.White,fontSize=16.sp,fontWeight=FontWeight.Bold) }
             Row(Modifier.fillMaxWidth().padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -1093,6 +1095,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
         }
     }
     if(donationOpen) ProfileDonationDialog(language) { donationOpen=false }
+    if(ratingOpen) RatingDialog(language==AppLanguage.ID) { ratingOpen=false }
 }
 
 @Composable private fun ArchiveScreen(language:AppLanguage,onBack:()->Unit) {

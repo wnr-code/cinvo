@@ -1,3 +1,5 @@
+import { ratingPage } from "./rating-page.mjs";
+import { ratings } from "./ratings.mjs";
 import { appUpdate } from "./app-updates.mjs";
 import { apkDownload } from "./apk-download.mjs";
 import { trendingRecord, trendingList } from "./trending.mjs";
@@ -38,6 +40,8 @@ function queueProviderFailure(ctx, env, provider, operation, result) {
 
 export default { async scheduled(controller,env,ctx) { ctx.waitUntil(flushReportAggregates(env)); }, async fetch(request, env, ctx) {
   const url = new URL(request.url);
+  if (url.pathname === "/api/v1/ratings/summary") return ratings(request,env,"summary");
+  if (url.pathname === "/api/v1/ratings/me") return ratings(request,env,"me");
   const updateMatch=url.pathname.match(/^\/api\/v1\/updates\/android\/(stable|stable-github|beta-debug)\/arm64-v8a(?:\/([1-9][0-9]{0,9})\/apk)?$/);
   if(updateMatch) return appUpdate(request,env,updateMatch[1],updateMatch[2]);
   if (url.pathname === "/unduh/cinvo-beta-arm64.apk") return apkDownload(request, env);
@@ -271,5 +275,8 @@ export default { async scheduled(controller,env,ctx) { ctx.waitUntil(flushReport
   if (url.pathname === "/watch" || url.pathname === "/player") return new Response(null, {status:302,headers:{...headers,"Location":"/","Cache-Control":"no-store"}});
   if (url.pathname === "/api/v1/catalog") return new Response(request.method === "HEAD" ? null : JSON.stringify({error:"demo_catalog_retired"}), {status:410,headers:{...headers,"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
   if (url.pathname !== "/") return new Response("Not Found", {status:404,headers});
-  return new Response(request.method === "HEAD" ? null : page, {headers:{...headers,"Content-Type":"text/html; charset=utf-8","Cache-Control":"public, max-age=60"}});
+  let ratingSummary=null;
+  try {const response=await ratings(new Request("https://cinvo.zevo.biz.id/api/v1/ratings/summary"),env,"summary");if(response.ok)ratingSummary=await response.json()} catch {}
+  const renderedPage=ratingPage(page,ratingSummary);
+  return new Response(request.method === "HEAD" ? null : renderedPage, {headers:{...headers,"Content-Type":"text/html; charset=utf-8","Cache-Control":"public, max-age=60"}});
 } };

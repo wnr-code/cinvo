@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {ratingPage} from '../rating-page.mjs';
+const page='<main><!-- CINVO_RATING --></main>';
+test('does not invent ratings or review markup when there are no real ratings',()=>{for(const x of [null,{count:0,average:null},{count:1,average:9}]){const out=ratingPage(page,x);assert.doesNotMatch(out,/aggregateRating|Rating CINVO/)}});
+test('renders same real aggregate to page and structured data, and whitelisted choices',()=>{const out=ratingPage(page,{count:2,average:4.5,choices:[{choice:'easy',count:1},{choice:'<script>',count:1}]});assert.match(out,/4.5 dari 5 · 2 penilaian/);assert.match(out,/Mudah digunakan: 1/);assert.doesNotMatch(out,/<script>: 1/);const match=out.match(/<script type="application\/ld\+json">(.*?)<\/script>/);const data=JSON.parse(match[1]);assert.equal(data.aggregateRating.ratingValue,4.5);assert.equal(data.aggregateRating.ratingCount,2)});
