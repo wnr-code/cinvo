@@ -1160,7 +1160,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
             Spacer(Modifier.height(28.dp))
         }
     }
-    if(donationOpen) ProfileDonationDialog(language,account) { donationOpen=false; onDonorRefresh() }
+    if(donationOpen) ProfileDonationDialog(language,account) { donationOpen=false }
     if(ratingOpen) RatingDialog(language==AppLanguage.ID,account,onLogin) { ratingOpen=false }
 }
 
@@ -2267,7 +2267,7 @@ private object PosterLookup {
             TextButton(enabled=pager.settledPage>0,onClick={scope.launch{pager.animateScrollToPage(pager.settledPage-1)}}){Text("↑",fontSize=24.sp,color=if(pager.settledPage>0)Color.White else Muted)}
             TextButton(enabled=pager.settledPage<session.detail.episodes.lastIndex,onClick={scope.launch{pager.animateScrollToPage(pager.settledPage+1)}}){Text("↓",fontSize=24.sp,color=if(pager.settledPage<session.detail.episodes.lastIndex)Color.White else Muted)}
         }
-        if(donationOpen) ProfileDonationDialog(language,account) { donationOpen=false }
+        if(donationOpen) ProfileDonationDialog(language,account) { donationOpen=false; onDonorRefresh() }
         if(drawer) {
             var episodeRange by remember { mutableIntStateOf(pager.settledPage/50) }
             val context=LocalContext.current
