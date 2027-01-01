@@ -20,14 +20,14 @@ internal class PendingCoinOrderStore(context:Context) {
         val raw=prefs().getString("order",null) ?: return@synchronized null
         val obj=JSONObject(raw);val id=obj.getString("id");val pack=obj.getString("package")
         require(id.matches(Regex("[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}")))
-        require(pack in setOf("mini","basic","plus"))
+        require(pack in setOf("test","mini","basic","plus"))
         PendingCoinOrder(id,pack)
     }
     fun save(order:PendingCoinOrder) = synchronized(lock) {
         val existing=load()
         check(existing==null || existing==order) { "A different order is already pending" }
         require(order.id.matches(Regex("[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}")))
-        require(order.packageId in setOf("mini","basic","plus"))
+        require(order.packageId in setOf("test","mini","basic","plus"))
         check(prefs().edit().putString("order",JSONObject().put("id",order.id).put("package",order.packageId).toString()).commit())
     }
     fun remove(expected:PendingCoinOrder) = synchronized(lock) {

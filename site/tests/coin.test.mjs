@@ -75,3 +75,10 @@ test('wallet crown derives from the account top-up ledger, not from payment sele
  assert.equal(await processCoinPaid(event(),x.env),true);
  assert.equal((await (await coinAccount(wallet(),x.env)).json()).coinCrown,true);
 });
+
+
+test('restricted trial pack charges Rp2000 and credits exactly 10 Coin once',async()=>{
+ const x=environment(); const trialProvider=async(u,o)=>{assert.equal(JSON.parse(o.body).amount,2000);return Response.json({payment_id:pid,order_id:oid,amount:2000,requested_amount:2000,currency:'IDR',checkout_url:'https://pay.zevo.biz.id/checkout/1234567890abcdef',payment_instructions:{qr_string:'0002010102122668001234567890'}})};
+ assert.equal((await createCoinOrder(request({id,package:'test'}),x.env,trialProvider)).status,200);
+ assert.equal(await processCoinPaid(event({amount:2000}),x.env),true);assert.equal(await processCoinPaid(event({amount:2000}),x.env),true);assert.equal(x.balance,10);
+});

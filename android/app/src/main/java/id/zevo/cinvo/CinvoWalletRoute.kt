@@ -71,7 +71,7 @@ import java.util.UUID
                 for(i in 0 until list.length()){
                     val candidate=list.optJSONObject(i)?:continue
                     val id=candidate.optString("id");val pack=candidate.optString("package");val age=now-candidate.optLong("createdAt",0)
-                    if(candidate.optString("status") in listOf("CREATING","PENDING") && age in 0..(47L*3600000L) && pack in listOf("mini","basic","plus") && id.matches(Regex("[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}"))){
+                    if(candidate.optString("status") in listOf("CREATING","PENDING") && age in 0..(47L*3600000L) && pack in listOf("test","mini","basic","plus") && id.matches(Regex("[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}"))){
                         val recovered=PendingCoinOrder(id,pack);withContext(Dispatchers.IO){outbox.save(recovered)};saved=recovered;break
                     }
                 }
@@ -80,7 +80,7 @@ import java.util.UUID
             val wallet=CinvoCommunityApi.wallet(session);val arr=wallet.optJSONArray("packages")
             val packs=if(arr==null)emptyList() else (0 until arr.length()).mapNotNull { i ->
                 val p=arr.optJSONObject(i)?:return@mapNotNull null;val id=p.optString("id");val amount=p.optInt("amount");val coins=p.optInt("coins")
-                if(id !in listOf("mini","basic","plus")||amount<=0||coins<=0)null else WalletPack(id,amount,coins)
+                if(id !in listOf("test","mini","basic","plus")||amount<=0||coins<=0)null else WalletPack(id,amount,coins)
             }
             val history=try {
                 val list=CinvoCommunityApi.history(session).optJSONArray("entries")

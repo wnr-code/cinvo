@@ -4,9 +4,9 @@
 CREATE TABLE IF NOT EXISTS cinvo_coin_orders (
   order_key TEXT PRIMARY KEY NOT NULL,
   account_key TEXT NOT NULL REFERENCES cinvo_accounts(account_key),
-  package_code TEXT NOT NULL CHECK(package_code IN ('mini','basic','plus')),
-  amount INTEGER NOT NULL CHECK((package_code='mini' AND amount=10000) OR (package_code='basic' AND amount=20000) OR (package_code='plus' AND amount=50000)),
-  coins INTEGER NOT NULL CHECK((package_code='mini' AND coins=50) OR (package_code='basic' AND coins=100) OR (package_code='plus' AND coins=250)),
+  package_code TEXT NOT NULL CHECK(package_code IN ('test','mini','basic','plus')),
+  amount INTEGER NOT NULL CHECK((package_code='test' AND amount=2000) OR (package_code='mini' AND amount=10000) OR (package_code='basic' AND amount=20000) OR (package_code='plus' AND amount=50000)),
+  coins INTEGER NOT NULL CHECK((package_code='test' AND coins=10) OR (package_code='mini' AND coins=50) OR (package_code='basic' AND coins=100) OR (package_code='plus' AND coins=250)),
   payment_id TEXT UNIQUE,
   provider_order_id TEXT UNIQUE,
   status TEXT NOT NULL CHECK(status IN ('CREATING','PENDING','PAID','FAILED','EXPIRED','CANCELLED')),

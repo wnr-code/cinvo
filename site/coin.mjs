@@ -1,6 +1,6 @@
 import {takeCoinLimit} from './coin-limits.mjs';
 import {readSession} from './session-core.mjs';
-const packs=Object.freeze({mini:{amount:10000,coins:50},basic:{amount:20000,coins:100},plus:{amount:50000,coins:250}});
+const packs=Object.freeze({test:{amount:2000,coins:10},mini:{amount:10000,coins:50},basic:{amount:20000,coins:100},plus:{amount:50000,coins:250}});
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const payId=/^pay_[A-Za-z0-9_-]{3,100}$/;
 const orderId=/^ord_[A-Za-z0-9_-]{3,100}$/;
