@@ -19,6 +19,27 @@ class ReportQueueTest {
         assertEquals(2,withoutStage.length())
         assertFalse(withoutStage.has("stage"))
     }
+    @Test fun versionsIdentifyBuildAndLegacyQueueIsNotMisattributed() {
+        assertEquals("0.3.0-debug",Diagnostics.reportVersion("0.3.0",true))
+        assertEquals("0.3.0-release",Diagnostics.reportVersion("0.3.0",false))
+        assertEquals("0.3.0-beta.debug",Diagnostics.reportVersion("0.3.0-beta",true))
+        assertEquals("0.0-unknown",Diagnostics.reportVersion("not-a-version",true))
+        val context=InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs=context.getSharedPreferences("cinvo_diagnostics",0)
+        val backup=prefs.all
+        try {
+            prefs.edit().clear().putStringSet("pending",setOf("android_image_failure")).commit()
+            assertEquals("0.0-unknown",Diagnostics.pendingVersion(context,"android_image_failure"))
+            prefs.edit().putString("version_android_image_failure","0.3.0-debug").commit()
+            assertEquals("0.3.0-debug",Diagnostics.pendingVersion(context,"android_image_failure"))
+            Diagnostics.delivered(context,"android_image_failure")
+            assertFalse(prefs.contains("version_android_image_failure"))
+        } finally {
+            val edit=prefs.edit().clear()
+            for((k,v) in backup) when(v) { is Boolean->edit.putBoolean(k,v);is Long->edit.putLong(k,v);is String->edit.putString(k,v);is Set<*>->edit.putStringSet(k,v.filterIsInstance<String>().toSet()) }
+            edit.commit()
+        }
+    }
     @Test fun queueStoresOnlyCategoriesAndRemovesOnlyDeliveredItem() {
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val prefs=context.getSharedPreferences("cinvo_diagnostics",0)

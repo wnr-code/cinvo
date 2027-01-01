@@ -31,10 +31,10 @@ internal object Diagnostics {
         val prefs = app.getSharedPreferences("cinvo_diagnostics", Context.MODE_PRIVATE)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            try { prefs.edit().putBoolean("pending_crash", true).commit() } catch (_: Exception) { }
+            try { prefs.edit().putBoolean("pending_crash", true).putString("pending_crash_version",currentReportVersion()).commit() } catch (_: Exception) { }
             previous?.uncaughtException(thread, throwable)
         }
-        if (prefs.getBoolean("pending_crash", false)) send(app, "android_crash")
+        if (prefs.getBoolean("pending_crash", false)) send(app, "android_crash", reportVersion=prefs.getString("pending_crash_version",null) ?: "0.0-unknown")
         else if (pending(app).isNotEmpty()) schedule(app)
     }
     fun reelshortClientFetchFailure() { appContext?.let { send(it, "android_reelshort_client_fetch_failure") } }
@@ -52,7 +52,12 @@ internal object Diagnostics {
         val stage=when(phase) { "load_playback" -> "source"; "player_error" -> "player"; "frame_watchdog" -> "first_frame"; "web_page" -> "web_page"; "quality" -> "quality"; "login" -> "login"; else -> "player" }
         send(context, event, mapOf("stage" to stage))
     }
-    fun send(context: Context, event: String, details: Map<String, String> = emptyMap()) {
+    internal fun reportVersion(version:String, debug:Boolean):String {
+        val base=version.takeIf { it.matches(Regex("^[0-9]{1,4}(?:\\.[0-9]{1,4}){1,3}(?:[-+][A-Za-z0-9.-]{1,12})?$")) } ?: return "0.0-unknown"
+        return base + (if(base.contains('-') || base.contains('+')) "." else "-") + if(debug) "debug" else "release"
+    }
+    private fun currentReportVersion() = reportVersion(BuildConfig.VERSION_NAME,BuildConfig.DEBUG)
+    fun send(context: Context, event: String, details: Map<String, String> = emptyMap(), reportVersion:String = currentReportVersion()) {
         if (event !in allowed) return
         val stage=details["stage"]?.takeIf { event.contains("video_failure") && it in stages }
         val entry=if(stage==null) event else "$event|$stage"
@@ -63,7 +68,7 @@ internal object Diagnostics {
             val recentlyDelivered=System.currentTimeMillis()-prefs.getLong("last_$entry",0L)<60*60*1000L
             if (entry in events) false
             else if (recentlyDelivered) { if(event=="android_crash") prefs.edit().remove("pending_crash").commit(); false }
-            else { events.add(entry);prefs.edit().putStringSet("pending",events).commit();true }
+            else { events.add(entry);prefs.edit().putStringSet("pending",events).putString("version_$entry",reportVersion).commit();true }
         }
         if(shouldSchedule) schedule(app)
     }
@@ -75,11 +80,14 @@ internal object Diagnostics {
     internal fun pending(context:Context):Set<String> = synchronized(lock) {
         context.getSharedPreferences("cinvo_diagnostics",Context.MODE_PRIVATE).getStringSet("pending",emptySet()).orEmpty().filter{ entry -> val parts=entry.split('|');parts.size<=2 && parts[0] in allowed && (parts.size==1 || (parts[0].contains("video_failure") && parts[1] in stages)) }.toSet()
     }
+    internal fun pendingVersion(context:Context,entry:String):String = synchronized(lock) {
+        context.getSharedPreferences("cinvo_diagnostics",Context.MODE_PRIVATE).getString("version_$entry",null) ?: "0.0-unknown"
+    }
     internal fun delivered(context:Context,event:String) = synchronized(lock) {
         val prefs=context.getSharedPreferences("cinvo_diagnostics",Context.MODE_PRIVATE)
         val events=prefs.getStringSet("pending",emptySet()).orEmpty().toMutableSet();events.remove(event)
-        val edit=prefs.edit().putStringSet("pending",events).putLong("last_$event",System.currentTimeMillis())
-        if(event=="android_crash")edit.remove("pending_crash")
+        val edit=prefs.edit().putStringSet("pending",events).putLong("last_$event",System.currentTimeMillis()).remove("version_$event")
+        if(event=="android_crash")edit.remove("pending_crash").remove("pending_crash_version")
         edit.commit();Unit
     }
     private fun schedule(context:Context) {
@@ -105,7 +113,7 @@ class ReportRetryWorker(context:Context,params:WorkerParameters):Worker(context,
                     requestMethod="POST";connectTimeout=5000;readTimeout=20000;instanceFollowRedirects=false;doOutput=true
                     setRequestProperty("Content-Type","application/json")
                 }
-                connection.outputStream.use { it.write(Diagnostics.reportPayload(event,stage,BuildConfig.VERSION_NAME)) }
+                connection.outputStream.use { it.write(Diagnostics.reportPayload(event,stage,Diagnostics.pendingVersion(applicationContext,entry))) }
                 if(connection.responseCode==202 || connection.responseCode==429) Diagnostics.delivered(applicationContext,entry) else retry=true
             } catch (_:Exception) { retry=true } finally { connection?.disconnect() }
         }

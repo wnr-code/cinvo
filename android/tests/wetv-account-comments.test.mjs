@@ -22,3 +22,12 @@ test('flying comments default off only on the official top-level page',()=>{
  const other={};vm.runInNewContext(commentScript,{window,location:{origin:'https://elsewhere.example'},localStorage:{setItem:(k,v)=>other[k]=v}});assert.deepEqual(other,{});
  assert.match(read('OfficialPlayerLayout.kt'),/\[data-role=wetv-player-barrage\]/);
 });
+
+test('account state loading is not treated as signed out and cookies are persisted',()=>{
+ const main=read('MainActivity.kt'), login=read('WeTVLogin.kt');
+ assert.match(main,/status=="unknown"/);
+ assert.match(main,/login\.awaitState\(view\)/);
+ assert.match(main,/state=="signed_in" && accountState!="signed_in"/);
+ assert.match(main,/Lifecycle\.Event\.ON_STOP/);
+ assert.match(login,/CookieManager\.getInstance\(\)\.flush\(\)/);
+});

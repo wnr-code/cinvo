@@ -1698,6 +1698,7 @@ private object PosterLookup {
     var quality by remember { mutableStateOf(WeTVQuality.preference(preferences?.getString("wetv_quality","480").orEmpty())) }
     var qualityMenu by remember { mutableStateOf(false) }
     var loginOpening by remember { mutableStateOf(false) }
+    var accountState by remember(url) { mutableStateOf("unknown") }
     val login=remember { WeTVLogin() }
     DisposableEffect(login) { onDispose { login.cancel() } }
     var qualityScript by remember { mutableStateOf<ScriptHandler?>(null) }
@@ -1740,6 +1741,26 @@ private object PosterLookup {
             view.evaluateJavascript("window.__cinvoSetFocus?.(true)",null)
         }
     }
+    LaunchedEffect(currentWebView) {
+        val view=currentWebView ?: return@LaunchedEffect
+        while (true) {
+            login.state(view) { state ->
+                if(currentWebView===view) {
+                    if(state=="signed_in" && accountState!="signed_in") WeTVLogin.persistCookies()
+                    accountState=state
+                }
+            }
+            delay(1500)
+        }
+    }
+    val lifecycle=LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer=LifecycleEventObserver { _,event ->
+            if(event==Lifecycle.Event.ON_STOP) WeTVLogin.persistCookies()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
     OfficialPreparationWatcher(currentWebView,preparing,attempt,onReady={preparing=false;onPlaybackReady()},onSlow={slow=true})
     WeTVQualityWatcher(currentWebView) { qualitySafety=it }
     LaunchedEffect(qualitySafety) { if(qualitySafety!="ok") activity?.let { Diagnostics.videoFailure(it,"wetv",phase="quality") } }
@@ -1764,6 +1785,7 @@ private object PosterLookup {
             login.state(view) { status ->
                 if(currentWebView===view) {
                     if(status=="signed_in") activity?.let { Toast.makeText(it,tr(language,"Akun WeTV sudah masuk.","WeTV account is signed in."),Toast.LENGTH_SHORT).show() }
+                    else if(status=="unknown") activity?.let { Toast.makeText(it,tr(language,"Status akun belum tersedia. Tunggu sebentar dan coba lagi.","Account status is not ready. Please try again shortly."),Toast.LENGTH_SHORT).show() }
                     else {
                         loginOpening=true
                         if(focusWeTV) { pendingLogin=true;switchMode(false) }
@@ -1818,6 +1840,7 @@ private object PosterLookup {
                         webViewClient = object : WebViewClient() {
                             override fun onPageStarted(view: WebView, pageUrl: String, favicon: android.graphics.Bitmap?) {
                                 super.onPageStarted(view, pageUrl, favicon)
+                                accountState="unknown"
                                 episodeChanged(view,pageUrl)
                                 pageFailure=false
                                 hidePlayerError=false
@@ -1845,9 +1868,22 @@ private object PosterLookup {
                                 if(Uri.parse(url).host=="wetv.vip") {
                                     OfficialPlayerLayout.script("wetv")?.let { view.evaluateJavascript(it,null) }
                                     if(!focusWeTV) view.evaluateJavascript("window.__cinvoSetFocus?.(false)",null)
+                                    WeTVLogin.persistCookies()
                                     if(!focusWeTV && pendingLogin) {
                                         pendingLogin=false
-                                        login.open(view) { opened -> loginOpening=false;if(!opened) activity?.let { Diagnostics.videoFailure(it,"wetv",phase="login");Toast.makeText(it,tr(language,"Login WeTV belum dapat dibuka. Coba lagi.","WeTV sign-in could not be opened. Try again."),Toast.LENGTH_LONG).show() } }
+                                        login.awaitState(view) { status ->
+                                            if(currentWebView===view) {
+                                                if(status=="signed_in") {
+                                                    accountState=status;loginOpening=false
+                                                    activity?.let { Toast.makeText(it,tr(language,"Akun WeTV sudah masuk.","WeTV account is signed in."),Toast.LENGTH_SHORT).show() }
+                                                } else if(status=="signed_out") {
+                                                    login.open(view) { opened -> loginOpening=false;if(!opened) activity?.let { Diagnostics.videoFailure(it,"wetv",phase="login");Toast.makeText(it,tr(language,"Login WeTV belum dapat dibuka. Coba lagi.","WeTV sign-in could not be opened. Try again."),Toast.LENGTH_LONG).show() } }
+                                                } else {
+                                                    loginOpening=false
+                                                    activity?.let { Toast.makeText(it,tr(language,"Status akun belum tersedia. Coba lagi.","Account status is not ready. Try again."),Toast.LENGTH_SHORT).show() }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                                 view.evaluateJavascript("""
@@ -1891,6 +1927,8 @@ private object PosterLookup {
                     }
                 },
                 onRelease={ view ->
+                    WeTVLogin.persistCookies()
+                    login.cancel()
                     monitor.stop()
                     qualityScript?.remove();qualityScript=null
                     if(currentWebView === view) currentWebView=null
@@ -1917,7 +1955,7 @@ private object PosterLookup {
                 colors=ButtonDefaults.textButtonColors(contentColor=Color.White)
             ) { Text("‹") }
             Row(Modifier.align(Alignment.TopEnd).padding(8.dp),verticalAlignment=Alignment.Top) {
-                TextButton(onClick=openAccount,modifier=Modifier.background(Color.Black.copy(alpha=.65f),RoundedCornerShape(18.dp)).testTag("wetv-account")) { Text(tr(language,"Akun","Account"),color=Color.White,fontSize=11.sp) }
+                TextButton(onClick=openAccount,modifier=Modifier.background(Color.Black.copy(alpha=.65f),RoundedCornerShape(18.dp)).testTag("wetv-account")) { Text(if(accountState=="signed_in") tr(language,"● Akun","● Account") else tr(language,"Akun","Account"),color=Color.White,fontSize=11.sp) }
                 Spacer(Modifier.width(6.dp))
                 Box {
                 TextButton(onClick={qualityMenu=true},modifier=Modifier.background(Color.Black.copy(alpha=.65f),RoundedCornerShape(18.dp)).testTag("wetv-quality")) { Text("${quality}p ▾",color=Color.White,fontSize=11.sp) }

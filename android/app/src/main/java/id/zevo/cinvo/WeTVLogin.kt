@@ -3,9 +3,13 @@ package id.zevo.cinvo
 import android.os.Handler
 import android.os.Looper
 import android.webkit.WebView
+import android.webkit.CookieManager
+import java.util.concurrent.Executors
 
 internal class WeTVLogin {
     companion object {
+        private val cookieWriter=Executors.newSingleThreadExecutor()
+        fun persistCookies() { cookieWriter.execute { CookieManager.getInstance().flush() } }
         val accountStateScript = """(() => {
             if(window.top!==window || location.origin!=='https://wetv.vip') return 'unknown';
             const profile=document.querySelector('header [dt-eid="profile_button"]');
@@ -23,6 +27,23 @@ internal class WeTVLogin {
     private val handler=Handler(Looper.getMainLooper())
     private var generation=0
     fun cancel() { generation++;handler.removeCallbacksAndMessages(null) }
+    fun awaitState(view:WebView, done:(String)->Unit) {
+        cancel()
+        val expected=generation
+        var tries=0
+        val poll=object:Runnable {
+            override fun run() {
+                if(generation!=expected) return
+                state(view) { result ->
+                    if(generation==expected) {
+                        if(result!="unknown" || ++tries>=24) done(result)
+                        else handler.postDelayed(this,500)
+                    }
+                }
+            }
+        }
+        handler.post(poll)
+    }
     fun open(view: WebView, done: (Boolean) -> Unit) {
         cancel()
         val expected=generation
