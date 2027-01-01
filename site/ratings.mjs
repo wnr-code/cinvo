@@ -1,3 +1,4 @@
+import {readSession} from './session-core.mjs';
 import {createRemoteJWKSet, jwtVerify} from './vendor/jose.mjs';
 
 const keys=createRemoteJWKSet(new URL('https://www.googleapis.com/oauth2/v3/certs'));
@@ -5,12 +6,13 @@ const OPTIONS=new Set(['easy','design','selection','smooth','slow','playback','s
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const json=(body,status=200)=>Response.json(body,{status,headers});
 const validConfig=env=>Boolean(env?.CINVO_RATINGS_DB && typeof env.RATING_GOOGLE_WEB_CLIENT_ID==='string' && /^[0-9]+-[a-z0-9-]+\.apps\.googleusercontent\.com$/.test(env.RATING_GOOGLE_WEB_CLIENT_ID) && typeof env.RATING_HMAC_KEY==='string' && env.RATING_HMAC_KEY.length>=32);
-async function verifyGoogle(token,clientId) {
+export async function verifyGoogleIdentity(token,clientId) {
  const {payload}=await jwtVerify(token,keys,{issuer:['https://accounts.google.com','accounts.google.com'],audience:clientId,algorithms:['RS256'],requiredClaims:['sub','iat','exp'],maxTokenAge:'1h'});
  if(typeof payload.sub!=='string' || !/^[0-9]{1,255}$/.test(payload.sub))throw new Error('bad_sub');
- return payload.sub;
+ return {sub:payload.sub,name:typeof payload.name==='string'?payload.name:''};
 }
-async function accountKey(sub,secret) {
+async function verifyGoogle(token,clientId) { return (await verifyGoogleIdentity(token,clientId)).sub }
+export async function accountKey(sub,secret) {
  const enc=new TextEncoder();const key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);
  const out=await crypto.subtle.sign('HMAC',key,enc.encode('cinvo-rating-v1:'+sub));
  return Array.from(new Uint8Array(out),x=>x.toString(16).padStart(2,'0')).join('');
@@ -48,8 +50,13 @@ export function createRatingsHandler({verify=verifyGoogle}={}) {
    }catch{return json({error:'unavailable'},503)}
   }
   const auth=request.headers.get('authorization')||'';if(!/^Bearer [A-Za-z0-9._-]{1,4096}$/.test(auth))return json({error:'unauthorized'},401);
-  let sub;try{sub=await verify(auth.slice(7),env.RATING_GOOGLE_WEB_CLIENT_ID)}catch{return json({error:'unauthorized'},401)}
-  const id=await accountKey(sub,env.RATING_HMAC_KEY);const db=env.CINVO_RATINGS_DB;
+  let id;
+  try {
+   const token=auth.slice(7);
+   if(/^[A-Za-z0-9_-]{43}$/.test(token)){const session=await readSession(request,env);if(!session)return json({error:'unauthorized'},401);id=session.accountKey}
+   else {const sub=await verify(token,env.RATING_GOOGLE_WEB_CLIENT_ID);id=await accountKey(sub,env.RATING_HMAC_KEY)}
+  }catch{return json({error:'unauthorized'},401)}
+  const db=env.CINVO_RATINGS_DB;
   try {
    if(request.method==='GET') {
     const row=await db.prepare('SELECT stars,choices FROM cinvo_ratings WHERE account_key=?').bind(id).first();
@@ -60,7 +67,11 @@ export function createRatingsHandler({verify=verifyGoogle}={}) {
    if(!validRating(data))return json({error:'invalid_rating'},400);
    const now=Math.floor(Date.now()/1000);
    const result=await db.prepare('INSERT INTO cinvo_ratings(account_key,stars,choices,updated_at) VALUES(?,?,?,?) ON CONFLICT(account_key) DO UPDATE SET stars=excluded.stars,choices=excluded.choices,updated_at=excluded.updated_at WHERE excluded.updated_at - cinvo_ratings.updated_at >= 10').bind(id,data.stars,JSON.stringify(data.choices),now).run();
-   if(result?.meta?.changes===0)return json({error:'rate_limited'},429);
+   if(result?.meta?.changes===0){
+    const existing=await db.prepare('SELECT stars,choices FROM cinvo_ratings WHERE account_key=?').bind(id).first();
+    if(existing && existing.stars===data.stars && existing.choices===JSON.stringify(data.choices))return json({ok:true});
+    return json({error:'rate_limited'},429);
+   }
    return json({ok:true});
   }catch{return json({error:'unavailable'},503)}
  };

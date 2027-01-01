@@ -1,3 +1,4 @@
+import { account } from "./account.mjs";
 import { ratingPage } from "./rating-page.mjs";
 import { ratings } from "./ratings.mjs";
 import { appUpdate } from "./app-updates.mjs";
@@ -40,6 +41,7 @@ function queueProviderFailure(ctx, env, provider, operation, result) {
 
 export default { async scheduled(controller,env,ctx) { ctx.waitUntil(flushReportAggregates(env)); }, async fetch(request, env, ctx) {
   const url = new URL(request.url);
+  if (url.pathname === "/api/v1/account/session") return account(request,env);
   if (url.pathname === "/api/v1/ratings/summary") return ratings(request,env,"summary");
   if (url.pathname === "/api/v1/ratings/me") return ratings(request,env,"me");
   const updateMatch=url.pathname.match(/^\/api\/v1\/updates\/android\/(stable|stable-github|beta-debug)\/arm64-v8a(?:\/([1-9][0-9]{0,9})\/apk)?$/);
