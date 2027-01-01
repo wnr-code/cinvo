@@ -12,11 +12,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.UUID
 
@@ -32,6 +35,7 @@ private val discussionMuted=Color(0xFFB8AEC7)
 ) {
     fun text(id:String,en:String)=if(indonesian)id else en
     val scope=rememberCoroutineScope();val token=account.sessionToken
+    val context=LocalContext.current;val pendingStore=remember(context){PendingCommentStore(context)}
     var entries by remember(provider,titleKey){mutableStateOf<List<DiscussionEntry>>(emptyList())}
     var balance by remember(token){mutableStateOf<Int?>(null)}
     var loading by remember{mutableStateOf(false)};var error by remember{mutableStateOf<String?>(null)}
@@ -40,8 +44,21 @@ private val discussionMuted=Color(0xFFB8AEC7)
     var pendingId by rememberSaveable(provider,titleKey){mutableStateOf<String?>(null)}
     var pendingBody by rememberSaveable(provider,titleKey){mutableStateOf<String?>(null)}
     var confirm by remember{mutableStateOf(false)}
+    var storageReady by remember(provider,titleKey){mutableStateOf(false)}
+    var storageError by remember(provider,titleKey){mutableStateOf<String?>(null)}
+    LaunchedEffect(provider,titleKey) {
+        storageReady=false;storageError=null
+        if(provider==null||titleKey==null){storageReady=true;return@LaunchedEffect}
+        try {
+            val saved=withContext(Dispatchers.IO){pendingStore.load(provider,titleKey)}
+            if(saved!=null){pendingId=saved.id;pendingBody=saved.body;draft=saved.body}
+            else {pendingId=null;pendingBody=null}
+            storageReady=true
+        }catch(c:CancellationException){throw c}catch(_:Exception){storageError=text("Penyimpanan aman tidak tersedia. Komentar belum dapat dikirim.","Secure storage is unavailable. Comments cannot be submitted.")}
+    }
     fun explain(e:Exception):String = when((e as? CommunityApiException)?.status) {
         401 -> text("Sesi berakhir. Masuk kembali.","Session expired. Please sign in again.")
+        409 -> text("Komentar tertunda tidak cocok dengan akun ini. Masuk dengan akun semula atau hubungi bantuan.","The pending comment does not match this account. Sign in with the original account or contact support.")
         402 -> text("Coin belum cukup. Isi Coin untuk melanjutkan.","Not enough Coins. Top up to continue.")
         429 -> text("Terlalu banyak permintaan. Tunggu sebentar.","Too many requests. Please wait.")
         else -> text("Belum bisa terhubung. Coba lagi.","Could not connect. Please try again.")
@@ -62,18 +79,39 @@ private val discussionMuted=Color(0xFFB8AEC7)
     }
     fun submit() {
         val session=token ?: return;val source=provider ?: return;val key=titleKey ?: return
+        if(!storageReady)return
         if(pendingId==null){pendingId=UUID.randomUUID().toString();pendingBody=draft.trim()}
         val requestId=pendingId ?: return;val body=pendingBody ?: return
         loading=true;error=null;message=null
         scope.launch {
             try {
-                CinvoCommunityApi.postComment(session,requestId,source,key,body)
-                pendingId=null;pendingBody=null;draft="";message=text("Komentar terkirim dan menunggu moderasi.","Comment submitted and awaiting moderation.");refresh++
+                // Persist before the network call so a crash cannot create a new
+                // request identity for a possibly successful debit.
+                withContext(Dispatchers.IO){pendingStore.save(source,key,PendingComment(requestId,body))}
+            }catch(c:CancellationException){throw c}catch(_:Exception){
+                storageError=text("Penyimpanan aman tidak tersedia. Komentar belum dikirim.","Secure storage is unavailable. The comment was not sent.")
+                storageReady=false;loading=false;return@launch
+            }
+            try {
+                val response=CinvoCommunityApi.postComment(session,requestId,source,key,body)
+                val commentStatus=response.optString("status")
+                // Deleting after confirmed success is safe: if it fails, a retry
+                // uses the same ID and the server returns the original result.
+                try {withContext(Dispatchers.IO){pendingStore.remove(source,key)}}catch(c:CancellationException){throw c}catch(_:Exception){
+                    message=text("Komentar tersimpan. Data antrean lokal belum dapat dibersihkan; coba lagi dengan komentar yang sama.","Comment saved. Local queue cleanup failed; retry the same comment.")
+                    return@launch
+                }
+                pendingId=null;pendingBody=null;draft=""
+                message=when(commentStatus){
+                    "pending" -> text("Komentar terkirim dan menunggu moderasi.","Comment submitted and awaiting moderation.")
+                    "visible" -> text("Komentar sudah ditayangkan.","Comment has been published.")
+                    "hidden","deleted" -> text("Komentar sudah diproses. Periksa riwayat Coin untuk pengembalian yang berlaku.","Comment has been processed. Check Coin activity for any applicable refund.")
+                    else -> text("Komentar tersimpan. Periksa kembali statusnya.","Comment saved. Check its status again.")
+                };refresh++
             }catch(c:CancellationException){throw c}catch(e:Exception){
-                // Preserve the exact ID across expired sessions, rate limits, low
-                // balance and unknown outcomes; an earlier attempt may have saved.
-                if(e is CommunityApiException && e.status in listOf(400,409)) {pendingId=null;pendingBody=null;error=explain(e)}
-                else if(e is CommunityApiException && e.status in listOf(401,402,429)) error=explain(e)
+                // Never discard an uncertain request. Another account cannot
+                // reuse it: the backend checks the original account and body.
+                if(e is CommunityApiException && e.status in listOf(401,402,409,429)) error=explain(e)
                 else error=text("Hasil pengiriman belum pasti. Coba kirim ulang komentar yang sama.","Submission status is uncertain. Retry the same comment.")
             }finally{loading=false}
         }
@@ -103,15 +141,16 @@ private val discussionMuted=Color(0xFFB8AEC7)
                         Text(text("Bagikan pendapatmu","Share your thoughts"),modifier=Modifier.weight(1f),color=Color.White,fontWeight=FontWeight.Bold,fontSize=14.sp)
                         Text((balance?.toString()?:"—")+" Coin",color=Color(0xFFFFD589),fontSize=12.sp,fontWeight=FontWeight.Bold)
                     }
-                    Spacer(Modifier.height(9.dp));OutlinedTextField(value=draft,onValueChange={if(it.length<=500)draft=it},enabled=!loading&&pendingId==null,modifier=Modifier.fillMaxWidth().testTag("discussion-draft"),minLines=2,maxLines=5,placeholder={Text(text("Tulis komentar yang sopan…","Write a respectful comment…"))})
+                    Spacer(Modifier.height(9.dp));OutlinedTextField(value=draft,onValueChange={if(it.length<=500)draft=it},enabled=!loading&&storageReady&&pendingId==null,modifier=Modifier.fillMaxWidth().testTag("discussion-draft"),minLines=2,maxLines=5,placeholder={Text(text("Tulis komentar yang sopan…","Write a respectful comment…"))})
                     Spacer(Modifier.height(8.dp));Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                         Text(text("10 Coin · nama tampil publik","10 Coins · name is public"),color=discussionMuted,fontSize=10.sp,modifier=Modifier.weight(1f))
                         TextButton(onClick=onTopUp,enabled=!loading){Text(text("Isi Coin","Top up"),color=Color(0xFFD5BAFF),fontSize=11.sp)}
-                        Button(onClick={if(pendingId!=null)submit() else confirm=true},enabled=!loading&&(pendingId!=null||draft.isNotBlank()),modifier=Modifier.testTag("discussion-send")){Text(if(pendingId!=null)text("Coba lagi","Retry") else text("Kirim","Post"))}
+                        Button(onClick={if(pendingId!=null)submit() else confirm=true},enabled=!loading&&storageReady&&(pendingId!=null||draft.isNotBlank()),modifier=Modifier.testTag("discussion-send")){Text(if(pendingId!=null)text("Coba lagi","Retry") else text("Kirim","Post"))}
                     }
                 }
             }
             if(loading) item {LinearProgressIndicator(Modifier.fillMaxWidth())}
+            if(storageError!=null) item {Text(storageError!!,color=Color(0xFFFFB9BF),fontSize=12.sp,lineHeight=18.sp)}
             if(error!=null) item {Text(error!!,color=Color(0xFFFFB9BF),fontSize=12.sp,lineHeight=18.sp)}
             if(message!=null) item {Text(message!!,color=Color(0xFFB7EBD2),fontSize=12.sp)}
             if(token!=null&&!loading&&error==null&&entries.isEmpty()) item {Text(text("Belum ada komentar yang ditayangkan.","There are no published comments yet."),color=discussionMuted,fontSize=13.sp)}
