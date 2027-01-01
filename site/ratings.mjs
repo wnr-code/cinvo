@@ -34,10 +34,15 @@ export function createRatingsHandler({verify=verifyGoogle}={}) {
   if(!validConfig(env))return json({error:'not_configured'},503);
   if(which==='summary') {
    try {
+    const cache=globalThis.caches?.default;
+    const key=new Request('https://cinvo.zevo.biz.id/_cache/rating-summary-v1');
+    if(cache){try {const hit=await cache.match(key);if(hit)return hit}catch{}}
     const total=await env.CINVO_RATINGS_DB.prepare('SELECT COUNT(*) AS count, COALESCE(SUM(stars),0) AS total FROM cinvo_ratings').first();
     const rows=await env.CINVO_RATINGS_DB.prepare('SELECT j.value AS choice, COUNT(*) AS count FROM cinvo_ratings r, json_each(r.choices) j GROUP BY j.value').all();
     const count=Number(total?.count)||0;const sum=Number(total?.total)||0;
-    return json({count,average:count?Math.round(sum/count*10)/10:null,choices:(rows.results||[]).filter(x=>OPTIONS.has(x.choice)).map(x=>({choice:x.choice,count:Number(x.count)||0}))});
+    const response=Response.json({count,average:count?Math.round(sum/count*10)/10:null,choices:(rows.results||[]).filter(x=>OPTIONS.has(x.choice)).map(x=>({choice:x.choice,count:Number(x.count)||0}))},{headers:{...headers,'Cache-Control':'public, max-age=60'}});
+    if(cache){try {await cache.put(key,response.clone())}catch{}}
+    return response;
    }catch{return json({error:'unavailable'},503)}
   }
   const auth=request.headers.get('authorization')||'';if(!/^Bearer [A-Za-z0-9._-]{1,4096}$/.test(auth))return json({error:'unauthorized'},401);

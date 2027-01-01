@@ -30,6 +30,7 @@ jobs:
           CINVO_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          test -n "$CINVO_RATING_WEB_CLIENT_ID"
           test -n "$CINVO_RELEASE_KEYSTORE_BASE64"
           test -n "$CINVO_RELEASE_STORE_PASSWORD"
           test -n "$CINVO_RELEASE_KEY_ALIAS"
