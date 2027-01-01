@@ -652,6 +652,16 @@ class MainActivity : ComponentActivity() {
     var playing by remember { mutableStateOf<ReelSession?>(null) }
     var playingWeTV by remember { mutableStateOf<ReelSession?>(null) }
     var officialPage by remember { mutableStateOf<Pair<SourceTitle, String>?>(null) }
+    // Keep the display awake only while a playback screen is open. Android removes
+    // this window flag's effect when the window is no longer in the foreground.
+    val playbackOpen = playing != null || playingWeTV != null || officialPage != null
+    val playbackWindow = (homeContext as? ComponentActivity)?.window
+    DisposableEffect(playbackWindow, playbackOpen) {
+        val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        val alreadySet = (playbackWindow?.attributes?.flags?.and(flag) ?: 0) != 0
+        if (playbackOpen) playbackWindow?.addFlags(flag)
+        onDispose { if (playbackOpen && !alreadySet) playbackWindow?.clearFlags(flag) }
+    }
     fun openProvider(source:String) {val target=platforms.first {it.id==source};if(!target.ready){unavailablePrompt=true;return};if(cinvoProviderLocked(source,signedIn)) {loginPrompt=true;return};provider=target;query="";state=CatalogState.Loading;showProfile=false;showHome=false}
     fun openTitle(title:SourceTitle) {if(cinvoProviderLocked(title.provider,signedIn))loginPrompt=true else selected=title}
     val navHome:()->Unit={showProfile=false;showLibrary=false;showArchive=false;showHome=true;query=""}
