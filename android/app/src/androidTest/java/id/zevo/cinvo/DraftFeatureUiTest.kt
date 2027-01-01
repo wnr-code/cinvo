@@ -5,13 +5,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasScrollAction
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -39,10 +37,9 @@ class DraftFeatureUiTest {
         }
         compose.onNodeWithTag("profile-coin-crown").assertIsDisplayed()
         compose.onNodeWithText("DONATUR BRONZE").assertIsDisplayed()
-        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("profile-cover-ocean"))
-        compose.onNodeWithTag("profile-cover-ocean").performClick()
+        compose.onNodeWithTag("profile-cover-ocean").performScrollTo().performClick()
         compose.runOnIdle { assertEquals("ocean",chosen) }
-        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag("profile-save"))
+        compose.onNodeWithTag("profile-save").performScrollTo()
         compose.onNodeWithText("Nama, foto, dan sampul terlihat oleh pengguna lain di profil dan komentar.").assertIsDisplayed()
     }
 }
