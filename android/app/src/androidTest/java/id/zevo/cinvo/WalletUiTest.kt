@@ -89,4 +89,10 @@ class WalletUiTest {
         compose.runOnIdle { assertTrue(changed) }
     }
 
+    @Test fun expiryTimeIsNotGuessedFromInvalidProviderValue() {
+        assertTrue(formatCheckoutExpiry("2027-01-01T12:30:00.000Z",true)?.startsWith("Batas bayar: ")==true)
+        assertEquals(null,formatCheckoutExpiry("invalid",true))
+        assertEquals(null,formatCheckoutExpiry("2027-99-99T99:99:99Z",true))
+    }
+
 }

@@ -31,6 +31,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.UUID
+import java.util.Locale
+import java.util.TimeZone
+import java.text.ParsePosition
+import java.text.SimpleDateFormat
+
+internal fun formatCheckoutExpiry(value:String,indonesian:Boolean):String? {
+    val patterns=listOf("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'","yyyy-MM-dd'T'HH:mm:ss'Z'")
+    val parsed=patterns.firstNotNullOfOrNull { pattern ->
+        val parser=SimpleDateFormat(pattern,Locale.US).apply{timeZone=TimeZone.getTimeZone("UTC");isLenient=false}
+        val pos=ParsePosition(0);parser.parse(value,pos)?.takeIf{pos.index==value.length}
+    } ?: return null
+    val formatter=SimpleDateFormat("dd MMM yyyy, HH:mm",if(indonesian)Locale("id","ID") else Locale.US)
+    return (if(indonesian)"Batas bayar: " else "Expires: ")+formatter.format(parsed)+(if(indonesian)" (waktu perangkat)" else " (device time)")
+}
 
 /** Watch the pending order while the wallet is visible, including after the QR dialog closes. */
 @Composable internal fun ObservePendingCoinOrder(session:String?,orderId:String?,lifecycleOwner:LifecycleOwner,intervalMillis:Long=5_000,onCheck:()->Unit) {
@@ -128,7 +142,7 @@ import java.util.UUID
                 if(result.optString("status")=="PAID"){
                     withContext(Dispatchers.IO){outbox.remove(order)};pending=null;qr=null;paymentOpen=false;paidNotice=true;refresh();return@launch
                 }
-                expiryLabel=result.optString("expiresAt").takeIf{it.isNotBlank()}?.let { t("Batas pembayaran: ","Expires: ")+it }
+                expiryLabel=result.optString("expiresAt").takeIf{it.isNotBlank()}?.let { formatCheckoutExpiry(it,indonesian) }
                 qrTotal=if(result.has("qrAmount"))result.optInt("qrAmount").takeIf{it>0} else null
                 val payload=result.optString("qrString")
                 if(payload.isBlank())paymentMessage=t("Pembayaran masih disiapkan. Coba tampilkan QR kembali.","Payment is still being prepared. Try showing the QR again.")
