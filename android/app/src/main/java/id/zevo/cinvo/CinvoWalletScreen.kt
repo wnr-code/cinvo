@@ -29,7 +29,9 @@ internal data class WalletViewState(
     val loading:Boolean=false,
     val error:String?=null,
     val hasCoinCrown:Boolean=false,
-    val donationTier:String?=null
+    val donationTier:String?=null,
+    val pendingOrder:Boolean=false,
+    val salesAvailable:Boolean=false
 )
 private val walletBackground=Color(0xFF0D0B16)
 private val walletCard=Color(0xFF1B1728)
@@ -44,6 +46,7 @@ private fun rupiah(amount:Int):String="Rp"+NumberFormat.getNumberInstance(Locale
     state:WalletViewState,
     onBack:()->Unit,
     onSelectPack:(WalletPack)->Unit,
+    onResumeOrder:()->Unit,
     onRetry:()->Unit
 ) {
     val t:@Composable (String,String)->String = { a,b -> walletText(indonesian,a,b) }
@@ -85,6 +88,13 @@ private fun rupiah(amount:Int):String="Rp"+NumberFormat.getNumberInstance(Locale
             if(state.donationTier!=null) item {
                 Text(t("Lencana donasi:","Donation badge:")+" "+state.donationTier,color=Color(0xFFFFB4C5),fontSize=12.sp,modifier=Modifier.testTag("donation-badge"))
             }
+            if(state.pendingOrder) item {
+                Row(Modifier.fillMaxWidth().background(Color(0xFF332B42),RoundedCornerShape(16.dp)).padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {Text(t("Transaksi belum selesai","Unfinished order"),color=Color.White,fontWeight=FontWeight.Bold,fontSize=13.sp);Text(t("Periksa status atau tampilkan QR kembali.","Check status or show the QR again."),color=walletMuted,fontSize=11.sp)}
+                    TextButton(onClick=onResumeOrder,enabled=!state.loading){Text(t("Lihat","View"),color=walletGold)}
+                }
+            }
+            if(!state.salesAvailable && !state.loading && state.balance!=null) item {Text(t("Isi Coin sedang tidak tersedia. Saldo tetap aman dan bisa dilihat.","Top-ups are currently unavailable. Your balance remains visible."),color=walletMuted,fontSize=12.sp)}
             item {
                 Column {
                     Text(t("Isi Coin","Top up Coins"),color=Color.White,fontSize=19.sp,fontWeight=FontWeight.Black)
@@ -98,7 +108,7 @@ private fun rupiah(amount:Int):String="Rp"+NumberFormat.getNumberInstance(Locale
                 }
             }
             items(state.packages,key={it.id}) { pack ->
-                Row(Modifier.fillMaxWidth().background(walletCard,RoundedCornerShape(18.dp)).border(1.dp,Color(0xFF3C344E),RoundedCornerShape(18.dp)).clickable(enabled=!state.loading){onSelectPack(pack)}.testTag("wallet-pack-"+pack.id).padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().background(walletCard,RoundedCornerShape(18.dp)).border(1.dp,Color(0xFF3C344E),RoundedCornerShape(18.dp)).clickable(enabled=!state.loading&&state.salesAvailable&&!state.pendingOrder){onSelectPack(pack)}.testTag("wallet-pack-"+pack.id).padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
                     Box(Modifier.size(42.dp).background(Color(0xFF45325C),RoundedCornerShape(14.dp)),contentAlignment=Alignment.Center){Text("✦",color=walletGold,fontSize=23.sp)}
                     Spacer(Modifier.width(13.dp));Column(Modifier.weight(1f)) {
                         Text("${pack.coins} Coin",color=Color.White,fontSize=16.sp,fontWeight=FontWeight.Black)

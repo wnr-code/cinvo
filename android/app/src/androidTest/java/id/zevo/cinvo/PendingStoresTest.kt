@@ -17,6 +17,12 @@ class PendingStoresTest {
         try {b.remove(provider,title,PendingComment(UUID.randomUUID().toString(),"other"));fail("must reject different owner")}catch(_:IllegalStateException){}
         assertEquals(first,a.load(provider,title));b.remove(provider,title,first);assertNull(a.load(provider,title))
     }
+    @Test fun qrisRenderingIsBoundedAndHasQuietZone() {
+        val image=createQrisBitmap("0002010102122668001234567890",250)
+        assertEquals(250,image.width);assertEquals(250,image.height)
+        assertEquals(android.graphics.Color.WHITE,image.getPixel(0,0))
+        try {createQrisBitmap("<svg>invalid</svg>");fail("must reject invalid QRIS")}catch(_:IllegalArgumentException){}
+    }
     @Test fun coinOutboxRefusesToReplaceUnresolvedOrder() {
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val a=PendingCoinOrderStore(context);val old=a.load();if(old!=null)a.remove(old)

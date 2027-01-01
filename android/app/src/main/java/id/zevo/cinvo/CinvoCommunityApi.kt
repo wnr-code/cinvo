@@ -62,6 +62,7 @@ internal object CinvoCommunityApi {
     suspend fun removePendingAvatar(session:String):JSONObject=call("/api/v1/profile/avatar","DELETE",session)
     suspend fun removeApprovedAvatar(session:String):JSONObject=call("/api/v1/profile/avatar/approved","DELETE",session)
     suspend fun history(session:String):JSONObject=call("/api/v1/coin/history","GET",session)
+    suspend fun orders(session:String):JSONObject=call("/api/v1/coin/orders","GET",session)
     suspend fun myProfile(session:String):JSONObject=call("/api/v1/profile/me","GET",session)
     suspend fun saveProfile(session:String,name:String,cover:String):JSONObject=call("/api/v1/profile/me","PUT",session,JSONObject().put("displayName",name).put("coverId",cover))
     suspend fun badges(session:String):JSONObject=call("/api/v1/profile/badges","GET",session)
