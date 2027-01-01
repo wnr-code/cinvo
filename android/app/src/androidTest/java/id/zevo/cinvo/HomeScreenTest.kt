@@ -400,7 +400,7 @@ class HomeScreenTest {
         val restored=CountDownLatch(1)
         compose.runOnIdle {
             val view=findWebView(compose.activity.window.decorView)
-            if(view==null) restored.countDown() else view.evaluateJavascript("(() => { const p=document.querySelector('header [dt-eid=profile_button]'); if(p && window.__cinvoTestProfile!=null) p.setAttribute('dt-params',window.__cinvoTestProfile); })()") { restored.countDown() }
+            if(view==null) restored.countDown() else view.evaluateJavascript("(() => { const p=document.querySelector('header [dt-eid=profile_button]'); if(p) p.setAttribute('dt-params','mod_id=navbar'); })()") { restored.countDown() }
         }
         assertTrue(restored.await(5,TimeUnit.SECONDS))
         compose.onNodeWithTag("wetv-account").performClick()
@@ -417,7 +417,7 @@ class HomeScreenTest {
             loginVisible=loginResult.get()=="true"
             if(!loginVisible) Thread.sleep(500)
         }
-        assertTrue("Official WeTV sign-in form should open without entering credentials",loginVisible)
+        assertTrue("Official WeTV sign-in form should open even when initial account state is unknown, without entering credentials",loginVisible)
         compose.runOnIdle { findWebView(compose.activity.window.decorView)?.evaluateJavascript("document.querySelector('[class^=login_] [class*=modal__close]')?.click()",null) }
 
     }

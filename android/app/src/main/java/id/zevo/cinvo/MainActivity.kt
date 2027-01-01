@@ -1790,7 +1790,7 @@ private object PosterLookup {
             login.state(view) { status ->
                 if(currentWebView===view) {
                     if(status=="signed_in") activity?.let { Toast.makeText(it,tr(language,"Akun WeTV sudah masuk.","WeTV account is signed in."),Toast.LENGTH_SHORT).show() }
-                    else if(status=="unknown") activity?.let { Toast.makeText(it,tr(language,"Status akun belum tersedia. Tunggu sebentar dan coba lagi.","Account status is not ready. Please try again shortly."),Toast.LENGTH_SHORT).show() }
+                    // Unknown is not signed out. Open the provider's account control instead of blocking access.
                     else if(login.begin("wetv")) {
                         loginOpening=true
                         if(focusWeTV) { pendingLogin=true;switchMode(false) }
@@ -1882,17 +1882,16 @@ private object PosterLookup {
                                     login.persistCookies()
                                     if(!focusWeTV && pendingLogin) {
                                         pendingLogin=false
-                                        login.awaitState(view) { status ->
+                                        login.state(view) { status ->
                                             if(currentWebView===view) {
                                                 if(status=="signed_in") {
                                                     accountState=status;loginOpening=false;login.cancel()
                                                     if(!focusWeTV) switchMode(true)
                                                     activity?.let { Toast.makeText(it,tr(language,"Akun WeTV sudah masuk.","WeTV account is signed in."),Toast.LENGTH_SHORT).show() }
-                                                } else if(status=="signed_out") {
-                                                    login.open(view) { opened -> loginOpening=false;if(!opened) activity?.let { Diagnostics.videoFailure(it,"wetv",phase="login");Toast.makeText(it,tr(language,"Login WeTV belum dapat dibuka. Coba lagi.","WeTV sign-in could not be opened. Try again."),Toast.LENGTH_LONG).show() } }
                                                 } else {
-                                                    loginOpening=false;login.fail()
-                                                    activity?.let { Toast.makeText(it,tr(language,"Status akun belum tersedia. Coba lagi.","Account status is not ready. Try again."),Toast.LENGTH_SHORT).show() }
+                                                    // The official control decides whether to show login or profile.
+                                                    // A missing state is never treated as evidence of a successful login.
+                                                    login.open(view) { opened -> loginOpening=false;if(!opened) activity?.let { Diagnostics.videoFailure(it,"wetv",phase="login");Toast.makeText(it,tr(language,"Akun WeTV belum dapat dibuka. Coba lagi.","WeTV account could not be opened. Try again."),Toast.LENGTH_LONG).show() } }
                                                 }
                                             }
                                         }

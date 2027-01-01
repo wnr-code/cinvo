@@ -25,8 +25,8 @@ test('flying comments default off only on the official top-level page',()=>{
 
 test('account state loading is not treated as signed out and cookies are persisted',()=>{
  const main=read('MainActivity.kt'), login=read('WeTVLogin.kt');
- assert.match(main,/status=="unknown"/);
- assert.match(main,/login\.awaitState\(view\)/);
+ assert.doesNotMatch(main,/else if\(status=="unknown"\).*Toast/);
+ assert.match(main,/login\.open\(view\)/);
  assert.match(main,/UniversalLoginHandler\(\)/);
  assert.match(main,/login\.observe\("wetv",state\)/);
  assert.match(main,/state=="signed_in" && accountState!="signed_in"/);
