@@ -1,20 +1,24 @@
 # Pembaruan APK dalam CINVO
 
-Fitur ini memerlukan Worker terbaru, binding R2 dan metadata APK yang diterbitkan. Saat metadata memiliki versionCode yang sama dengan versi terpasang, popup tidak muncul. Endpoint menggunakan origin API CINVO yang sudah dipakai aplikasi. Update hanya untuk APK ARM64 dan memerlukan persetujuan pengguna pada installer Android. Jangan gunakan mekanisme ini untuk build yang didistribusikan melalui Google Play tanpa memeriksa kebijakannya.
+APK beta 0.3.2 (versionCode 4, ARM64) memeriksa channel `stable-github` pada origin API CINVO. Metadata channel tersebut sudah diterbitkan dengan versionCode 4, sehingga aplikasi 0.3.2 tidak menampilkan popup sampai versi lebih tinggi yang valid diterbitkan. Popup dan pengunduhan ada di dalam aplikasi; instalasi selalu memerlukan persetujuan sistem Android. Pengujian menyeluruh popup hingga instalasi pada perangkat ARM64 nyata masih diperlukan.
 
-## Status dan menyiapkan rilis
+## Penandatanganan
 
-Channel `stable` memiliki metadata 0.3.1 (versionCode 3). Build 0.3.1 tidak menampilkan popup karena itulah versi saat ini; popup baru muncul setelah APK bertanda tangan sama dengan versionCode lebih tinggi dan metadata yang sesuai diterbitkan. Publikasi versi berikutnya belum otomatis oleh workflow. Build Android sudah lolos CI, tetapi alur popup sampai instalasi pada perangkat ARM64 belum diuji menyeluruh.
+Workflow `.github/workflows/signed-apk.yml` memakai secrets GitHub Actions yang sudah ada: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` dan `ANDROID_KEY_PASSWORD`. Jangan mengubah atau menimpa secrets tanpa memastikan sertifikatnya sama. Kunci asli dan cadangan kata sandinya harus tetap disimpan aman di luar repositori.
 
-1. Gunakan signing key permanen CINVO dan simpan backup dengan aman; jangan simpan keystore atau kata sandi di repository. GitHub Actions secrets CINVO_UPDATE_RELEASE_* dipakai oleh workflow signed APK. Build debug CI memakai keystore sementara, sehingga **APK debug yang telah dibagikan memiliki sertifikat berbeda dari kunci rilis yang baru**. Periksa sertifikat APK terpasang dan APK baru menggunakan `apksigner verify --print-certs` dari Android SDK. Android hanya menerima pembaruan bila application ID dan signer kompatibel, serta versionCode meningkat. Jika key berbeda, instalasi pengganti tidak dapat dilakukan; mencopot versi lama dapat menghapus data. Jangan minta pengguna melakukannya tanpa pemberitahuan dan persetujuan.
-2. Tingkatkan `versionCode` pada setiap APK baru dan verifikasi perangkat ARM64, package ID `id.zevo.cinvo`, ukuran dan checksum. Fitur ini hanya dapat mendeteksi versi setelah pengguna memasang build yang memuat updater.
-3. Hubungkan R2 sebagai `CINVO_APK_BUCKET` pada Worker dan deploy dengan prosedur yang disetujui. Pada bucket, unggah APK terlebih dahulu sebagai `updates/stable/arm64-v8a/<versionCode>.apk` (release) atau `updates/beta-debug/arm64-v8a/<versionCode>.apk` (debug). Hindari mengganti isi object versi yang sudah diterbitkan.
-4. Setelah APK tersedia, unggah `updates/stable/arm64-v8a/latest.json` (atau channel `beta-debug`) dengan contoh berikut; nilai harus diganti dengan data APK yang telah diverifikasi:
+Sertifikat yang benar SHA-256 `18a65d42523d17113d83cffb1bf3f1b60b394380bb99ba40b709bea44edc4a6e`. APK lama 0.3.0 debug serta 0.3.1 yang sempat dibagikan menggunakan kunci berbeda; tidak dapat diperbarui langsung ke 0.3.2. Penggunanya harus diberi tahu bahwa mencopot aplikasi dapat menghapus data lokal.
+
+## Menerbitkan versi berikutnya
+
+1. Naikkan `versionCode` dan `versionName`, jalankan build, uji di perangkat dan verifikasi dengan `apksigner verify --print-certs` bahwa sertifikatnya cocok. Pastikan application ID `id.zevo.cinvo` dan ABI `arm64-v8a`.
+2. Unggah APK ke bucket R2 `cinvo-apk` dengan key baru `updates/stable-github/arm64-v8a/<versionCode>.apk`. Jangan mengganti isi object versi yang sudah dipublikasikan.
+3. Setelah APK terunggah dan terverifikasi, terbitkan `updates/stable-github/arm64-v8a/latest.json` dengan nilai aktual:
 
 ```json
-{"enabled":true,"versionCode":4,"versionName":"0.3.2","sha256":"<64 huruf heksadesimal kecil>","size":49516051,"notes":"Perbaikan dan peningkatan stabilitas."}
+{"enabled":true,"versionCode":5,"versionName":"0.3.3","sha256":"<SHA-256 APK aktual dalam 64 huruf heksadesimal kecil>","size":43769370,"notes":"Catatan pembaruan."}
 ```
 
-`size` adalah jumlah byte APK yang sebenarnya; maksimum 250.000.000 byte. `sha256` dihitung dari APK sebenarnya, misalnya `sha256sum namafile.apk`. Jangan menerbitkan placeholder. Metadata disajikan hanya jika valid; server membuat path unduhan sendiri. Uji endpoint metadata dan unduhan dengan HTTPS, termasuk checksum dan signer, sebelum rilis. Menghapus metadata atau mengatur `enabled` ke `false` menghentikan pemberitahuan baru; ini bukan mekanisme pencabutan update yang sudah diunduh.
+`size` harus jumlah byte APK sebenarnya (contoh di atas hanya ilustrasi), maksimum 250.000.000 byte. Hitung hash menggunakan `sha256sum`. Jangan menerbitkan placeholder. Worker membuat path unduhan sendiri; uji metadata dan download melalui HTTPS, termasuk checksum dan signer. Menghapus metadata atau mengatur `enabled` menjadi `false` menonaktifkan pemberitahuan baru. Menerbitkan metadata berikutnya belum otomatis melalui workflow.
+4. Untuk landing page, unggah APK juga dengan key `cinvo-beta-<versionName>-arm64.apk`, lalu perbarui `site/apk-download.mjs`, versi dan informasi halaman serta deploy Worker. Lihat `LANDING-DEPLOY.md`.
 
-Aplikasi memverifikasi ukuran, SHA-256, package ID, versi dan sertifikat penandatangan yang sama sebelum membuka installer sistem. Pemeriksaan ini tidak menggantikan verifikasi signature APK oleh Android. Tidak mendukung rotasi signing key otomatis. Instalasi mungkin membutuhkan izin instal aplikasi dari sumber ini.
+Aplikasi memeriksa ukuran, SHA-256, package ID, versi dan sertifikat yang sama sebelum membuka installer sistem, yang juga memverifikasi APK. Rotasi signing key otomatis belum didukung. Pengguna mungkin perlu mengizinkan CINVO menginstal aplikasi dari sumber ini.

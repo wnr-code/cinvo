@@ -16,5 +16,5 @@ test('APK route is explicit and fails safely without storage',async()=>{
 test('APK route streams only the configured beta object and supports HEAD',async()=>{
  const keys=[];const bucket={get:async key=>{keys.push(key);return {size:3,body:new Blob(['apk']).stream()}},head:async key=>{keys.push(key);return {size:3}}};
  const get=await worker.fetch(request('GET'),{CINVO_APK_BUCKET:bucket},{});assert.equal(get.status,200);assert.equal(await get.text(),'apk');assert.equal(get.headers.get('content-type'),'application/vnd.android.package-archive');assert.match(get.headers.get('content-disposition'),/attachment/);
- const head=await worker.fetch(request('HEAD'),{CINVO_APK_BUCKET:bucket},{});assert.equal(head.status,200);assert.equal(head.headers.get('content-length'),'3');assert.equal(await head.text(),'');assert.deepEqual(keys,['cinvo-beta-0.3.1-arm64.apk','cinvo-beta-0.3.1-arm64.apk']);
+ const head=await worker.fetch(request('HEAD'),{CINVO_APK_BUCKET:bucket},{});assert.equal(head.status,200);assert.equal(head.headers.get('content-length'),'3');assert.equal(await head.text(),'');assert.deepEqual(keys,['cinvo-beta-0.3.2-arm64.apk','cinvo-beta-0.3.2-arm64.apk']);
 });
