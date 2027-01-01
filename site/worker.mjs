@@ -38,7 +38,7 @@ function queueProviderFailure(ctx, env, provider, operation, result) {
 
 export default { async scheduled(controller,env,ctx) { ctx.waitUntil(flushReportAggregates(env)); }, async fetch(request, env, ctx) {
   const url = new URL(request.url);
-  const updateMatch=url.pathname.match(/^\/api\/v1\/updates\/android\/(stable|beta-debug)\/arm64-v8a(?:\/([1-9][0-9]{0,9})\/apk)?$/);
+  const updateMatch=url.pathname.match(/^\/api\/v1\/updates\/android\/(stable|stable-github|beta-debug)\/arm64-v8a(?:\/([1-9][0-9]{0,9})\/apk)?$/);
   if(updateMatch) return appUpdate(request,env,updateMatch[1],updateMatch[2]);
   if (url.pathname === "/unduh/cinvo-beta-arm64.apk") return apkDownload(request, env);
   if ((url.pathname === "/" || url.pathname === "/api/v1/client-report" || url.pathname.startsWith("/api/v1/providers/")) && ctx?.waitUntil) ctx.waitUntil(flushOnTraffic(env));

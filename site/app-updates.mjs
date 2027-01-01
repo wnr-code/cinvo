@@ -1,5 +1,5 @@
 const LIMIT = 250_000_000;
-const channels = new Set(['stable','beta-debug']);
+const channels = new Set(['stable','stable-github','beta-debug']);
 const headers = {'X-Content-Type-Options':'nosniff','Cache-Control':'no-store'};
 function unavailable() { return Response.json({available:false},{headers}); }
 function validVersion(v) {

@@ -7,8 +7,8 @@ android {
         applicationId = "id.zevo.cinvo"
         minSdk = 24
         targetSdk = 37
-        versionCode = 3
-        versionName = "0.3.1"
+        versionCode = 4
+        versionName = "0.3.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     // Credentials are supplied only by the release build environment, never by source control.

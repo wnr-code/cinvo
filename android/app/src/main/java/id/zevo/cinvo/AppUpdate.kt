@@ -20,7 +20,7 @@ internal data class AvailableUpdate(val versionCode:Long,val versionName:String,
 internal object AppUpdate {
     private const val origin="https://cinvo.zevo.biz.id"
     private const val maxApk=250_000_000L
-    private val channel get()=if(BuildConfig.DEBUG) "beta-debug" else "stable"
+    private val channel get()=if(BuildConfig.DEBUG) "beta-debug" else "stable-github"
     private val root get()="/api/v1/updates/android/$channel/arm64-v8a"
 
     fun parse(json:String, currentVersion:Long, expectedRoot:String):AvailableUpdate? {

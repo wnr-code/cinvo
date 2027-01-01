@@ -23,10 +23,10 @@ jobs:
       - name: Build signed release
         working-directory: android
         env:
-          CINVO_RELEASE_KEYSTORE_BASE64: ${{ secrets.CINVO_UPDATE_RELEASE_KEYSTORE_BASE64 }}
-          CINVO_RELEASE_STORE_PASSWORD: ${{ secrets.CINVO_UPDATE_RELEASE_STORE_PASSWORD }}
-          CINVO_RELEASE_KEY_ALIAS: ${{ secrets.CINVO_UPDATE_RELEASE_KEY_ALIAS }}
-          CINVO_RELEASE_KEY_PASSWORD: ${{ secrets.CINVO_UPDATE_RELEASE_KEY_PASSWORD }}
+          CINVO_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          CINVO_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          CINVO_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          CINVO_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           test -n "$CINVO_RELEASE_KEYSTORE_BASE64"
