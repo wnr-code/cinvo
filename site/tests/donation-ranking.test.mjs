@@ -9,7 +9,7 @@ test('monthly ranking uses Jakarta month boundaries',()=>{
 test('ranking fails closed on database errors and excludes malformed entries',async()=>{
  const req=new Request('https://cinvo.zevo.biz.id/api/donasi/peringkat');
  assert.equal((await donationLeaderboard(req,{})).status,503);
- const env={DONATION_DB:{prepare(){return {bind(){return {all:async()=>({results:[{name:'A',total:5000,donations:1},{name:'B',total:-1,donations:1}]})}}}}}};
+ const env={CINVO_DONOR_RANKING_ENABLED:'true',CINVO_DONOR_RANKING_SCHEMA:'true',DONATION_DB:{prepare(){return {bind(){return {all:async()=>({results:[{name:'A',total:5000,donations:1},{name:'B',total:-1,donations:1}]})}}}}}};
  const res=await donationLeaderboard(req,env,Date.parse('2026-12-01T00:00:00Z'));
  assert.deepEqual((await res.json()).entries,[{name:'A',total:5000,donations:1}]);
 });

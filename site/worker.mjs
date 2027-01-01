@@ -1,3 +1,4 @@
+import { donorEntitlement } from "./donor-entitlement.mjs";
 import { avatarModeration } from "./avatar-moderation.mjs";
 import { avatarUpload, publicAvatar, removeApprovedAvatar, avatarStatus } from "./avatar.mjs";
 import { badgeSummary } from "./profile-badges.mjs";
@@ -63,6 +64,7 @@ export default { async scheduled(controller,env,ctx) { ctx.waitUntil(flushReport
   if (url.pathname === "/api/v1/admin/avatars/preview") return avatarModeration(request,env,true);
   if (url.pathname === "/api/v1/profile/public") return publicProfile(request,env);
   if (url.pathname === "/api/v1/profile/badges") return badgeSummary(request,env);
+  if (url.pathname === "/api/v1/account/donor-entitlement") return donorEntitlement(request,env);
   if (url.pathname === "/api/v1/account/session") return account(request,env);
   if (url.pathname === "/api/v1/ratings/summary") return ratings(request,env,"summary");
   if (url.pathname === "/api/v1/ratings/me") return ratings(request,env,"me");

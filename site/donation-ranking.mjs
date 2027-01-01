@@ -8,14 +8,29 @@ export function monthWindow(now=Date.now()) {
 }
 export async function donationAccount(req,env) {
  if(req.method!=='GET')return new Response(null,{status:405,headers:{...headers,Allow:'GET'}});
- try {const session=await readDonationSession(req,env);return json(session?{signedIn:true,displayName:session.displayName}:{signedIn:false})}catch{return json({error:'unavailable'},503)}
+ const rankingAvailable=env?.CINVO_DONOR_RANKING_ENABLED==='true'&&env?.CINVO_DONOR_RANKING_SCHEMA==='true';
+ const donorBenefitAvailable=env?.CINVO_DONOR_PIP_ENABLED==='true'&&env?.CINVO_DONOR_PIP_SCHEMA==='true';
+ if(!rankingAvailable&&!donorBenefitAvailable)return json({signedIn:false});
+ try {
+  const session=await readDonationSession(req,env);if(!session)return json({signedIn:false});
+  let displayName=session.displayName;
+  if(env.CINVO_PROFILE_ENABLED==='true'){
+   const profile=await env.CINVO_RATINGS_DB.prepare('SELECT display_name FROM cinvo_public_profiles WHERE account_key=?').bind(session.accountKey).first();
+   displayName=profile?.display_name||displayName;
+  }
+  return json({signedIn:true,displayName,rankingAvailable,donorBenefitAvailable});
+ }catch{return json({error:'unavailable'},503)}
 }
 export async function donationLeaderboard(req,env,now=Date.now()) {
  if(req.method!=='GET')return new Response(null,{status:405,headers:{...headers,Allow:'GET'}});
- if(!env?.DONATION_DB)return json({error:'not_configured'},503);
+ if(env?.CINVO_DONOR_RANKING_ENABLED!=='true'||env?.CINVO_DONOR_RANKING_SCHEMA!=='true'||!env?.DONATION_DB)return json({error:'not_configured'},503);
  try {
   const {from,to,label}=monthWindow(now);
-  const rows=await env.DONATION_DB.prepare("SELECT a.display_name AS name, SUM(d.amount) AS total, COUNT(*) AS donations FROM cinvo_donation_rank_claims c JOIN donation_attempts d ON d.attempt_id=c.attempt_id JOIN cinvo_accounts a ON a.account_key=c.account_key WHERE c.paid_at>=? AND c.paid_at<? AND d.status='PAID' GROUP BY c.account_key,a.display_name ORDER BY total DESC,c.account_key ASC LIMIT 50").bind(from,to).all();
+  const profileOn=env.CINVO_PROFILE_ENABLED==='true';
+  const name=profileOn?'COALESCE(p.display_name,a.display_name)':'a.display_name';
+  const join=profileOn?' LEFT JOIN cinvo_public_profiles p ON p.account_key=c.account_key':'';
+  const sql="SELECT "+name+" AS name, SUM(d.amount) AS total, COUNT(*) AS donations FROM cinvo_donation_rank_claims c JOIN donation_attempts d ON d.attempt_id=c.attempt_id JOIN cinvo_accounts a ON a.account_key=c.account_key"+join+" WHERE c.paid_at>=? AND c.paid_at<? AND d.status='PAID' GROUP BY c.account_key,"+name+" ORDER BY total DESC,c.account_key ASC LIMIT 50";
+  const rows=await env.DONATION_DB.prepare(sql).bind(from,to).all();
   const entries=(rows.results||[]).filter(x=>typeof x.name==='string' && x.name.length>0 && x.name.length<=120 && Number.isSafeInteger(x.total) && x.total>0 && Number.isSafeInteger(x.donations) && x.donations>0).map(x=>({name:x.name,total:x.total,donations:x.donations}));
   return json({month:label,timezone:'Asia/Jakarta',entries});
  }catch{return json({error:'unavailable'},503)}

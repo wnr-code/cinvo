@@ -16,6 +16,8 @@ class CommunitySqlTest(unittest.TestCase):
         self.db.execute("INSERT INTO donation_attempts(attempt_id,amount,method,status,created_at,updated_at) VALUES('d',50000,'midtrans-qris','CREATING',1,1)")
         self.db.execute("INSERT INTO cinvo_donation_rank_claims(attempt_id,account_key,consent_at,paid_at) VALUES('d','a',1,NULL)")
         self.db.execute("UPDATE donation_attempts SET status='PAID' WHERE attempt_id='d'")
+        # Simulate a previously verified provider timestamp, not webhook arrival.
+        self.db.execute("UPDATE cinvo_donation_rank_claims SET paid_at=1000 WHERE attempt_id='d'")
     def tearDown(self):self.db.close()
     def test_comment_query_uses_real_database_and_separates_verified_badges(self):
         text=(SITE/'coin-comments.mjs').read_text()

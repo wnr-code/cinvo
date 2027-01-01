@@ -8,12 +8,7 @@ CREATE TABLE IF NOT EXISTS cinvo_donation_rank_claims (
   FOREIGN KEY (account_key) REFERENCES cinvo_accounts(account_key)
 );
 CREATE INDEX IF NOT EXISTS cinvo_donation_rank_paid ON cinvo_donation_rank_claims(paid_at);
--- Record the server verification time once, atomically with a confirmed PAID state.
-CREATE TRIGGER IF NOT EXISTS cinvo_donation_rank_paid_once
-AFTER UPDATE OF status ON donation_attempts
-WHEN NEW.status='PAID' AND OLD.status<>'PAID'
-BEGIN
-  UPDATE cinvo_donation_rank_claims SET paid_at=COALESCE(paid_at,CAST(strftime('%s','now') AS INTEGER)*1000)
-  WHERE attempt_id=NEW.attempt_id;
-END;
+DROP TRIGGER IF EXISTS cinvo_donation_rank_paid_once;
+-- The signed Zevo callback sets paid_at from the provider-confirmed payment
+-- timestamp. Never infer the month from a delayed webhook's arrival time.
 CREATE INDEX IF NOT EXISTS cinvo_donation_rank_account_paid ON cinvo_donation_rank_claims(account_key,paid_at);

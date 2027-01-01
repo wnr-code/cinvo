@@ -25,18 +25,38 @@ export async function createDonation(request,env,fetcher=fetch){
  if(request.method!=='POST')return reply({error:'method_not_allowed'},405);
  if(!env.DONATION_DB||!env.CGS_APP_API_KEY||!env.CGS_WH_SECRET)return reply({error:'not_configured'},503);
  if(request.headers.get('Origin')!=='https://cinvo.zevo.biz.id'||!/^application\/json(?:\s*;|$)/i.test(request.headers.get('Content-Type')||''))return reply({error:'invalid_origin'},403);
- const v=await jsonLimited(request);if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['attemptId','amount','method','showRanking'].includes(k))||!uuid.test(v.attemptId||'')||!Number.isSafeInteger(v.amount)||v.amount<1||v.amount>10000000||v.method!=='midtrans-qris'||(v.showRanking!==undefined && typeof v.showRanking!=='boolean'))return reply({error:'invalid_request'},400);
+ const v=await jsonLimited(request);if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['attemptId','amount','method','showRanking','linkDonor'].includes(k))||!uuid.test(v.attemptId||'')||!Number.isSafeInteger(v.amount)||v.amount<1||v.amount>10000000||v.method!=='midtrans-qris'||(v.showRanking!==undefined && typeof v.showRanking!=='boolean')||(v.linkDonor!==undefined && typeof v.linkDonor!=='boolean'))return reply({error:'invalid_request'},400);
  try{
-  let rankAccount=null;
-  if(v.showRanking===true){rankAccount=await readDonationSession(request,env);if(!rankAccount)return reply({error:'ranking_sign_in_required'},401)}
+  let rankAccount=null,donorAccount=null;
+  if(v.linkDonor===true){
+   if(env.CINVO_DONOR_PIP_ENABLED!=='true'||env.CINVO_DONOR_PIP_SCHEMA!=='true')return reply({error:'donor_benefit_not_available'},503);
+   donorAccount=await readDonationSession(request,env);if(!donorAccount)return reply({error:'donor_sign_in_required'},401);
+  }
+  if(v.showRanking===true){if(env.CINVO_DONOR_RANKING_ENABLED!=='true'||env.CINVO_DONOR_RANKING_SCHEMA!=='true')return reply({error:'ranking_not_available'},503);rankAccount=await readDonationSession(request,env);if(!rankAccount)return reply({error:'ranking_sign_in_required'},401)}
   if(!await rateLimit(request,env))return reply({error:'rate_limited'},429);
   const methods=await upstreamJson(ORIGIN+'/api/v1/payment-methods',{},fetcher),method=methods.body?.data?.find(x=>x.id===v.method&&x.status==='available');
   if(!methods.response.ok||!method)return reply({error:'method_unavailable'},503);
   if(v.amount<(Number(method.min_price)||1)||v.amount>(Number(method.max_price)||10000000))return reply({error:'amount_out_of_range'},400);
-  const now=Date.now();const inserted=await env.DONATION_DB.prepare("INSERT OR IGNORE INTO donation_attempts(attempt_id,amount,method,status,created_at,updated_at) VALUES (?,?,?,'CREATING',?,?)").bind(v.attemptId,v.amount,v.method,now,now).run();
+  const now=Date.now();let inserted;
+  if(env.CINVO_DONOR_PIP_SCHEMA==='true'){
+   const claim=await env.DONATION_DB.prepare('SELECT account_key FROM cinvo_private_donor_claims WHERE attempt_id=?').bind(v.attemptId).first();
+   if(claim && (v.linkDonor!==true || claim.account_key!==donorAccount?.accountKey))return reply({error:'attempt_conflict'},409);
+   if(v.linkDonor===true && !claim){
+    // A new attempt and its private ownership are created atomically. An existing
+    // attempt can never be claimed later using only a known attempt identifier.
+    const writes=[
+     env.DONATION_DB.prepare("INSERT INTO donation_attempts(attempt_id,amount,method,status,created_at,updated_at) VALUES (?,?,?,'CREATING',?,?)").bind(v.attemptId,v.amount,v.method,now,now),
+     env.DONATION_DB.prepare('INSERT INTO cinvo_private_donor_claims(attempt_id,account_key,consent_at) VALUES(?,?,?)').bind(v.attemptId,donorAccount.accountKey,now)
+    ];
+    if(v.showRanking===true)writes.push(env.DONATION_DB.prepare('INSERT INTO cinvo_donation_rank_claims(attempt_id,account_key,consent_at,paid_at) VALUES(?,?,?,NULL)').bind(v.attemptId,rankAccount.accountKey,now));
+    const results=await env.DONATION_DB.batch(writes);
+    if(results.some(x=>!x.success))throw Error('claim_write_failed');inserted=results[0];
+   }
+  }
+  if(!inserted)inserted=await env.DONATION_DB.prepare("INSERT OR IGNORE INTO donation_attempts(attempt_id,amount,method,status,created_at,updated_at) VALUES (?,?,?,'CREATING',?,?)").bind(v.attemptId,v.amount,v.method,now,now).run();
   const row=await env.DONATION_DB.prepare('SELECT * FROM donation_attempts WHERE attempt_id=?').bind(v.attemptId).first();
   if(!row||row.amount!==v.amount||row.method!==v.method)return reply({error:'attempt_conflict'},409);
-  if(v.showRanking!==undefined) {
+  if(env.CINVO_DONOR_RANKING_SCHEMA==='true') {
    const existing=await env.DONATION_DB.prepare('SELECT account_key FROM cinvo_donation_rank_claims WHERE attempt_id=?').bind(v.attemptId).first();
    if(v.showRanking===true) {
     if(existing && existing.account_key!==rankAccount.accountKey)return reply({error:'attempt_conflict'},409);
@@ -77,10 +97,23 @@ export async function processDonationPaid(event,env){
  try{
   const attempt=await env.DONATION_DB.prepare('SELECT * FROM donation_attempts WHERE attempt_id=?').bind(data.external_reference).first();
   if(!attempt||attempt.amount!==data.amount||(attempt.payment_id&&attempt.payment_id!==data.payment_id)||(attempt.order_id&&attempt.order_id!==data.order_id))return false;
-  const results=await env.DONATION_DB.batch([
+  let paidAt=null;
+  if(env.CINVO_DONOR_RANKING_SCHEMA==='true'){
+   if(typeof data.paid_at==='string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(data.paid_at)){
+    const parsed=Date.parse(data.paid_at),now=Date.now();
+    if(Number.isFinite(parsed)&&parsed>=attempt.created_at-300000&&parsed<=now+60000)paidAt=parsed;
+   }
+   if(paidAt===null){
+    const claim=await env.DONATION_DB.prepare('SELECT account_key FROM cinvo_donation_rank_claims WHERE attempt_id=?').bind(data.external_reference).first();
+    if(claim)return false; // retry rather than assign an unverified month
+   }
+  }
+  const statements=[
    env.DONATION_DB.prepare('INSERT OR IGNORE INTO donation_events(event_id,attempt_id,payment_id,created_at) VALUES (?,?,?,?)').bind(event.id,data.external_reference,data.payment_id,Date.now()),
    env.DONATION_DB.prepare("UPDATE donation_attempts SET payment_id=?,order_id=?,status='PAID',updated_at=? WHERE attempt_id=? AND amount=? AND (payment_id IS NULL OR payment_id=?) AND (order_id IS NULL OR order_id=?) AND EXISTS (SELECT 1 FROM donation_events WHERE event_id=? AND attempt_id=? AND payment_id=?)").bind(data.payment_id,data.order_id,Date.now(),data.external_reference,data.amount,data.payment_id,data.order_id,event.id,data.external_reference,data.payment_id)
-  ]);
+  ];
+  if(paidAt!==null)statements.push(env.DONATION_DB.prepare("UPDATE cinvo_donation_rank_claims SET paid_at=COALESCE(paid_at,?) WHERE attempt_id=? AND EXISTS (SELECT 1 FROM donation_attempts WHERE attempt_id=? AND status='PAID' AND amount=? AND payment_id=? AND order_id=?) AND EXISTS (SELECT 1 FROM donation_events WHERE event_id=? AND attempt_id=? AND payment_id=?)").bind(paidAt,data.external_reference,data.external_reference,data.amount,data.payment_id,data.order_id,event.id,data.external_reference,data.payment_id));
+  const results=await env.DONATION_DB.batch(statements);
   return results.every(x=>x.success)&&results[1].meta.changes===1;
  }catch{return false}
 }

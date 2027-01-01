@@ -36,3 +36,25 @@ test('existing donation webhook remains functional with Coin enabled',async()=>{
  const req=new Request('https://cinvo.zevo.biz.id/api/zevo-pay/webhook',{method:'POST',headers:{'X-CGS-Timestamp':ts,'X-CGS-Signature':signature,'X-CGS-Event-Id':ev.id},body:raw});
  assert.equal((await handlePaymentWebhook(req,e)).status,200);assert.equal(e.DONATION_DB.rows.get(id).status,'PAID');
 });
+test('public donor ranking needs consent and session; retries cannot switch account',async()=>{
+ const {hashSessionToken}=await import('../session-core.mjs');const a='a'.repeat(43),b='b'.repeat(43),ha=await hashSessionToken(a),hb=await hashSessionToken(b);
+ class RankedDB extends DB {constructor(){super();this.claims=new Map()}prepare(sql){if(sql.startsWith('SELECT account_key FROM cinvo_donation_rank_claims')||sql.startsWith('INSERT INTO cinvo_donation_rank_claims')){let args=[];const db=this;return {bind(...v){args=v;return this},async first(){const key=db.claims.get(args[0]);return key?{account_key:key}:null},async run(){if(db.claims.has(args[0]))throw Error('duplicate');db.claims.set(args[0],args[1]);return {success:true,meta:{changes:1}}}}}return super.prepare(sql)}}
+ const db=new RankedDB(),e=env();e.CINVO_DONOR_RANKING_ENABLED='true';e.CINVO_DONOR_RANKING_SCHEMA='true';e.DONATION_DB=db;e.CINVO_RATINGS_DB={prepare(){let args=[];return {bind(...v){args=v;return this},async first(){return args[0]===ha?{account_key:'A',display_name:'A',expires_at:9999999999}:args[0]===hb?{account_key:'B',display_name:'B',expires_at:9999999999}:null}}}};e.RATING_HMAC_KEY='x'.repeat(40);e.RATING_GOOGLE_WEB_CLIENT_ID='123-abc.apps.googleusercontent.com';
+ const make=(cookie)=>new Request('https://cinvo.zevo.biz.id/api/donasi/buat',{method:'POST',headers:{Origin:'https://cinvo.zevo.biz.id','Content-Type':'application/json','CF-Connecting-IP':'192.0.2.1',...(cookie?{Cookie:'cinvo_donation_session='+cookie}:{})},body:JSON.stringify({attemptId:id,amount:15000,method:'midtrans-qris',showRanking:true})});
+ const f=provider();assert.equal((await createDonation(make(),e,f.fetcher)).status,401);assert.equal(db.rows.size,0);
+ assert.equal((await createDonation(make(a),e,f.fetcher)).status,200);assert.equal(db.claims.get(id),'A');assert.equal((await createDonation(make(a),e,f.fetcher)).status,200);assert.equal((await createDonation(make(b),e,f.fetcher)).status,409);assert.equal(db.claims.get(id),'A');
+});
+test('private donor ownership is atomic, opt-in, and retries cannot change account or remove consent',async()=>{
+ const {hashSessionToken}=await import('../session-core.mjs');const a='a'.repeat(43),b='b'.repeat(43),ha=await hashSessionToken(a),hb=await hashSessionToken(b);
+ class PrivateDB extends DB {
+  constructor(){super();this.claims=new Map()}
+  prepare(sql){if(sql.startsWith('SELECT account_key FROM cinvo_private_donor_claims')){let args=[];const db=this;return{bind(...v){args=v;return this},async first(){const account_key=db.claims.get(args[0]);return account_key?{account_key}:null}}}return super.prepare(sql)}
+  async batch(items){if(items[0]._sql.startsWith('INSERT INTO donation_attempts')){const a=items[0]._args(),c=items[1]._args();if(this.rows.has(a[0]))throw Error('duplicate');this.rows.set(a[0],{attempt_id:a[0],amount:a[1],method:a[2],status:'CREATING',created_at:a[3],updated_at:a[4],payment_id:null,order_id:null});this.claims.set(c[0],c[1]);return items.map(()=>({success:true,meta:{changes:1}}))}return super.batch(items)}
+ }
+ const e=env(),db=new PrivateDB();e.DONATION_DB=db;e.CINVO_DONOR_PIP_ENABLED='true';e.CINVO_DONOR_PIP_SCHEMA='true';e.RATING_HMAC_KEY='x'.repeat(40);e.RATING_GOOGLE_WEB_CLIENT_ID='123-abc.apps.googleusercontent.com';
+ e.CINVO_RATINGS_DB={prepare(){let args=[];return{bind(...v){args=v;return this},async first(){return args[0]===ha?{account_key:'A',display_name:'A',expires_at:9999999999}:args[0]===hb?{account_key:'B',display_name:'B',expires_at:9999999999}:null}}}};
+ const make=(cookie,linked)=>new Request('https://cinvo.zevo.biz.id/api/donasi/buat',{method:'POST',headers:{Origin:'https://cinvo.zevo.biz.id','Content-Type':'application/json','CF-Connecting-IP':'192.0.2.1',...(cookie?{Cookie:'cinvo_donation_session='+cookie}:{})},body:JSON.stringify({attemptId:id,amount:15000,method:'midtrans-qris',...(linked?{linkDonor:true}:{})})});
+ const f=provider();assert.equal((await createDonation(make(null,true),e,f.fetcher)).status,401);assert.equal(db.rows.size,0);
+ assert.equal((await createDonation(make(a,true),e,f.fetcher)).status,200);assert.equal(db.claims.get(id),'A');assert.equal((await createDonation(make(a,true),e,f.fetcher)).status,200);
+ assert.equal((await createDonation(make(b,true),e,f.fetcher)).status,409);assert.equal((await createDonation(make(a,false),e,f.fetcher)).status,409);assert.equal(db.claims.get(id),'A');
+});

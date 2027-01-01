@@ -676,7 +676,8 @@ class MainActivity : ComponentActivity() {
     // Keep the display awake only while a playback screen is open. Android removes
     // this window flag's effect when the window is no longer in the foreground.
     var donorPipEligible by remember { mutableStateOf(false) }
-    LaunchedEffect(account.profile, playing != null) {
+    var donorEntitlementRefresh by remember { mutableIntStateOf(0) }
+    LaunchedEffect(account.profile, playing != null, donorEntitlementRefresh) {
         donorPipEligible = false
         val token = account.sessionToken
         if (playing != null && account.profile != null && token != null) {
@@ -723,7 +724,7 @@ class MainActivity : ComponentActivity() {
     BackHandler(enabled = playingWeTV != null) { playingWeTV = null }
     if (playingWeTV != null) { WeTVSessionPlayer(playingWeTV!!,language,onEpisodeIndex={episodeRange=it/50}) { playingWeTV = null }; return }
     BackHandler(enabled = playing != null) { playing = null }
-    if (playing != null) { ReelPlayer(playing!!,language,account,donorPipEligible,onEpisodeIndex={episodeRange=it/50}) { playing = null }; return }
+    if (playing != null) { ReelPlayer(playing!!,language,account,donorPipEligible,onDonorRefresh={donorEntitlementRefresh++},onEpisodeIndex={episodeRange=it/50}) { playing = null }; return }
     BackHandler(enabled = selected != null) { selected = null }
     if (selected != null) { SeriesScreen(selected!!, language, selectedRange=episodeRange, onRangeChange={episodeRange=it}, onBack = { selected = null }, onOfficial = { title, url -> officialPage = title to url }, onPlay = { detail, page -> episodeRange=page/50;if (detail.source.provider == "wetv") playingWeTV = ReelSession(detail,page) else playing = ReelSession(detail, page) }); return }
     BackHandler(enabled = showArchive) { showArchive=false;showProfile=true }
@@ -1159,7 +1160,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
             Spacer(Modifier.height(28.dp))
         }
     }
-    if(donationOpen) ProfileDonationDialog(language,account) { donationOpen=false }
+    if(donationOpen) ProfileDonationDialog(language,account) { donationOpen=false; onDonorRefresh() }
     if(ratingOpen) RatingDialog(language==AppLanguage.ID,account,onLogin) { ratingOpen=false }
 }
 
@@ -2188,7 +2189,7 @@ private object PosterLookup {
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable private fun ReelPlayer(session: ReelSession, language: AppLanguage, account:CinvoAccount, donorPipEligible:Boolean, onEpisodeIndex:(Int)->Unit, onBack: () -> Unit) {
+@Composable private fun ReelPlayer(session: ReelSession, language: AppLanguage, account:CinvoAccount, donorPipEligible:Boolean, onDonorRefresh:()->Unit, onEpisodeIndex:(Int)->Unit, onBack: () -> Unit) {
     val activity = LocalContext.current as? ComponentActivity
     val pager = rememberPagerState(initialPage=session.initialPage, pageCount={session.detail.episodes.size})
     val scope = rememberCoroutineScope()
