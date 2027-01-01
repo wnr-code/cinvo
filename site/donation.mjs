@@ -108,14 +108,12 @@ export async function processDonationPaid(event,env){
   if(!attempt||attempt.amount!==data.amount||(attempt.payment_id&&attempt.payment_id!==data.payment_id)||(attempt.order_id&&attempt.order_id!==data.order_id))return false;
   let paidAt=null;
   if(env.CINVO_DONOR_RANKING_SCHEMA==='true'){
-   if(typeof data.paid_at==='string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(data.paid_at)){
+   if(data.paid_at_source==='provider_paid_at' && typeof data.paid_at==='string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(data.paid_at)){
     const parsed=Date.parse(data.paid_at),now=Date.now();
     if(Number.isFinite(parsed)&&parsed>=attempt.created_at-300000&&parsed<=now+60000)paidAt=parsed;
    }
-   if(paidAt===null){
-    const claim=await env.DONATION_DB.prepare('SELECT account_key FROM cinvo_donation_rank_claims WHERE attempt_id=?').bind(data.external_reference).first();
-    if(claim)return false; // retry rather than assign an unverified month
-   }
+   // Missing authoritative time must not block payment settlement or keep
+   // retrying the webhook. The rank claim remains unranked for review.
   }
   const statements=[
    env.DONATION_DB.prepare('INSERT OR IGNORE INTO donation_events(event_id,attempt_id,payment_id,created_at) VALUES (?,?,?,?)').bind(event.id,data.external_reference,data.payment_id,Date.now()),
