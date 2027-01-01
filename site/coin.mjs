@@ -11,7 +11,7 @@ function checkoutValid(s){try{const u=new URL(s);return u.origin==='https://pay.
 const enabled=env=>env?.CINVO_COIN_ENABLED==='true' && env?.CINVO_RATINGS_DB;
 const readable=env=>(env?.CINVO_COIN_ENABLED==='true'||env?.CINVO_WALLET_READ_ENABLED==='true')&&env?.CINVO_RATINGS_DB;
 // In restricted beta, missing or mismatched account configuration fails closed.
-const allowedBuyer=(env,user)=>env?.CINVO_COIN_BETA_MODE!=='true'||(typeof env.CINVO_COIN_BETA_ACCOUNT==='string'&&env.CINVO_COIN_BETA_ACCOUNT.length>0&&env.CINVO_COIN_BETA_ACCOUNT===user.accountKey);
+const allowedBuyer=(env,user)=>env?.CINVO_COIN_BETA_MODE==='true'&&typeof env.CINVO_COIN_BETA_ACCOUNT==='string'&&env.CINVO_COIN_BETA_ACCOUNT.length>0&&env.CINVO_COIN_BETA_ACCOUNT===user.accountKey;
 export async function coinAccount(req,env){
  if(!readable(env))return reply({error:'not_available'},503);
  if(req.method!=='GET')return reply({error:'method_not_allowed'},405);

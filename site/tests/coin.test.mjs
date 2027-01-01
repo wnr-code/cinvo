@@ -5,7 +5,7 @@ const id='12345678-1234-4234-8234-123456789abc',pid='pay_123456',oid='ord_123456
 function environment(triggerChanges=1){
  const orders=new Map(),events=new Map();let balance=0;
  const db={prepare(sql){let a=[];return {sql,bind(...v){a=v;return this},args(){return a},async first(){if(sql.startsWith('INSERT INTO cinvo_feature_limits'))return {count:1};if(sql.includes('FROM cinvo_account_sessions'))return {account_key:'acct',display_name:'A',expires_at:Math.floor(Date.now()/1000)+300};if(sql.startsWith('SELECT * FROM cinvo_coin_orders'))return orders.get(a[0])||null;if(sql.startsWith('SELECT COALESCE'))return {balance};throw Error('unexpected '+sql)},async run(){if(sql.startsWith('INSERT OR IGNORE INTO cinvo_coin_orders')){if(!orders.has(a[0]))orders.set(a[0],{order_key:a[0],account_key:a[1],package_code:a[2],amount:a[3],coins:a[4],created_at:a[5],status:'CREATING',payment_id:null,provider_order_id:null});return {success:true,meta:{changes:1}}}if(sql.startsWith('UPDATE cinvo_coin_orders SET payment_id=COALESCE')){const r=orders.get(a[3]);if(!r||(r.payment_id&&r.payment_id!==a[4])||(r.provider_order_id&&r.provider_order_id!==a[5]))return {success:true,meta:{changes:0}};r.payment_id||=a[0];r.provider_order_id||=a[1];if(r.status!=='PAID')r.status='PENDING';return {success:true,meta:{changes:1}}}throw Error('unexpected '+sql)}}},async batch(stmts){const a=stmts[0].args(),u=stmts[1].args(),r=orders.get(a[1]);if(r&&r.amount===a[4]&&(!r.payment_id||r.payment_id===a[2])&&(!r.provider_order_id||r.provider_order_id===a[3])&&!events.has(a[0]))events.set(a[0],{key:a[1],payment:a[2],order:a[3],amount:a[4]});const e=events.get(u[8]);if(!r||!e||e.key!==u[9]||e.payment!==u[10]||e.order!==u[11]||e.amount!==u[12])return [{success:true},{success:true,meta:{changes:0}}];if(r.status!=='PAID')balance+=r.coins;r.status='PAID';r.payment_id=u[0];r.provider_order_id=u[1];return [{success:true},{success:true,meta:{changes:triggerChanges}}]}};
- return {env:{CINVO_COIN_ENABLED:'true',CINVO_RATINGS_DB:db,RATING_GOOGLE_WEB_CLIENT_ID:'123-abc.apps.googleusercontent.com',RATING_HMAC_KEY:'x'.repeat(40),CGS_APP_API_KEY:'test'},orders,events,get balance(){return balance}};
+ return {env:{CINVO_COIN_ENABLED:'true',CINVO_COIN_BETA_MODE:'true',CINVO_COIN_BETA_ACCOUNT:'acct',CINVO_RATINGS_DB:db,RATING_GOOGLE_WEB_CLIENT_ID:'123-abc.apps.googleusercontent.com',RATING_HMAC_KEY:'x'.repeat(40),CGS_APP_API_KEY:'test'},orders,events,get balance(){return balance}};
 }
 const request=(body)=>new Request('https://cinvo.zevo.biz.id/api/v1/coin/orders',{method:'POST',headers:{authorization:'Bearer '+'a'.repeat(43),'content-type':'application/json'},body:JSON.stringify(body)});
 const event=(fields={})=>({id:'evt-1',event:'payment.paid',data:{external_reference:'coin-'+id,payment_id:pid,order_id:oid,amount:10000,currency:'IDR',status:'PAID',...fields}});
@@ -57,11 +57,11 @@ test('D1 trigger change count still acknowledges a single verified credit',async
 
 
 test('restricted Coin beta refuses all buyers unless the authenticated account is explicitly allowed',async()=>{
- const x=environment();x.env.CINVO_COIN_BETA_MODE='true';let calls=0;const fetcher=async(...args)=>{calls++;return provider(...args)};
+ const x=environment();delete x.env.CINVO_COIN_BETA_MODE;delete x.env.CINVO_COIN_BETA_ACCOUNT;let calls=0;const fetcher=async(...args)=>{calls++;return provider(...args)};
  const wallet=()=>new Request('https://cinvo.zevo.biz.id/api/v1/coin/account',{headers:{authorization:'Bearer '+'a'.repeat(43)}});
  assert.equal((await (await coinAccount(wallet(),x.env)).json()).salesAvailable,false);
  assert.equal((await createCoinOrder(request({id,package:'mini'}),x.env,fetcher)).status,503);assert.equal(calls,0);
- x.env.CINVO_COIN_BETA_ACCOUNT='other';assert.equal((await createCoinOrder(request({id,package:'mini'}),x.env,fetcher)).status,503);assert.equal(calls,0);
+ x.env.CINVO_COIN_BETA_MODE='true';x.env.CINVO_COIN_BETA_ACCOUNT='other';assert.equal((await createCoinOrder(request({id,package:'mini'}),x.env,fetcher)).status,503);assert.equal(calls,0);
  x.env.CINVO_COIN_BETA_ACCOUNT='acct';assert.equal((await (await coinAccount(wallet(),x.env)).json()).salesAvailable,true);
  assert.equal((await createCoinOrder(request({id,package:'mini'}),x.env,fetcher)).status,200);assert.equal(calls,1);
 });
