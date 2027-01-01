@@ -6,3 +6,5 @@
 - Native ExoPlayer PiP has a manual button and an onUserLeaveHint attempt; support varies with device, OS, permissions and playback source. WebView/WeTV PiP is not implemented. Confirm OS-version gesture behavior and playback/lifecycle on actual devices before release.
 - A verified Zevo callback includes `paid_at` in the inspected source, but Zevo may substitute creation/receipt time when provider time is absent. The production deployment and end-of-month ranking semantics remain unverified.
 - Rotation and keep-screen-on changes are compiled, not proof of on-device playback behavior. Verify while playing, paused, leaving the activity, returning, changing episodes and after rotation.
+
+- A real anonymous Rp2,000 production donation was verified end-to-end on 2027-01-01 (Zevo PAID, delivered callback, CINVO PAID and one matching event). This validates the existing donation path only; the donor-link and ranking schemas/features were not enabled and PiP entitlement was not exercised.

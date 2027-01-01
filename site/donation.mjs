@@ -78,7 +78,7 @@ export async function createDonation(request,env,fetcher=fetch){
   if(row.status==='PAID')return reply({status:'PAID'});
   if(now-row.created_at>47*3600000)return reply({error:'attempt_expired'},409);
   const payload={amount:v.amount,currency:'IDR',payment_method:v.method,external_reference:v.attemptId,description:'Donasi sukarela untuk CINVO',return_url:'https://cinvo.zevo.biz.id/donasi'};
-  const {response,body}=await upstreamJson(ORIGIN+'/api/v1/payments/create',{method:'POST',headers:{'Authorization':'Bearer '+env.CGS_APP_API_KEY,'Idempotency-Key':'cinvo-'+v.attemptId,'Content-Type':'application/json'},body:JSON.stringify(payload)},fetcher);
+  const {response,body}=await upstreamJson(ORIGIN+'/api/v1/payments/create',{method:'POST',headers:{'Authorization':'Bearer '+(env.CGS_APP_API_KEY_NEXT||env.CGS_APP_API_KEY),'Idempotency-Key':'cinvo-'+v.attemptId,'Content-Type':'application/json'},body:JSON.stringify(payload)},fetcher);
   if(!response.ok){const code=body?.error?.code;if(code==='amount_requires_rounding')return reply({error:'amount_requires_rounding',message:'Nominal tidak sesuai kelipatan penyedia. Pilih nominal lain; pembulatan tidak dilakukan otomatis.'},400);return reply({error:'payment_unavailable'},503)}
   if(!body||!paymentId.test(body.payment_id||'')||!orderId.test(body.order_id||'')||body.amount!==v.amount||body.requested_amount!==v.amount||body.currency!=='IDR')return reply({error:'invalid_provider_response'},502);
   const checkout=validCheckout(body.checkout_url);if(!checkout)return reply({error:'invalid_provider_response'},502);
@@ -95,7 +95,7 @@ export async function donationStatus(request,env,fetcher=fetch){
  if(!env.DONATION_DB||!env.CGS_APP_API_KEY)return reply({error:'not_configured'},503);
  const id=new URL(request.url).searchParams.get('attempt');if(!uuid.test(id||''))return reply({error:'invalid_request'},400);
  try{if(!await rateLimit(request,env))return reply({error:'rate_limited'},429);const row=await env.DONATION_DB.prepare('SELECT * FROM donation_attempts WHERE attempt_id=?').bind(id).first();if(!row)return reply({error:'not_found'},404);if(!row.payment_id)return reply({status:'CREATING'});
-  const {response,body}=await upstreamJson(ORIGIN+'/api/v1/payments/'+encodeURIComponent(row.payment_id),{headers:{'Authorization':'Bearer '+env.CGS_APP_API_KEY}},fetcher);
+  const {response,body}=await upstreamJson(ORIGIN+'/api/v1/payments/'+encodeURIComponent(row.payment_id),{headers:{'Authorization':'Bearer '+(env.CGS_APP_API_KEY_NEXT||env.CGS_APP_API_KEY)}},fetcher);
   if(!response.ok||body?.payment_id!==row.payment_id||body.order_id!==row.order_id||body.amount!==row.amount||body.currency!=='IDR'||!['PENDING','PAID','EXPIRED','CANCELLED','FAILED'].includes(body.status))return reply({error:'status_unavailable'},503);
   await env.DONATION_DB.prepare("UPDATE donation_attempts SET status=CASE WHEN status='PAID' THEN 'PAID' ELSE ? END,updated_at=? WHERE attempt_id=?").bind(body.status,Date.now(),id).run();
   return reply({status:row.status==='PAID'?'PAID':body.status,amount:row.amount});

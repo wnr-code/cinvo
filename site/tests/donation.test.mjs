@@ -58,3 +58,20 @@ test('private donor ownership is atomic, opt-in, and retries cannot change accou
  assert.equal((await createDonation(make(a,true),e,f.fetcher)).status,200);assert.equal(db.claims.get(id),'A');assert.equal((await createDonation(make(a,true),e,f.fetcher)).status,200);
  assert.equal((await createDonation(make(b,true),e,f.fetcher)).status,409);assert.equal((await createDonation(make(a,false),e,f.fetcher)).status,409);assert.equal(db.claims.get(id),'A');
 });
+
+
+test('donation create and status prefer the validated replacement API key without retrying a create',async()=>{
+ const e=env(),f=provider();e.CGS_APP_API_KEY_NEXT='replacement-test-key';
+ assert.equal((await createDonation(makeCreate(),e,f.fetcher)).status,200);
+ const req=new Request('https://cinvo.zevo.biz.id/api/donasi/status?attempt='+id,{headers:{'CF-Connecting-IP':'192.0.2.1'}});
+ assert.equal((await donationStatus(req,e,f.fetcher)).status,200);
+ const authenticated=f.calls.filter(x=>x.init.headers?.Authorization);
+ assert.equal(authenticated.length,2);
+ for(const call of authenticated)assert.equal(call.init.headers.Authorization,'Bearer replacement-test-key');
+ assert.equal(f.calls.filter(x=>x.url.endsWith('/payments/create')).length,1);
+});
+
+test('donation uses the original API key when no replacement is configured',async()=>{
+ const e=env(),f=provider();assert.equal((await createDonation(makeCreate(),e,f.fetcher)).status,200);
+ const call=f.calls.find(x=>x.url.endsWith('/payments/create'));assert.equal(call.init.headers.Authorization,'Bearer test-api-key');
+});
