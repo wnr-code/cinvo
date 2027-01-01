@@ -70,9 +70,10 @@ private val discussionMuted=Color(0xFFB8AEC7)
                 CinvoCommunityApi.postComment(session,requestId,source,key,body)
                 pendingId=null;pendingBody=null;draft="";message=text("Komentar terkirim dan menunggu moderasi.","Comment submitted and awaiting moderation.");refresh++
             }catch(c:CancellationException){throw c}catch(e:Exception){
-                // Definite rejections did not commit. Network/unknown failures keep
-                // the exact ID and body for an idempotent retry.
-                if(e is CommunityApiException && e.status in listOf(400,401,402,409,429)){pendingId=null;pendingBody=null;error=explain(e)}
+                // Preserve the exact ID across expired sessions, rate limits, low
+                // balance and unknown outcomes; an earlier attempt may have saved.
+                if(e is CommunityApiException && e.status in listOf(400,409)) {pendingId=null;pendingBody=null;error=explain(e)}
+                else if(e is CommunityApiException && e.status in listOf(401,402,429)) error=explain(e)
                 else error=text("Hasil pengiriman belum pasti. Coba kirim ulang komentar yang sama.","Submission status is uncertain. Retry the same comment.")
             }finally{loading=false}
         }
