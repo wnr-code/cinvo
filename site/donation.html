@@ -2352,7 +2352,7 @@ async function autoCheck(){
   if(j.status==='PAID'){
    autoTerminalId=id;hideCheckout();message.textContent=tr('Pembayaran terverifikasi. Terima kasih atas dukungan Anda.','Payment verified. Thank you for your support.');sync();
   }else if(['EXPIRED','CANCELLED','FAILED'].includes(j.status)){
-   autoTerminalId=id;message.textContent=tr('Status pembayaran: ','Payment status: ')+j.status;sync();
+   delay=60000;message.textContent=tr('Status pembayaran: ','Payment status: ')+j.status;sync();
   }
  }catch{delay=30000}finally{autoInFlight=false;scheduleAuto(delay)}
 }
