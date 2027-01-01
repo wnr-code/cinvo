@@ -51,7 +51,9 @@ export async function createCoinOrder(req,env,fetcher=fetch){
   if(response.status===202||body.provider_checkout_ready===false)return reply({status:'CREATING'},202);
   const qr=body.payment_instructions?.qr_string;
   if(typeof qr!=='string'||qr.length<20||qr.length>2000||!/^000201[\x20-\x7e]+$/.test(qr))return reply({status:'CREATING'},202);
-  return reply({status:'PENDING',amount:p.amount,coins:p.coins,qrString:qr});
+  const expiry=typeof body.expires_at==='string' && Number.isFinite(Date.parse(body.expires_at))?body.expires_at:null;
+  const total=body.payment_instructions?.qr_amount;
+  return reply({status:'PENDING',amount:p.amount,coins:p.coins,qrString:qr,...(expiry?{expiresAt:expiry}:{}),...(Number.isSafeInteger(total)&&total>=p.amount?{qrAmount:total}:{})});
  }catch{return reply({error:'payment_unavailable'},503)}
 }
 // Internal settlement. Called only after a verified webhook or an
@@ -99,11 +101,15 @@ export async function coinOrderStatus(req,env,fetcher=fetch){
     if(!await processCoinPaid(event,env))throw Error('reconciliation_failed');
     return reply({status:'PAID',amount:row.amount,coins:row.coins});
    }
-   // The authenticated provider state is informational; do not downgrade a
-   // concurrently confirmed PAID local order.
+   // Only authenticated provider terminal states may end an attempt locally.
+   // A concurrent PAID webhook wins; later confirmed PAID remains creditable.
+   if(env.CINVO_CHECKOUT_CHANGE_ENABLED==='true' && ['EXPIRED','CANCELLED','FAILED'].includes(body.status)){
+    await db.prepare("UPDATE cinvo_coin_orders SET status=?,updated_at=? WHERE order_key=? AND account_key=? AND status IN ('CREATING','PENDING')").bind(body.status,Date.now(),key,user.accountKey).run();
+   }
    const latest=await db.prepare('SELECT * FROM cinvo_coin_orders WHERE order_key=?').bind(key).first();
    if(!latest||latest.account_key!==user.accountKey)throw Error('order_unavailable');
-   return reply({status:latest.status,amount:latest.amount,coins:latest.coins,...(latest.status==='PAID'?{}:{providerStatus:body.status})});
+   const expiry=typeof body.expires_at==='string' && Number.isFinite(Date.parse(body.expires_at))?body.expires_at:null;
+   return reply({status:latest.status,amount:latest.amount,coins:latest.coins,...(latest.status==='PAID'?{}:{providerStatus:body.status,...(expiry?{expiresAt:expiry}:{})})});
   }catch{
    // Webhook may have committed while provider verification failed. Re-read
    // before reporting pending so an already credited purchase is not hidden.
