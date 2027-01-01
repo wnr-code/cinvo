@@ -3,6 +3,7 @@ ROOT=pathlib.Path(__file__).resolve().parents[1]
 class DonorEntitlementSql(unittest.TestCase):
  def setUp(self):
   self.db=sqlite3.connect(':memory:')
+  self.db.execute('PRAGMA foreign_keys=ON')
   self.db.executescript((ROOT/'donations-schema.sql').read_text())
   self.db.executescript('CREATE TABLE cinvo_accounts(account_key TEXT PRIMARY KEY); INSERT INTO cinvo_accounts VALUES ("a"),("b");')
   self.db.executescript((ROOT/'donation-ranking-schema.sql').read_text())
@@ -27,6 +28,21 @@ class DonorEntitlementSql(unittest.TestCase):
   self.assertEqual(self.eligible(),0)
   self.db.execute("UPDATE cinvo_donation_rank_claims SET paid_at=2")
   self.assertEqual(self.eligible(),1)
+ def test_attempt_and_both_consents_roll_back_together(self):
+  with self.assertRaises(sqlite3.IntegrityError):
+   with self.db:
+    self.db.execute("INSERT INTO donation_attempts VALUES ('d',1000,'midtrans-qris',NULL,NULL,'CREATING',1,1)")
+    self.db.execute("INSERT INTO cinvo_private_donor_claims VALUES ('d','a',1)")
+    self.db.execute("INSERT INTO cinvo_donation_rank_claims VALUES ('d','missing',1,NULL)")
+  self.assertEqual(self.db.execute("SELECT COUNT(*) FROM donation_attempts WHERE attempt_id='d'").fetchone()[0],0)
+  self.assertEqual(self.db.execute("SELECT COUNT(*) FROM cinvo_private_donor_claims WHERE attempt_id='d'").fetchone()[0],0)
+ def test_existing_anonymous_attempt_cannot_be_claimed_by_duplicate_insert(self):
+  with self.db:self.db.execute("INSERT INTO donation_attempts VALUES ('d',1000,'midtrans-qris',NULL,NULL,'CREATING',1,1)")
+  with self.assertRaises(sqlite3.IntegrityError):
+   with self.db:
+    self.db.execute("INSERT INTO donation_attempts VALUES ('d',1000,'midtrans-qris',NULL,NULL,'CREATING',1,1)")
+    self.db.execute("INSERT INTO cinvo_private_donor_claims VALUES ('d','a',1)")
+  self.assertEqual(self.db.execute("SELECT COUNT(*) FROM cinvo_private_donor_claims").fetchone()[0],0)
  def test_no_duplicate_claim_or_reassign(self):
   self.db.execute("INSERT INTO donation_attempts VALUES ('d',1000,'midtrans-qris',NULL,NULL,'CREATING',1,1)")
   self.db.execute("INSERT INTO cinvo_private_donor_claims VALUES ('d','a',1)")

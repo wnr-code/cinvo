@@ -38,6 +38,18 @@ export async function createDonation(request,env,fetcher=fetch){
   if(!methods.response.ok||!method)return reply({error:'method_unavailable'},503);
   if(v.amount<(Number(method.min_price)||1)||v.amount>(Number(method.max_price)||10000000))return reply({error:'amount_out_of_range'},400);
   const now=Date.now();let inserted;
+  if(v.showRanking===true && v.linkDonor!==true){
+   const existing=await env.DONATION_DB.prepare('SELECT account_key FROM cinvo_donation_rank_claims WHERE attempt_id=?').bind(v.attemptId).first();
+   if(!existing){
+    // Creating the attempt and public consent must be atomic: otherwise a
+    // failed insert can strand the attempt or allow a later ownership claim.
+    const results=await env.DONATION_DB.batch([
+     env.DONATION_DB.prepare("INSERT INTO donation_attempts(attempt_id,amount,method,status,created_at,updated_at) VALUES (?,?,?,'CREATING',?,?)").bind(v.attemptId,v.amount,v.method,now,now),
+     env.DONATION_DB.prepare('INSERT INTO cinvo_donation_rank_claims(attempt_id,account_key,consent_at,paid_at) VALUES(?,?,?,NULL)').bind(v.attemptId,rankAccount.accountKey,now)
+    ]);
+    if(results.some(x=>!x.success))throw Error('claim_write_failed');inserted=results[0];
+   }
+  }
   if(env.CINVO_DONOR_PIP_SCHEMA==='true'){
    const claim=await env.DONATION_DB.prepare('SELECT account_key FROM cinvo_private_donor_claims WHERE attempt_id=?').bind(v.attemptId).first();
    if(claim && (v.linkDonor!==true || claim.account_key!==donorAccount?.accountKey))return reply({error:'attempt_conflict'},409);
@@ -60,10 +72,7 @@ export async function createDonation(request,env,fetcher=fetch){
    const existing=await env.DONATION_DB.prepare('SELECT account_key FROM cinvo_donation_rank_claims WHERE attempt_id=?').bind(v.attemptId).first();
    if(v.showRanking===true) {
     if(existing && existing.account_key!==rankAccount.accountKey)return reply({error:'attempt_conflict'},409);
-    if(!existing) {
-     if(inserted?.meta?.changes!==1 || row.status!=='CREATING')return reply({error:'attempt_conflict'},409);
-     await env.DONATION_DB.prepare('INSERT INTO cinvo_donation_rank_claims(attempt_id,account_key,consent_at,paid_at) VALUES(?,?,?,NULL)').bind(v.attemptId,rankAccount.accountKey,now).run();
-    }
+    if(!existing)return reply({error:'attempt_conflict'},409);
    } else if(existing) return reply({error:'attempt_conflict'},409);
   }
   if(row.status==='PAID')return reply({status:'PAID'});
