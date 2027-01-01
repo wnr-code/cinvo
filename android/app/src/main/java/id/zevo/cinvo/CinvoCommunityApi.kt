@@ -39,6 +39,7 @@ internal object CinvoCommunityApi {
             json
         } finally {connection.disconnect()}
     }
+    suspend fun donorEntitlement(session:String):JSONObject=call("/api/v1/account/donor-entitlement","GET",session)
     suspend fun wallet(session:String):JSONObject=call("/api/v1/coin/account","GET",session)
     suspend fun createOrder(session:String,id:String,pack:String):JSONObject=call("/api/v1/coin/orders","POST",session,JSONObject().put("id",id).put("package",pack))
     suspend fun orderStatus(session:String,id:String):JSONObject=call("/api/v1/coin/orders/status?id="+URLEncoder.encode(id,"UTF-8"),"GET",session)

@@ -451,6 +451,27 @@ private enum class AppLanguage { ID, EN }
 private fun tr(language: AppLanguage, id: String, en: String) = if (language == AppLanguage.ID) id else en
 
 class MainActivity : ComponentActivity() {
+    internal var pipMode by mutableStateOf(false)
+        private set
+    internal var pipAllowed = false
+    internal var pipPlaying = false
+    internal var pipAspect = 9f / 16f
+    internal fun tryEnterDonorPip(): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 26 || !pipAllowed || !pipPlaying ||
+            !packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) return false
+        return try {
+            val width = (pipAspect.coerceIn(.42f, 2.38f) * 1000).toInt().coerceAtLeast(1)
+            val params = android.app.PictureInPictureParams.Builder()
+                .setAspectRatio(android.util.Rational(width, 1000)).build()
+            enterPictureInPictureMode(params)
+        } catch (_: IllegalStateException) { false } catch (_: IllegalArgumentException) { false }
+    }
+    @Suppress("DEPRECATION")
+    override fun onUserLeaveHint() { super.onUserLeaveHint(); tryEnterDonorPip() }
+    override fun onPictureInPictureModeChanged(inPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(inPictureInPictureMode, newConfig)
+        pipMode = inPictureInPictureMode
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Diagnostics.install(applicationContext)
@@ -654,6 +675,16 @@ class MainActivity : ComponentActivity() {
     var officialPage by remember { mutableStateOf<Pair<SourceTitle, String>?>(null) }
     // Keep the display awake only while a playback screen is open. Android removes
     // this window flag's effect when the window is no longer in the foreground.
+    var donorPipEligible by remember { mutableStateOf(false) }
+    LaunchedEffect(account.profile, playing != null) {
+        donorPipEligible = false
+        val token = account.sessionToken
+        if (playing != null && account.profile != null && token != null) {
+            try { donorPipEligible = CinvoCommunityApi.donorEntitlement(token).optBoolean("eligible", false) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { donorPipEligible = false }
+        }
+    }
     val playbackOpen = playing != null || playingWeTV != null || officialPage != null
     val playbackWindow = (homeContext as? ComponentActivity)?.window
     DisposableEffect(playbackWindow, playbackOpen) {
@@ -692,13 +723,13 @@ class MainActivity : ComponentActivity() {
     BackHandler(enabled = playingWeTV != null) { playingWeTV = null }
     if (playingWeTV != null) { WeTVSessionPlayer(playingWeTV!!,language,onEpisodeIndex={episodeRange=it/50}) { playingWeTV = null }; return }
     BackHandler(enabled = playing != null) { playing = null }
-    if (playing != null) { ReelPlayer(playing!!,language,onEpisodeIndex={episodeRange=it/50}) { playing = null }; return }
+    if (playing != null) { ReelPlayer(playing!!,language,account,donorPipEligible,onEpisodeIndex={episodeRange=it/50}) { playing = null }; return }
     BackHandler(enabled = selected != null) { selected = null }
     if (selected != null) { SeriesScreen(selected!!, language, selectedRange=episodeRange, onRangeChange={episodeRange=it}, onBack = { selected = null }, onOfficial = { title, url -> officialPage = title to url }, onPlay = { detail, page -> episodeRange=page/50;if (detail.source.provider == "wetv") playingWeTV = ReelSession(detail,page) else playing = ReelSession(detail, page) }); return }
     BackHandler(enabled = showArchive) { showArchive=false;showProfile=true }
     if(showArchive) { ArchiveScreen(language,onBack={showArchive=false;showProfile=true}); return }
     BackHandler(enabled = showProfile) { showProfile=false;showHome=true }
-    if(showProfile) { NavigationFrame(language,"profile",shortLoading,navHome,navExplore,navShort,navLibrary,navProfile) { GuestProfile(language,account=account,onLogin={loginPrompt=true},onLogout={accountScope.launch {account.signOut()}},onBack=navHome,onLibrary={tab -> libraryTab=tab;libraryReturnProfile=true;showProfile=false;showLibrary=true},onArchive={showProfile=false;showArchive=true},onProvider={source -> openProvider(source)}) }; return }
+    if(showProfile) { NavigationFrame(language,"profile",shortLoading,navHome,navExplore,navShort,navLibrary,navProfile) { GuestProfile(language,account=account,onLogin={loginPrompt=true},onLogout={clearCinvoDonationCookie();accountScope.launch {account.signOut()}},onBack=navHome,onLibrary={tab -> libraryTab=tab;libraryReturnProfile=true;showProfile=false;showLibrary=true},onArchive={showProfile=false;showArchive=true},onProvider={source -> openProvider(source)}) }; return }
     BackHandler(enabled = showLibrary) { showLibrary=false;if(libraryReturnProfile)showProfile=true else showHome=true }
     if(showLibrary) { NavigationFrame(language,"library",shortLoading,navHome,navExplore,navShort,navLibrary,navProfile) { LibraryScreen(language,initialTab=libraryTab,onBack={showLibrary=false;if(libraryReturnProfile)showProfile=true else showHome=true},onOpen={ openTitle(it) }) }; return }
     if(showHome) {
@@ -1128,7 +1159,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
             Spacer(Modifier.height(28.dp))
         }
     }
-    if(donationOpen) ProfileDonationDialog(language) { donationOpen=false }
+    if(donationOpen) ProfileDonationDialog(language,account) { donationOpen=false }
     if(ratingOpen) RatingDialog(language==AppLanguage.ID,account,onLogin) { ratingOpen=false }
 }
 
@@ -1142,7 +1173,10 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
     }
 }
 
-@Composable private fun ProfileDonationDialog(language:AppLanguage,onClose:()->Unit) {
+private fun clearCinvoDonationCookie() {
+    CookieManager.getInstance().setCookie("https://cinvo.zevo.biz.id/api/donasi", "cinvo_donation_session=; Path=/api/donasi; Max-Age=0; Secure; HttpOnly; SameSite=Strict")
+}
+@Composable private fun ProfileDonationDialog(language:AppLanguage,account:CinvoAccount,onClose:()->Unit) {
     val context=LocalContext.current
     var pendingQrPoster by remember { mutableStateOf<ByteArray?>(null) }
     val saveQrPoster=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
@@ -1156,8 +1190,17 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
                 settings.javaScriptEnabled=true;settings.domStorageEnabled=true;settings.allowFileAccess=false;settings.allowContentAccess=false
                 addJavascriptInterface(QrDownloadBridge { bytes -> pendingQrPoster=bytes;saveQrPoster.launch("CINVO-Donasi-QRIS.png") },"CinvoDownload")
                 webViewClient=object:WebViewClient(){ override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean {val uri=request.url;return uri.scheme!="https" || uri.host!="cinvo.zevo.biz.id" || uri.path!="/donasi"} }
-                loadUrl("https://cinvo.zevo.biz.id/donasi?embedded=1&lang=${if(language==AppLanguage.ID) "id" else "en"}")
-            }},onRelease={it.removeJavascriptInterface("CinvoDownload");it.destroy()})
+                val token=account.sessionToken?.takeIf{it.matches(Regex("[A-Za-z0-9_-]{43}"))}
+                val cookie=if(token==null) "cinvo_donation_session=; Path=/api/donasi; Max-Age=0; Secure; HttpOnly; SameSite=Strict" else "cinvo_donation_session=$token; Path=/api/donasi; Max-Age=1800; Secure; HttpOnly; SameSite=Strict"
+                val view=this;view.tag="cinvo-donation-active"
+                CookieManager.getInstance().setCookie("https://cinvo.zevo.biz.id/api/donasi",cookie) {ok ->
+                    view.post {
+                        if(view.tag!="cinvo-donation-active")return@post
+                        if(ok) {CookieManager.getInstance().flush();view.loadUrl("https://cinvo.zevo.biz.id/donasi?embedded=1&lang=${if(language==AppLanguage.ID) "id" else "en"}")}
+                        else view.loadDataWithBaseURL(null,"<html><body>"+tr(language,"Donasi belum dapat dibuka. Silakan coba lagi.","Could not open donations. Please try again.")+"</body></html>","text/html","UTF-8",null)
+                    }
+                }
+            }},onRelease={it.tag=null;it.removeJavascriptInterface("CinvoDownload");it.destroy()})
         }
     }
 }
@@ -2145,7 +2188,7 @@ private object PosterLookup {
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable private fun ReelPlayer(session: ReelSession, language: AppLanguage, onEpisodeIndex:(Int)->Unit, onBack: () -> Unit) {
+@Composable private fun ReelPlayer(session: ReelSession, language: AppLanguage, account:CinvoAccount, donorPipEligible:Boolean, onEpisodeIndex:(Int)->Unit, onBack: () -> Unit) {
     val activity = LocalContext.current as? ComponentActivity
     val pager = rememberPagerState(initialPage=session.initialPage, pageCount={session.detail.episodes.size})
     val scope = rememberCoroutineScope()
@@ -2155,19 +2198,20 @@ private object PosterLookup {
     var trackTranslation by remember(session.detail.source.key) { mutableStateOf<SubtitleTranslationConfig?>(null) }
     var controlsVisible by remember(pager.settledPage) { mutableStateOf(true) }
     var donationOpen by remember { mutableStateOf(false) }
-    var pendingQrPoster by remember { mutableStateOf<ByteArray?>(null) }
-    val saveQrPoster = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
-        val bytes=pendingQrPoster
-        pendingQrPoster=null
-        if(uri != null && bytes != null) {
-            val saved=runCatching { activity?.contentResolver?.openOutputStream(uri)?.use { it.write(bytes) } != null }.getOrDefault(false)
-            activity?.let { Toast.makeText(it, if(saved) "QRIS tersimpan" else "QRIS tidak dapat disimpan", Toast.LENGTH_LONG).show() }
-        }
-    }
     var videoAspect by remember(pager.settledPage) { mutableFloatStateOf(9f/16f) }
+    var drawer by remember { mutableStateOf(false) }
+    val pipActivity = activity as? MainActivity
+    val inPip = pipActivity?.pipMode == true
+    var videoPlaying by remember(pager.settledPage) { mutableStateOf(false) }
+    SideEffect {
+        pipActivity?.pipAllowed = donorPipEligible && !donationOpen && !drawer
+        pipActivity?.pipPlaying = videoPlaying
+        pipActivity?.pipAspect = videoAspect
+    }
+    DisposableEffect(pipActivity) { onDispose { pipActivity?.pipAllowed = false; pipActivity?.pipPlaying = false } }
+
     val animation = rememberInfiniteTransition(label="donation-pulse")
     val donateScale by animation.animateFloat(initialValue=.97f,targetValue=1.03f,animationSpec=infiniteRepeatable(tween(1200),RepeatMode.Reverse),label="donation-scale")
-    var drawer by remember { mutableStateOf(false) }
     DisposableEffect(activity) {
         val controller = activity?.window?.let { WindowCompat.getInsetsController(it, it.decorView) }
         controller?.hide(WindowInsetsCompat.Type.systemBars())
@@ -2176,7 +2220,7 @@ private object PosterLookup {
     BackHandler(enabled=drawer) { drawer=false }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         VerticalPager(state=pager,modifier=Modifier.fillMaxSize().testTag("reel-pager")) { page ->
-            if (page == pager.settledPage) ReelEpisode(session.detail, session.detail.episodes[page],language,autoLanguage,{ autoLanguage=it },screenTranslation,{ screenTranslation=it },trackTranslation,{ trackTranslation=it },controlsVisible,{ controlsVisible=it },{
+            if (page == pager.settledPage) ReelEpisode(session.detail, session.detail.episodes[page],language,autoLanguage,{ autoLanguage=it },screenTranslation,{ screenTranslation=it },trackTranslation,{ trackTranslation=it },controlsVisible,{ controlsVisible=it },{ videoPlaying=it },{
                 val next = nextEpisodePage(page, pager.settledPage, pager.currentPage, session.detail.episodes.size, pager.isScrollInProgress)
                 if (next != null) scope.launch {
                     if (nextEpisodePage(page, pager.settledPage, pager.currentPage, session.detail.episodes.size, pager.isScrollInProgress) == next) pager.animateScrollToPage(next)
@@ -2186,6 +2230,7 @@ private object PosterLookup {
             else Box(Modifier.fillMaxSize().background(Color.Black))
         }
 
+        if (!inPip) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val ratio=videoAspect.coerceIn(.2f,5f)
             val videoWidth = minOf(maxWidth, maxHeight * ratio)
@@ -2210,6 +2255,7 @@ private object PosterLookup {
         if (controlsVisible) Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().testTag("reel-controls-top").background(Brush.verticalGradient(listOf(Color(0xCC000000),Color.Transparent))).padding(horizontal=12.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
             TextButton(onClick=onBack){Text(tr(language,"‹ Kembali","‹ Back"),color=Color.White)}
             Spacer(Modifier.weight(1f))
+            if (donorPipEligible && android.os.Build.VERSION.SDK_INT >= 26) TextButton(enabled=videoPlaying,onClick={pipActivity?.tryEnterDonorPip()}) { Text("PiP",color=Color.White) }
             TextButton(onClick={drawer=true}){Text(tr(language,"☷ Episode","☷ Episodes"),color=Color.White)}
         }
         if (controlsVisible) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().testTag("reel-controls-bottom").background(Brush.verticalGradient(listOf(Color.Transparent,Color(0xDD000000)))).padding(horizontal=16.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -2220,33 +2266,7 @@ private object PosterLookup {
             TextButton(enabled=pager.settledPage>0,onClick={scope.launch{pager.animateScrollToPage(pager.settledPage-1)}}){Text("↑",fontSize=24.sp,color=if(pager.settledPage>0)Color.White else Muted)}
             TextButton(enabled=pager.settledPage<session.detail.episodes.lastIndex,onClick={scope.launch{pager.animateScrollToPage(pager.settledPage+1)}}){Text("↓",fontSize=24.sp,color=if(pager.settledPage<session.detail.episodes.lastIndex)Color.White else Muted)}
         }
-        if(donationOpen) {
-            Dialog(onDismissRequest={donationOpen=false},properties=DialogProperties(usePlatformDefaultWidth=false)) {
-                Column(Modifier.fillMaxWidth(.94f).fillMaxHeight(.84f).clip(RoundedCornerShape(22.dp)).background(Panel)) {
-                    Row(Modifier.fillMaxWidth().padding(start=16.dp,end=8.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Text(tr(language,"Donasi CINVO","Support CINVO"),modifier=Modifier.weight(1f),fontWeight=FontWeight.Bold,color=Color.White)
-                        TextButton(onClick={donationOpen=false}) { Text("✕",color=Color.White) }
-                    }
-                    AndroidView(modifier=Modifier.fillMaxSize(),factory={context -> WebView(context).apply {
-                        settings.javaScriptEnabled=true
-                        settings.domStorageEnabled=true
-                        settings.allowFileAccess=false
-                        settings.allowContentAccess=false
-                        addJavascriptInterface(QrDownloadBridge { bytes ->
-                            pendingQrPoster=bytes
-                            saveQrPoster.launch("CINVO-Donasi-QRIS.png")
-                        }, "CinvoDownload")
-                        webViewClient=object:WebViewClient(){
-                            override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean {
-                                val uri=request.url
-                                return uri.scheme!="https" || uri.host!="cinvo.zevo.biz.id" || uri.path!="/donasi"
-                            }
-                        }
-                        loadUrl("https://cinvo.zevo.biz.id/donasi?embedded=1&lang=${if(language==AppLanguage.ID) "id" else "en"}")
-                    }},onRelease={it.removeJavascriptInterface("CinvoDownload");it.destroy()})
-                }
-            }
-        }
+        if(donationOpen) ProfileDonationDialog(language,account) { donationOpen=false }
         if(drawer) {
             var episodeRange by remember { mutableIntStateOf(pager.settledPage/50) }
             val context=LocalContext.current
@@ -2280,19 +2300,23 @@ private object PosterLookup {
                 }
             }
         }
+        } // playback chrome is hidden in picture-in-picture
     }
 }
 
 private data class AutoCaptionConfig(val source: SpeechLanguage, val target: String, val spoken: String = "auto")
 private data class SubtitleTranslationConfig(val source: String, val target: String)
 
-@Composable private fun ReelEpisode(detail: SeriesDetail, episode: Episode, language: AppLanguage, autoLanguage: AutoCaptionConfig?, onAutoLanguage: (AutoCaptionConfig?) -> Unit, screenTranslation: SubtitleTranslationConfig?, onScreenTranslation: (SubtitleTranslationConfig?) -> Unit, trackTranslation: SubtitleTranslationConfig?, onTrackTranslation: (SubtitleTranslationConfig?) -> Unit, controlsVisible: Boolean, onControlsVisible: (Boolean) -> Unit, onEnded: () -> Unit, onVideoAspect: (Float) -> Unit) {
+@Composable private fun ReelEpisode(detail: SeriesDetail, episode: Episode, language: AppLanguage, autoLanguage: AutoCaptionConfig?, onAutoLanguage: (AutoCaptionConfig?) -> Unit, screenTranslation: SubtitleTranslationConfig?, onScreenTranslation: (SubtitleTranslationConfig?) -> Unit, trackTranslation: SubtitleTranslationConfig?, onTrackTranslation: (SubtitleTranslationConfig?) -> Unit, controlsVisible: Boolean, onControlsVisible: (Boolean) -> Unit, onPlayingChanged: (Boolean) -> Unit, onEnded: () -> Unit, onVideoAspect: (Float) -> Unit) {
     val context=LocalContext.current
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     var media by remember(detail.source.key,episode.id) { mutableStateOf<SourceTitle?>(null) }
     var loading by remember(detail.source.key,episode.id) { mutableStateOf(episode.locked == false) }
     var error by remember(detail.source.key,episode.id) { mutableStateOf(false) }
     var isPlaying by remember(detail.source.key,episode.id) { mutableStateOf(false) }
+    LaunchedEffect(isPlaying) { onPlayingChanged(isPlaying) }
+    DisposableEffect(Unit) { onDispose { onPlayingChanged(false) } }
+
     var frameRendered by remember(detail.source.key,episode.id) { mutableStateOf(false) }
     var noFrameWarning by remember(detail.source.key,episode.id) { mutableStateOf(false) }
     var subtitleMenu by remember(detail.source.key,episode.id) { mutableStateOf(false) }
@@ -2622,18 +2646,18 @@ private data class SubtitleTranslationConfig(val source: String, val target: Str
         }
     }
     DisposableEffect(player,lifecycle) {
-        val observer=LifecycleEventObserver { _,event -> if(event==Lifecycle.Event.ON_STOP)player?.pause() }
+        val observer=LifecycleEventObserver { _,event -> if(event==Lifecycle.Event.ON_STOP && (context as? MainActivity)?.isInPictureInPictureMode != true)player?.pause() }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer);player?.release() }
     }
     Box(Modifier.fillMaxSize().background(Color.Black),contentAlignment=Alignment.Center) {
         if(player!=null) AndroidView(factory={PlayerView(it).apply {
-            this.player=player;useController=true;controllerShowTimeoutMs=5000
+            this.player=player;useController=(context as? MainActivity)?.pipMode != true;controllerShowTimeoutMs=5000
             setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { visibility ->
                 post { if (isAttachedToWindow) onControlsVisible(visibility == android.view.View.VISIBLE) }
             })
             post { if (isAttachedToWindow) playerView=this }
-        }},update={it.player=player},modifier=Modifier.fillMaxSize())
+        }},update={it.player=player;it.useController=(context as? MainActivity)?.pipMode != true},modifier=Modifier.fillMaxSize())
         if((loading || (player!=null && !frameRendered)) && !error && !noFrameWarning && episode.locked==false) PlayerPreparationScreen(detail.source.provider,language)
         if(episode.locked==true || episode.locked==null || error) Column(Modifier.padding(horizontal=36.dp),horizontalAlignment=Alignment.CenterHorizontally) {
             Text(when { episode.locked==true -> tr(language,"Terkunci oleh sumber","Locked by source");episode.locked==null -> tr(language,"Status akses belum diketahui","Access status unknown");else -> tr(language,"Video belum dapat diputar","Video cannot be played yet") },color=Color.White,fontWeight=FontWeight.Bold)
