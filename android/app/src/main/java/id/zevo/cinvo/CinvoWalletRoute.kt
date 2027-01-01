@@ -58,7 +58,21 @@ import java.util.UUID
         if(session==null){state=WalletViewState();storeReady=false;return@LaunchedEffect}
         state=state.copy(loading=true,error=null)
         try{
-            val saved=withContext(Dispatchers.IO){outbox.load()};pending=saved;storeReady=true
+            var saved=withContext(Dispatchers.IO){outbox.load()}
+            // Recover a recent unresolved order after reinstall or device change.
+            // Fail closed if the account's order list cannot be checked.
+            if(saved==null){
+                val list=CinvoCommunityApi.orders(session).optJSONArray("orders") ?: error("Order list unavailable")
+                val now=System.currentTimeMillis()
+                for(i in 0 until list.length()){
+                    val candidate=list.optJSONObject(i)?:continue
+                    val id=candidate.optString("id");val pack=candidate.optString("package");val age=now-candidate.optLong("createdAt",0)
+                    if(candidate.optString("status") in listOf("CREATING","PENDING") && age in 0..(47L*3600000L) && pack in listOf("mini","basic","plus") && id.matches(Regex("[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}"))){
+                        val recovered=PendingCoinOrder(id,pack);withContext(Dispatchers.IO){outbox.save(recovered)};saved=recovered;break
+                    }
+                }
+            }
+            pending=saved;storeReady=true
             val wallet=CinvoCommunityApi.wallet(session);val arr=wallet.optJSONArray("packages")
             val packs=if(arr==null)emptyList() else (0 until arr.length()).mapNotNull { i ->
                 val p=arr.optJSONObject(i)?:return@mapNotNull null;val id=p.optString("id");val amount=p.optInt("amount");val coins=p.optInt("coins")
