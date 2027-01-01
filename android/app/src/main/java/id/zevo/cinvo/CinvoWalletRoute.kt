@@ -174,12 +174,12 @@ internal fun formatCheckoutExpiry(value:String,indonesian:Boolean):String? {
         }
     }
     ObservePendingCoinOrder(session,pending?.id,lifecycleOwner) { if(!busy)checkOrder(automatic=true) }
-    // A previously left QR may be paid later. Refresh the wallet after resume
-    // and periodically while no other order is being checked.
+    // A previously left QR may be paid while a new QR is open. Refresh the
+    // balance even with another pending order, without interrupting a request.
     LaunchedEffect(session,lifecycleOwner) {
         if(session==null)return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while(true) { if(!busy && pending==null)refresh();delay(30_000) }
+            while(true) { if(!busy)refresh();delay(15_000) }
         }
     }
     if(session==null){
