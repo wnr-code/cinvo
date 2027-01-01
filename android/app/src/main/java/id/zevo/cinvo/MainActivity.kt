@@ -1699,7 +1699,7 @@ private object PosterLookup {
     var qualityMenu by remember { mutableStateOf(false) }
     var loginOpening by remember { mutableStateOf(false) }
     var accountState by remember(url) { mutableStateOf("unknown") }
-    val login=remember { WeTVLogin() }
+    val login=remember { UniversalLoginHandler() }
     DisposableEffect(login) { onDispose { login.cancel() } }
     var qualityScript by remember { mutableStateOf<ScriptHandler?>(null) }
     val qualitySupported=remember { runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) }.getOrDefault(false) }
@@ -1746,8 +1746,13 @@ private object PosterLookup {
         while (true) {
             login.state(view) { state ->
                 if(currentWebView===view) {
-                    if(state=="signed_in" && accountState!="signed_in") WeTVLogin.persistCookies()
+                    if(state=="signed_in" && accountState!="signed_in") login.persistCookies()
                     accountState=state
+                    if(login.observe("wetv",state)) {
+                        login.persistCookies()
+                        if(!focusWeTV) switchMode(true)
+                        activity?.let { Toast.makeText(it,tr(language,"Login WeTV terdeteksi.","WeTV sign-in detected."),Toast.LENGTH_SHORT).show() }
+                    }
                 }
             }
             delay(1500)
@@ -1756,7 +1761,7 @@ private object PosterLookup {
     val lifecycle=LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
         val observer=LifecycleEventObserver { _,event ->
-            if(event==Lifecycle.Event.ON_STOP) WeTVLogin.persistCookies()
+            if(event==Lifecycle.Event.ON_STOP) login.persistCookies()
         }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
@@ -1786,7 +1791,7 @@ private object PosterLookup {
                 if(currentWebView===view) {
                     if(status=="signed_in") activity?.let { Toast.makeText(it,tr(language,"Akun WeTV sudah masuk.","WeTV account is signed in."),Toast.LENGTH_SHORT).show() }
                     else if(status=="unknown") activity?.let { Toast.makeText(it,tr(language,"Status akun belum tersedia. Tunggu sebentar dan coba lagi.","Account status is not ready. Please try again shortly."),Toast.LENGTH_SHORT).show() }
-                    else {
+                    else if(login.begin("wetv")) {
                         loginOpening=true
                         if(focusWeTV) { pendingLogin=true;switchMode(false) }
                         else login.open(view) { opened -> loginOpening=false;if(!opened) activity?.let { Diagnostics.videoFailure(it,"wetv",phase="login");Toast.makeText(it,tr(language,"Akun WeTV belum dapat dibuka. Coba lagi.","WeTV account could not be opened. Try again."),Toast.LENGTH_LONG).show() } }
@@ -1853,11 +1858,17 @@ private object PosterLookup {
                             }
                             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
                                 super.onReceivedError(view, request, error)
-                                if (request.isForMainFrame) pageFailure=true
+                                if (request.isForMainFrame) {
+                                    pageFailure=true
+                                    if(pendingLogin) { pendingLogin=false;loginOpening=false;login.fail() }
+                                }
                             }
                             override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
                                 super.onReceivedHttpError(view, request, response)
-                                if (request.isForMainFrame && response.statusCode >= 500) pageFailure=true
+                                if (request.isForMainFrame && response.statusCode >= 500) {
+                                    pageFailure=true
+                                    if(pendingLogin) { pendingLogin=false;loginOpening=false;login.fail() }
+                                }
                             }
                             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                                 if (ThirdPartyAdBlocker.shouldBlock(request.url.host)) return ThirdPartyAdBlocker.emptyResponse()
@@ -1868,18 +1879,19 @@ private object PosterLookup {
                                 if(Uri.parse(url).host=="wetv.vip") {
                                     OfficialPlayerLayout.script("wetv")?.let { view.evaluateJavascript(it,null) }
                                     if(!focusWeTV) view.evaluateJavascript("window.__cinvoSetFocus?.(false)",null)
-                                    WeTVLogin.persistCookies()
+                                    login.persistCookies()
                                     if(!focusWeTV && pendingLogin) {
                                         pendingLogin=false
                                         login.awaitState(view) { status ->
                                             if(currentWebView===view) {
                                                 if(status=="signed_in") {
-                                                    accountState=status;loginOpening=false
+                                                    accountState=status;loginOpening=false;login.cancel()
+                                                    if(!focusWeTV) switchMode(true)
                                                     activity?.let { Toast.makeText(it,tr(language,"Akun WeTV sudah masuk.","WeTV account is signed in."),Toast.LENGTH_SHORT).show() }
                                                 } else if(status=="signed_out") {
                                                     login.open(view) { opened -> loginOpening=false;if(!opened) activity?.let { Diagnostics.videoFailure(it,"wetv",phase="login");Toast.makeText(it,tr(language,"Login WeTV belum dapat dibuka. Coba lagi.","WeTV sign-in could not be opened. Try again."),Toast.LENGTH_LONG).show() } }
                                                 } else {
-                                                    loginOpening=false
+                                                    loginOpening=false;login.fail()
                                                     activity?.let { Toast.makeText(it,tr(language,"Status akun belum tersedia. Coba lagi.","Account status is not ready. Try again."),Toast.LENGTH_SHORT).show() }
                                                 }
                                             }
@@ -1918,7 +1930,12 @@ private object PosterLookup {
                             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                                 if (!request.isForMainFrame) return false
                                 val uri = request.url
-                                return uri.scheme != "https" || uri.host != "wetv.vip" || uri.userInfo != null
+                                val blocked=uri.scheme != "https" || uri.host != "wetv.vip" || uri.userInfo != null
+                                if(blocked && login.navigationBlocked("wetv")) {
+                                    loginOpening=false;pendingLogin=false
+                                    activity?.let { Toast.makeText(it,tr(language,"Metode login ini belum didukung di CINVO.","This sign-in method is not supported in CINVO yet."),Toast.LENGTH_LONG).show() }
+                                }
+                                return blocked
                             }
                         }
                         currentWebView=this
@@ -1927,7 +1944,7 @@ private object PosterLookup {
                     }
                 },
                 onRelease={ view ->
-                    WeTVLogin.persistCookies()
+                    login.persistCookies()
                     login.cancel()
                     monitor.stop()
                     qualityScript?.remove();qualityScript=null

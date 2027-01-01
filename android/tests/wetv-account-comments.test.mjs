@@ -27,6 +27,8 @@ test('account state loading is not treated as signed out and cookies are persist
  const main=read('MainActivity.kt'), login=read('WeTVLogin.kt');
  assert.match(main,/status=="unknown"/);
  assert.match(main,/login\.awaitState\(view\)/);
+ assert.match(main,/UniversalLoginHandler\(\)/);
+ assert.match(main,/login\.observe\("wetv",state\)/);
  assert.match(main,/state=="signed_in" && accountState!="signed_in"/);
  assert.match(main,/Lifecycle\.Event\.ON_STOP/);
  assert.match(login,/CookieManager\.getInstance\(\)\.flush\(\)/);
