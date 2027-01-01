@@ -31,7 +31,11 @@ export async function coinModeration(req,env){
    db.prepare("UPDATE cinvo_comments SET status=?,updated_at=? WHERE comment_key=? AND status IN ('pending','visible','hidden') AND status<>?").bind(v.action,now,v.id,v.action)
   ]);
   if(!out.every(x=>x.success))return reply({error:'unavailable'},503);
-  if(out[1]?.meta?.changes!==1){const row=await db.prepare('SELECT status FROM cinvo_comments WHERE comment_key=?').bind(v.id).first();if(!row)return reply({error:'not_found'},404);if(row.status===v.action)return reply({id:v.id,status:row.status});return reply({error:'invalid_transition'},409)}
-  return reply({id:v.id,status:v.action});
+  // D1 meta.changes may include the refund trigger's ledger insert. Read the
+  // committed state instead of assuming an update can only report one change.
+  const row=await db.prepare('SELECT status FROM cinvo_comments WHERE comment_key=?').bind(v.id).first();
+  if(!row)return reply({error:'not_found'},404);
+  if(row.status===v.action)return reply({id:v.id,status:row.status});
+  return reply({error:'invalid_transition'},409);
  }catch(e){if(String(e?.message||'').includes('refunded_comment'))return reply({error:'refunded_comment'},409);return reply({error:'unavailable'},503)}
 }
