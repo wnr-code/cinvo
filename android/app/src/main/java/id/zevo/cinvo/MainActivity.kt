@@ -633,6 +633,7 @@ class MainActivity : ComponentActivity() {
 
 // Draft UI is deliberately hidden until backend, moderation and device tests are ready.
 private const val DISCUSSION_UI_ENABLED = false
+private const val PROFILE_EDITOR_UI_ENABLED = false
 
 @Composable private fun CinvoApp(language:AppLanguage, onLanguage:(AppLanguage)->Unit) {
     val homeContext=LocalContext.current
@@ -662,6 +663,7 @@ private const val DISCUSSION_UI_ENABLED = false
     var showHome by remember { mutableStateOf(true) }
     var showLibrary by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
+    var showProfileEditor by remember { mutableStateOf(false) }
     var showWallet by remember { mutableStateOf(false) }
     var discussionOpen by remember { mutableStateOf(false) }
     var discussionTarget by remember { mutableStateOf<SourceTitle?>(null) }
@@ -736,12 +738,14 @@ private const val DISCUSSION_UI_ENABLED = false
     }
     BackHandler(enabled = selected != null) { selected = null }
     if (selected != null) { SeriesScreen(selected!!, language, selectedRange=episodeRange, onRangeChange={episodeRange=it}, onBack = { selected = null }, onDiscussion = { discussionTarget=selected;discussionOpen=true }, onOfficial = { title, url -> officialPage = title to url }, onPlay = { detail, page -> episodeRange=page/50;if (detail.source.provider == "wetv") playingWeTV = ReelSession(detail,page,selected ?: detail.source) else playing = ReelSession(detail,page,selected ?: detail.source) }); return }
+    BackHandler(enabled = showProfileEditor) { showProfileEditor=false }
+    if(showProfileEditor) { CinvoProfileRoute(language==AppLanguage.ID,account,onBack={showProfileEditor=false},onLogin={loginPrompt=true}); return }
     BackHandler(enabled = showArchive) { showArchive=false;showProfile=true }
     if(showArchive) { ArchiveScreen(language,onBack={showArchive=false;showProfile=true}); return }
     BackHandler(enabled = showWallet) { showWallet=false;showProfile=true }
     if(showWallet) { NavigationFrame(language,"profile",shortLoading,navHome,navExplore,navShort,navLibrary,navProfile) { CinvoWalletRoute(language==AppLanguage.ID,account,onBack={showWallet=false;showProfile=true},onLogin={loginPrompt=true}) }; return }
     BackHandler(enabled = showProfile) { showProfile=false;showHome=true }
-    if(showProfile) { NavigationFrame(language,"profile",shortLoading,navHome,navExplore,navShort,navLibrary,navProfile) { GuestProfile(language,account=account,onLogin={loginPrompt=true},onLogout={clearCinvoDonationCookie();accountScope.launch {account.signOut()}},onBack=navHome,onLibrary={tab -> libraryTab=tab;libraryReturnProfile=true;showProfile=false;showLibrary=true},onArchive={showProfile=false;showArchive=true},onWallet={showProfile=false;showWallet=true},onCommunity={discussionTarget=null;discussionOpen=true},onProvider={source -> openProvider(source)}) }; return }
+    if(showProfile) { NavigationFrame(language,"profile",shortLoading,navHome,navExplore,navShort,navLibrary,navProfile) { GuestProfile(language,account=account,onLogin={loginPrompt=true},onLogout={clearCinvoDonationCookie();accountScope.launch {account.signOut()}},onBack=navHome,onLibrary={tab -> libraryTab=tab;libraryReturnProfile=true;showProfile=false;showLibrary=true},onArchive={showProfile=false;showArchive=true},onWallet={showProfile=false;showWallet=true},onCommunity={discussionTarget=null;discussionOpen=true},onEditProfile={showProfileEditor=true},onProvider={source -> openProvider(source)}) }; return }
     BackHandler(enabled = showLibrary) { showLibrary=false;if(libraryReturnProfile)showProfile=true else showHome=true }
     if(showLibrary) { NavigationFrame(language,"library",shortLoading,navHome,navExplore,navShort,navLibrary,navProfile) { LibraryScreen(language,initialTab=libraryTab,onBack={showLibrary=false;if(libraryReturnProfile)showProfile=true else showHome=true},onOpen={ openTitle(it) }) }; return }
     if(showHome) {
@@ -1121,7 +1125,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
     }
 }
 
-@Composable private fun GuestProfile(language:AppLanguage,account:CinvoAccount,onLogin:()->Unit,onLogout:()->Unit,onBack:()->Unit,onLibrary:(String)->Unit,onArchive:()->Unit,onWallet:()->Unit,onCommunity:()->Unit,onProvider:(String)->Unit) {
+@Composable private fun GuestProfile(language:AppLanguage,account:CinvoAccount,onLogin:()->Unit,onLogout:()->Unit,onBack:()->Unit,onLibrary:(String)->Unit,onArchive:()->Unit,onWallet:()->Unit,onCommunity:()->Unit,onEditProfile:()->Unit,onProvider:(String)->Unit) {
     val context=LocalContext.current
     var share by remember { mutableStateOf(GlobalTrending.enabled(context)) }
     var donationOpen by remember { mutableStateOf(false) }
@@ -1142,6 +1146,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
             }
             Spacer(Modifier.height(8.dp))
             TextButton(enabled=!account.busy,onClick=if(account.profile==null) onLogin else onLogout,modifier=Modifier.testTag("cinvo-account-action")){Text(if(account.profile==null)tr(language,"Masuk dengan Google","Sign in with Google") else tr(language,"Keluar dari akun CINVO","Sign out of CINVO"),color=Cyan)}
+            if(PROFILE_EDITOR_UI_ENABLED) TextButton(onClick=onEditProfile,modifier=Modifier.testTag("open-public-profile")){Text(tr(language,"Edit profil publik","Edit public profile"),color=Cyan)}
             if(account.error!=null && account.error!="cancelled")Text(tr(language,"Status akun belum dapat diperbarui. Coba lagi.","Account status could not be updated. Try again."),color=Muted,fontSize=11.sp)
             Spacer(Modifier.height(14.dp))
             Image(painterResource(R.drawable.cinvo_profile_donation),contentDescription=tr(language,"Donasi CINVO","Support CINVO"),contentScale=ContentScale.Fit,modifier=Modifier.fillMaxWidth(.68f).align(Alignment.CenterHorizontally).aspectRatio(836f/266f).clickable(role=Role.Button) { donationOpen=true }.testTag("profile-donation"))
