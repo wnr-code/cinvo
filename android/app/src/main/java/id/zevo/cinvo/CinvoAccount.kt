@@ -19,11 +19,16 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 internal data class CinvoProfile(val displayName:String,val expiresAt:Long)
-internal class CinvoAccount(private val appContext:Context) {
+// Compose must observe the session separately from the public profile. A login
+// may start inside the wallet, whose screen otherwise cannot see a plain field change.
+internal class CinvoSessionState { var token:String? by mutableStateOf(null) }
+internal class CinvoAccount(private val appContext:Context, private val sessionState:CinvoSessionState=CinvoSessionState()) {
     var profile by mutableStateOf<CinvoProfile?>(null); private set
     var busy by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null); private set
-    private var accessToken:String?=null
+    private var accessToken:String?
+        get()=sessionState.token
+        set(value) { sessionState.token=value }
     val sessionToken:String? get()=accessToken
     @Suppress("DEPRECATION")
     private fun prefs():android.content.SharedPreferences {

@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
@@ -40,4 +42,14 @@ class WalletUiTest {
         compose.onNodeWithTag("profile-cover-ocean").performScrollTo().performClick()
         compose.runOnIdle{assertEquals("ocean",selected)}
     }
+    @Test fun walletReactsToSessionCreatedWhileLoginDialogIsOpen() {
+        val session=CinvoSessionState()
+        val account=CinvoAccount(InstrumentationRegistry.getInstrumentation().targetContext,session)
+        compose.setContent { CinvoWalletRoute(true,account,onBack={},onLogin={}) }
+        compose.onNodeWithText("Masuk ke CINVO untuk melihat saldo dan transaksi.").assertIsDisplayed()
+        compose.runOnIdle { session.token="a".repeat(43) }
+        compose.waitUntil(timeoutMillis=10000) { compose.onAllNodesWithText("Masuk ke CINVO untuk melihat saldo dan transaksi.").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("Dompet Coin").assertIsDisplayed()
+    }
+
 }
