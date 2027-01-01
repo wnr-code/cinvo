@@ -1,5 +1,7 @@
 name: CINVO pending transaction storage
 on:
+  push:
+    branches: [validation/wallet-ui-cinvo]
   workflow_dispatch:
 permissions:
   contents: read
