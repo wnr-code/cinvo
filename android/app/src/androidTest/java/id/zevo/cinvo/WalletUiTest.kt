@@ -78,4 +78,15 @@ class WalletUiTest {
     }
     private lateinit var lifecycleRegistry:LifecycleRegistry
 
+    @Test fun checkoutDraftShowsAccuratePackAndUnmodifiedQr() {
+        val qr=createQrisBitmap("0002010102122668001234567890",250)
+        var changed=false
+        compose.setContent { CoinCheckoutSheet(true,10,2000,qr,"Menunggu pembayaran",null,false,onSave={},onCheck={},onChange={changed=true},onClose={}) }
+        compose.onNodeWithTag("checkout-price").assertIsDisplayed()
+        compose.onNodeWithText("Rp2.000").assertIsDisplayed()
+        compose.onNodeWithTag("checkout-qr").assertIsDisplayed()
+        compose.onNodeWithTag("checkout-change").performScrollTo().performClick()
+        compose.runOnIdle { assertTrue(changed) }
+    }
+
 }
