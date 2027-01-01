@@ -1,3 +1,4 @@
+import { apkDownload } from "./apk-download.mjs";
 import { trendingRecord, trendingList } from "./trending.mjs";
 import { getProviderTrending } from "./provider-trending.mjs";
 import page from "./landing-page.mjs";
@@ -36,6 +37,7 @@ function queueProviderFailure(ctx, env, provider, operation, result) {
 
 export default { async scheduled(controller,env,ctx) { ctx.waitUntil(flushReportAggregates(env)); }, async fetch(request, env, ctx) {
   const url = new URL(request.url);
+  if (url.pathname === "/unduh/cinvo-beta-arm64.apk") return apkDownload(request, env);
   if ((url.pathname === "/" || url.pathname === "/api/v1/client-report" || url.pathname.startsWith("/api/v1/providers/")) && ctx?.waitUntil) ctx.waitUntil(flushOnTraffic(env));
   if (url.pathname === "/api/v1/trending/record") return trendingRecord(request,env,ctx);
   if (url.pathname === "/api/v1/trending") return trendingList(request,env,ctx);

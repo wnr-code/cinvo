@@ -6,8 +6,9 @@ test('website presents the Android landing page without a web player',async()=>{
  const response=await worker.fetch(new Request('https://cinvo.example/'),{},{});
  const html=await response.text();
  assert.equal(response.status,200);
- assert.match(html,/Short Drama Gratis/);
- assert.match(html,/APK BETA/);
+ assert.match(html,/Cerita yang selalu dekat/);
+ assert.match(html,/href="\/unduh\/cinvo-beta-arm64\.apk"/);
+ assert.match(html,/APK Beta/i);
  assert.doesNotMatch(html,/<video\b/i);
  assert.match(html,/href="\/donasi"/);
 });
