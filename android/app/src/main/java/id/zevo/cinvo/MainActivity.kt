@@ -634,6 +634,8 @@ class MainActivity : ComponentActivity() {
 // Draft UI is deliberately hidden until backend, moderation and device tests are ready.
 private const val DISCUSSION_UI_ENABLED = false
 private const val PROFILE_EDITOR_UI_ENABLED = false
+private const val DONATION_RANKING_UI_ENABLED = false
+private data class DiscussionTarget(val provider:String,val key:String,val title:String)
 
 @Composable private fun CinvoApp(language:AppLanguage, onLanguage:(AppLanguage)->Unit) {
     val homeContext=LocalContext.current
@@ -664,9 +666,12 @@ private const val PROFILE_EDITOR_UI_ENABLED = false
     var showLibrary by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
     var showProfileEditor by remember { mutableStateOf(false) }
+    var showDonationRanking by remember { mutableStateOf(false) }
+    var rankingDonationOpen by remember { mutableStateOf(false) }
     var showWallet by remember { mutableStateOf(false) }
     var discussionOpen by remember { mutableStateOf(false) }
-    var discussionTarget by remember { mutableStateOf<SourceTitle?>(null) }
+    var discussionTarget by remember { mutableStateOf<DiscussionTarget?>(null) }
+    var discussionFromCommunity by remember { mutableStateOf(false) }
     var discussionWallet by remember { mutableStateOf(false) }
     var showArchive by remember { mutableStateOf(false) }
     var libraryReturnProfile by remember { mutableStateOf(false) }
@@ -729,15 +734,26 @@ private const val PROFILE_EDITOR_UI_ENABLED = false
     if (playingWeTV != null) { WeTVSessionPlayer(playingWeTV!!,language,onEpisodeIndex={episodeRange=it/50}) { playingWeTV = null }; return }
     BackHandler(enabled = playing != null) { playing = null }
     if (playing != null) { ReelPlayer(playing!!,language,account,donorPipEligible,onLogin={loginPrompt=true},onDonorRefresh={donorEntitlementRefresh++},onEpisodeIndex={episodeRange=it/50}) { playing = null }; return }
-    BackHandler(enabled = discussionOpen) { if(discussionWallet) discussionWallet=false else discussionOpen=false }
+    fun leaveDiscussion() {
+        if(discussionWallet) discussionWallet=false
+        else if(discussionFromCommunity) { discussionTarget=null;discussionFromCommunity=false }
+        else discussionOpen=false
+    }
+    BackHandler(enabled = discussionOpen) { leaveDiscussion() }
     if(discussionOpen) {
         val target=discussionTarget
         if(discussionWallet) CinvoWalletRoute(language==AppLanguage.ID,account,onBack={discussionWallet=false},onLogin={loginPrompt=true})
-        else CinvoDiscussionScreen(language==AppLanguage.ID,account,target?.provider,target?.sourceId,target?.title,onBack={discussionOpen=false},onLogin={loginPrompt=true},onTopUp={discussionWallet=true})
+        else CinvoDiscussionScreen(language==AppLanguage.ID,account,target?.provider,target?.key,target?.title,onBack={leaveDiscussion()},onLogin={loginPrompt=true},onTopUp={discussionWallet=true},onOpenThread={provider,key -> discussionTarget=DiscussionTarget(provider,key,provider.uppercase());discussionFromCommunity=true})
         return
     }
     BackHandler(enabled = selected != null) { selected = null }
-    if (selected != null) { SeriesScreen(selected!!, language, selectedRange=episodeRange, onRangeChange={episodeRange=it}, onBack = { selected = null }, onDiscussion = { discussionTarget=selected;discussionOpen=true }, onOfficial = { title, url -> officialPage = title to url }, onPlay = { detail, page -> episodeRange=page/50;if (detail.source.provider == "wetv") playingWeTV = ReelSession(detail,page,selected ?: detail.source) else playing = ReelSession(detail,page,selected ?: detail.source) }); return }
+    if (selected != null) { SeriesScreen(selected!!, language, selectedRange=episodeRange, onRangeChange={episodeRange=it}, onBack = { selected = null }, onDiscussion = { selected?.let { discussionTarget=DiscussionTarget(it.provider,it.sourceId,it.title);discussionFromCommunity=false;discussionOpen=true } }, onOfficial = { title, url -> officialPage = title to url }, onPlay = { detail, page -> episodeRange=page/50;if (detail.source.provider == "wetv") playingWeTV = ReelSession(detail,page,selected ?: detail.source) else playing = ReelSession(detail,page,selected ?: detail.source) }); return }
+    BackHandler(enabled = showDonationRanking && !rankingDonationOpen) { showDonationRanking=false }
+    if(showDonationRanking) {
+        CinvoDonationRanking(language==AppLanguage.ID,onBack={showDonationRanking=false},onDonate={rankingDonationOpen=true})
+        if(rankingDonationOpen) ProfileDonationDialog(language,account) { rankingDonationOpen=false }
+        return
+    }
     BackHandler(enabled = showProfileEditor) { showProfileEditor=false }
     if(showProfileEditor) { CinvoProfileRoute(language==AppLanguage.ID,account,onBack={showProfileEditor=false},onLogin={loginPrompt=true}); return }
     BackHandler(enabled = showArchive) { showArchive=false;showProfile=true }
@@ -745,7 +761,7 @@ private const val PROFILE_EDITOR_UI_ENABLED = false
     BackHandler(enabled = showWallet) { showWallet=false;showProfile=true }
     if(showWallet) { NavigationFrame(language,"profile",shortLoading,navHome,navExplore,navShort,navLibrary,navProfile) { CinvoWalletRoute(language==AppLanguage.ID,account,onBack={showWallet=false;showProfile=true},onLogin={loginPrompt=true}) }; return }
     BackHandler(enabled = showProfile) { showProfile=false;showHome=true }
-    if(showProfile) { NavigationFrame(language,"profile",shortLoading,navHome,navExplore,navShort,navLibrary,navProfile) { GuestProfile(language,account=account,onLogin={loginPrompt=true},onLogout={clearCinvoDonationCookie();accountScope.launch {account.signOut()}},onBack=navHome,onLibrary={tab -> libraryTab=tab;libraryReturnProfile=true;showProfile=false;showLibrary=true},onArchive={showProfile=false;showArchive=true},onWallet={showProfile=false;showWallet=true},onCommunity={discussionTarget=null;discussionOpen=true},onEditProfile={showProfileEditor=true},onProvider={source -> openProvider(source)}) }; return }
+    if(showProfile) { NavigationFrame(language,"profile",shortLoading,navHome,navExplore,navShort,navLibrary,navProfile) { GuestProfile(language,account=account,onLogin={loginPrompt=true},onLogout={clearCinvoDonationCookie();accountScope.launch {account.signOut()}},onBack=navHome,onLibrary={tab -> libraryTab=tab;libraryReturnProfile=true;showProfile=false;showLibrary=true},onArchive={showProfile=false;showArchive=true},onWallet={showProfile=false;showWallet=true},onCommunity={discussionTarget=null;discussionFromCommunity=false;discussionOpen=true},onEditProfile={showProfileEditor=true},onRanking={showDonationRanking=true},onProvider={source -> openProvider(source)}) }; return }
     BackHandler(enabled = showLibrary) { showLibrary=false;if(libraryReturnProfile)showProfile=true else showHome=true }
     if(showLibrary) { NavigationFrame(language,"library",shortLoading,navHome,navExplore,navShort,navLibrary,navProfile) { LibraryScreen(language,initialTab=libraryTab,onBack={showLibrary=false;if(libraryReturnProfile)showProfile=true else showHome=true},onOpen={ openTitle(it) }) }; return }
     if(showHome) {
@@ -1125,7 +1141,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
     }
 }
 
-@Composable private fun GuestProfile(language:AppLanguage,account:CinvoAccount,onLogin:()->Unit,onLogout:()->Unit,onBack:()->Unit,onLibrary:(String)->Unit,onArchive:()->Unit,onWallet:()->Unit,onCommunity:()->Unit,onEditProfile:()->Unit,onProvider:(String)->Unit) {
+@Composable private fun GuestProfile(language:AppLanguage,account:CinvoAccount,onLogin:()->Unit,onLogout:()->Unit,onBack:()->Unit,onLibrary:(String)->Unit,onArchive:()->Unit,onWallet:()->Unit,onCommunity:()->Unit,onEditProfile:()->Unit,onRanking:()->Unit,onProvider:(String)->Unit) {
     val context=LocalContext.current
     var share by remember { mutableStateOf(GlobalTrending.enabled(context)) }
     var donationOpen by remember { mutableStateOf(false) }
@@ -1156,6 +1172,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
             ProfileMenu(R.drawable.ic_cinvo_archive,tr(language,"Arsip","Archive"),tr(language,"Platform yang diarsipkan","Archived platforms"),onArchive)
             ProfileMenu(R.drawable.ic_cinvo_shield,tr(language,"Dompet Coin","Coin wallet"),tr(language,"Saldo dan riwayat transaksi","Balance and transaction history"),onWallet)
             if(DISCUSSION_UI_ENABLED) ProfileMenu(R.drawable.ic_cinvo_heart,tr(language,"Komunitas","Community"),tr(language,"Diskusi cerita CINVO","CINVO story discussions"),onCommunity)
+            if(DONATION_RANKING_UI_ENABLED) ProfileMenu(R.drawable.ic_cinvo_heart,tr(language,"Ranking Donasi","Donation ranking"),tr(language,"Donasi publik bulan ini","Public donations this month"),onRanking)
             ProfileMenu(R.drawable.ic_cinvo_heart,tr(language,"Beri rating CINVO","Rate CINVO"),tr(language,"Bintang dan pengalaman","Stars and experience")) { ratingOpen=true }
             Spacer(Modifier.height(20.dp))
             Row(verticalAlignment=Alignment.CenterVertically) { Icon(painterResource(R.drawable.ic_cinvo_shield),contentDescription=null,tint=Cyan,modifier=Modifier.size(20.dp));Spacer(Modifier.width(8.dp));Text(tr(language,"Privasi Trending","Trending privacy"),color=Color.White,fontSize=16.sp,fontWeight=FontWeight.Bold) }

@@ -31,7 +31,8 @@ private val discussionMuted=Color(0xFFB8AEC7)
 /** Draft UI. Caller controls navigation and top-up; not connected to production. */
 @Composable internal fun CinvoDiscussionScreen(
     indonesian:Boolean,account:CinvoAccount,provider:String?,titleKey:String?,title:String?,
-    onBack:()->Unit,onLogin:()->Unit,onTopUp:()->Unit
+    onBack:()->Unit,onLogin:()->Unit,onTopUp:()->Unit,
+    onOpenThread:(String,String)->Unit={_,_->}
 ) {
     fun text(id:String,en:String)=if(indonesian)id else en
     val scope=rememberCoroutineScope();val token=account.sessionToken
@@ -159,6 +160,7 @@ private val discussionMuted=Color(0xFFB8AEC7)
                     Row(verticalAlignment=Alignment.CenterVertically){Text(entry.name,color=Color.White,fontWeight=FontWeight.Bold,fontSize=13.sp);if(entry.coin)Text("  ♛",color=Color(0xFFFFD589),fontSize=15.sp);if(entry.donor!=null)Text("  ✦ "+entry.donor.uppercase(),color=Color(0xFFFFB2C2),fontSize=10.sp,fontWeight=FontWeight.Bold)}
                     if(provider==null)Text(entry.provider.uppercase(),color=Color(0xFFBEA6DF),fontSize=10.sp)
                     Spacer(Modifier.height(7.dp));Text(entry.body,color=Color(0xFFEDE7F4),fontSize=13.sp,lineHeight=19.sp)
+                    if(provider==null && entry.provider.isNotBlank() && entry.titleKey.isNotBlank()) TextButton(onClick={onOpenThread(entry.provider,entry.titleKey)},modifier=Modifier.testTag("community-open-thread")){Text(text("Buka diskusi drama","Open story discussion"),color=Color(0xFFD5BAFF),fontSize=12.sp)}
                 }
             }
         }
