@@ -28,3 +28,11 @@ test('donation page exposes one QRIS-only download control and no payment select
  assert.match(html,/function hideCheckout\(\)\{[^}]*download.hidden=true/);
  assert.match(html,/window\.CinvoDownload\.savePng/);
 });
+test('existing donation webhook remains functional with Coin enabled',async()=>{
+ const e=env(),f=provider();e.CINVO_COIN_ENABLED='true';e.CINVO_RATINGS_DB={};
+ await createDonation(makeCreate(),e,f.fetcher);
+ const ev={id:'evt-donation-with-coin',event:'payment.paid',data:{payment_id:pid,order_id:oid,external_reference:id,amount:15000,currency:'IDR',status:'PAID'}};
+ const ts=String(Math.floor(Date.now()/1000)),raw=JSON.stringify(ev),signature='sha256='+createHmac('sha256',e.CGS_WH_SECRET).update(ts+'.'+raw).digest('hex');
+ const req=new Request('https://cinvo.zevo.biz.id/api/zevo-pay/webhook',{method:'POST',headers:{'X-CGS-Timestamp':ts,'X-CGS-Signature':signature,'X-CGS-Event-Id':ev.id},body:raw});
+ assert.equal((await handlePaymentWebhook(req,e)).status,200);assert.equal(e.DONATION_DB.rows.get(id).status,'PAID');
+});

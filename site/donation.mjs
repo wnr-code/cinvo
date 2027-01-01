@@ -1,3 +1,4 @@
+import {readDonationSession} from './session-core.mjs';
 
 const ORIGIN='https://pay.zevo.biz.id';
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
@@ -24,15 +25,27 @@ export async function createDonation(request,env,fetcher=fetch){
  if(request.method!=='POST')return reply({error:'method_not_allowed'},405);
  if(!env.DONATION_DB||!env.CGS_APP_API_KEY||!env.CGS_WH_SECRET)return reply({error:'not_configured'},503);
  if(request.headers.get('Origin')!=='https://cinvo.zevo.biz.id'||!/^application\/json(?:\s*;|$)/i.test(request.headers.get('Content-Type')||''))return reply({error:'invalid_origin'},403);
- const v=await jsonLimited(request);if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['attemptId','amount','method'].includes(k))||!uuid.test(v.attemptId||'')||!Number.isSafeInteger(v.amount)||v.amount<1||v.amount>10000000||v.method!=='midtrans-qris')return reply({error:'invalid_request'},400);
+ const v=await jsonLimited(request);if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['attemptId','amount','method','showRanking'].includes(k))||!uuid.test(v.attemptId||'')||!Number.isSafeInteger(v.amount)||v.amount<1||v.amount>10000000||v.method!=='midtrans-qris'||(v.showRanking!==undefined && typeof v.showRanking!=='boolean'))return reply({error:'invalid_request'},400);
  try{
+  let rankAccount=null;
+  if(v.showRanking===true){rankAccount=await readDonationSession(request,env);if(!rankAccount)return reply({error:'ranking_sign_in_required'},401)}
   if(!await rateLimit(request,env))return reply({error:'rate_limited'},429);
   const methods=await upstreamJson(ORIGIN+'/api/v1/payment-methods',{},fetcher),method=methods.body?.data?.find(x=>x.id===v.method&&x.status==='available');
   if(!methods.response.ok||!method)return reply({error:'method_unavailable'},503);
   if(v.amount<(Number(method.min_price)||1)||v.amount>(Number(method.max_price)||10000000))return reply({error:'amount_out_of_range'},400);
-  const now=Date.now();await env.DONATION_DB.prepare("INSERT OR IGNORE INTO donation_attempts(attempt_id,amount,method,status,created_at,updated_at) VALUES (?,?,?,'CREATING',?,?)").bind(v.attemptId,v.amount,v.method,now,now).run();
+  const now=Date.now();const inserted=await env.DONATION_DB.prepare("INSERT OR IGNORE INTO donation_attempts(attempt_id,amount,method,status,created_at,updated_at) VALUES (?,?,?,'CREATING',?,?)").bind(v.attemptId,v.amount,v.method,now,now).run();
   const row=await env.DONATION_DB.prepare('SELECT * FROM donation_attempts WHERE attempt_id=?').bind(v.attemptId).first();
   if(!row||row.amount!==v.amount||row.method!==v.method)return reply({error:'attempt_conflict'},409);
+  if(v.showRanking!==undefined) {
+   const existing=await env.DONATION_DB.prepare('SELECT account_key FROM cinvo_donation_rank_claims WHERE attempt_id=?').bind(v.attemptId).first();
+   if(v.showRanking===true) {
+    if(existing && existing.account_key!==rankAccount.accountKey)return reply({error:'attempt_conflict'},409);
+    if(!existing) {
+     if(inserted?.meta?.changes!==1 || row.status!=='CREATING')return reply({error:'attempt_conflict'},409);
+     await env.DONATION_DB.prepare('INSERT INTO cinvo_donation_rank_claims(attempt_id,account_key,consent_at,paid_at) VALUES(?,?,?,NULL)').bind(v.attemptId,rankAccount.accountKey,now).run();
+    }
+   } else if(existing) return reply({error:'attempt_conflict'},409);
+  }
   if(row.status==='PAID')return reply({status:'PAID'});
   if(now-row.created_at>47*3600000)return reply({error:'attempt_expired'},409);
   const payload={amount:v.amount,currency:'IDR',payment_method:v.method,external_reference:v.attemptId,description:'Donasi sukarela untuk CINVO',return_url:'https://cinvo.zevo.biz.id/donasi'};

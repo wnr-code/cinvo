@@ -1,3 +1,11 @@
+import { avatarModeration } from "./avatar-moderation.mjs";
+import { avatarUpload, publicAvatar, removeApprovedAvatar, avatarStatus } from "./avatar.mjs";
+import { badgeSummary } from "./profile-badges.mjs";
+import { profile, publicProfile } from "./profile.mjs";
+import { coinModeration } from "./coin-moderation.mjs";
+import { coinAccount, createCoinOrder, coinOrderStatus, coinHistory } from "./coin.mjs";
+import { coinComments } from "./coin-comments.mjs";
+import { donationAccount, donationLeaderboard } from "./donation-ranking.mjs";
 import { account } from "./account.mjs";
 import { ratingPage } from "./rating-page.mjs";
 import { ratings } from "./ratings.mjs";
@@ -41,6 +49,20 @@ function queueProviderFailure(ctx, env, provider, operation, result) {
 
 export default { async scheduled(controller,env,ctx) { ctx.waitUntil(flushReportAggregates(env)); }, async fetch(request, env, ctx) {
   const url = new URL(request.url);
+  if (url.pathname === "/api/v1/coin/account") return coinAccount(request,env);
+  if (url.pathname === "/api/v1/coin/history") return coinHistory(request,env);
+  if (url.pathname === "/api/v1/coin/orders") return createCoinOrder(request,env);
+  if (url.pathname === "/api/v1/coin/orders/status") return coinOrderStatus(request,env);
+  if (url.pathname === "/api/v1/comments") return coinComments(request,env);
+  if (url.pathname === "/api/v1/admin/comments") return coinModeration(request,env);
+  if (url.pathname === "/api/v1/profile/me") return profile(request,env);
+  if (url.pathname === "/api/v1/profile/avatar") return request.method === "GET" ? publicAvatar(request,env) : avatarUpload(request,env);
+  if (url.pathname === "/api/v1/profile/avatar/approved") return removeApprovedAvatar(request,env);
+  if (url.pathname === "/api/v1/profile/avatar/status") return avatarStatus(request,env);
+  if (url.pathname === "/api/v1/admin/avatars") return avatarModeration(request,env);
+  if (url.pathname === "/api/v1/admin/avatars/preview") return avatarModeration(request,env,true);
+  if (url.pathname === "/api/v1/profile/public") return publicProfile(request,env);
+  if (url.pathname === "/api/v1/profile/badges") return badgeSummary(request,env);
   if (url.pathname === "/api/v1/account/session") return account(request,env);
   if (url.pathname === "/api/v1/ratings/summary") return ratings(request,env,"summary");
   if (url.pathname === "/api/v1/ratings/me") return ratings(request,env,"me");
@@ -52,6 +74,8 @@ export default { async scheduled(controller,env,ctx) { ctx.waitUntil(flushReport
   if (url.pathname === "/api/v1/trending") return trendingList(request,env,ctx);
   if (url.pathname === "/api/v1/client-report") return clientReport(request, env, ctx);
   if (url.pathname === "/api/zevo-pay/webhook") return handlePaymentWebhook(request, env);
+  if (url.pathname === "/api/donasi/akun") return donationAccount(request, env);
+  if (url.pathname === "/api/donasi/peringkat") return donationLeaderboard(request, env);
   if (url.pathname === "/api/donasi/metode") return donationMethods(request, env);
   if (url.pathname === "/api/donasi/buat") return createDonation(request, env);
   if (url.pathname === "/api/donasi/status") return donationStatus(request, env);

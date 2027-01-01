@@ -1,3 +1,4 @@
+import { processCoinPaid } from "./coin.mjs";
 
 import { processDonationPaid } from "./donation.mjs";
 const MAX_BYTES = 65536;
@@ -41,7 +42,8 @@ export async function handlePaymentWebhook(request, env, now = Date.now()) {
     return Response.json({event:'webhook.test',challenge},{headers:{'Cache-Control':'no-store'}});
   }
   if (event.event === 'payment.paid' && event.data?.status === 'PAID') {
-    const processed = await processDonationPaid(event, env);
+    const coin = await processCoinPaid(event, env);
+    const processed = coin === null ? await processDonationPaid(event, env) : coin;
     return processed ? response('OK',200) : response('Payment not reconciled',503);
   }
   return response('Unsupported event',400);
