@@ -7,8 +7,8 @@ android {
         applicationId = "id.zevo.cinvo"
         minSdk = 24
         targetSdk = 37
-        versionCode = 8
-        versionName = "0.3.6"
+        versionCode = 9
+        versionName = "0.3.7"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         val ratingClientId = System.getenv("CINVO_RATING_WEB_CLIENT_ID") ?: ""
         require(ratingClientId.isEmpty() || ratingClientId.matches(Regex("[0-9]+-[a-z0-9-]+\\.apps\\.googleusercontent\\.com"))) { "Invalid Google Web client ID" }

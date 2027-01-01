@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.platform.testTag
@@ -31,6 +32,17 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.UUID
 
+/** Watch the pending order while the wallet is visible, including after the QR dialog closes. */
+@Composable internal fun ObservePendingCoinOrder(session:String?,orderId:String?,lifecycleOwner:LifecycleOwner,intervalMillis:Long=5_000,onCheck:()->Unit) {
+    val currentCheck by rememberUpdatedState(onCheck)
+    LaunchedEffect(session,orderId,lifecycleOwner,intervalMillis) {
+        if(session==null || orderId==null)return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while(true) { currentCheck();delay(intervalMillis) }
+        }
+    }
+}
+
 /** Gated route; not reachable until checkout, support and release checks are complete. */
 @Composable internal fun CinvoWalletRoute(indonesian:Boolean,account:CinvoAccount,onBack:()->Unit,onLogin:()->Unit) {
     fun t(a:String,b:String)=if(indonesian)a else b
@@ -41,6 +53,7 @@ import java.util.UUID
     var storeReady by remember(session){mutableStateOf(false)}
     var selected by remember{mutableStateOf<WalletPack?>(null)}
     var paymentOpen by remember{mutableStateOf(false)}
+    var paidNotice by remember(session){mutableStateOf(false)}
     var paymentMessage by remember{mutableStateOf<String?>(null)}
     var qr by remember{mutableStateOf<Bitmap?>(null)}
     var busy by remember{mutableStateOf(false)}
@@ -104,7 +117,7 @@ import java.util.UUID
                 val result=CinvoCommunityApi.createOrder(token,order.id,order.packageId)
                 if(account.sessionToken!=token)return@launch
                 if(result.optString("status")=="PAID"){
-                    withContext(Dispatchers.IO){outbox.remove(order)};pending=null;paymentOpen=false;refresh();return@launch
+                    withContext(Dispatchers.IO){outbox.remove(order)};pending=null;qr=null;paymentOpen=false;paidNotice=true;refresh();return@launch
                 }
                 val payload=result.optString("qrString")
                 if(payload.isBlank())paymentMessage=t("Pembayaran masih disiapkan. Coba tampilkan QR kembali.","Payment is still being prepared. Try showing the QR again.")
@@ -124,7 +137,7 @@ import java.util.UUID
                 val result=CinvoCommunityApi.orderStatus(token,order.id)
                 if(account.sessionToken!=token||pending?.id!=order.id)return@launch
                 when(result.optString("status")){
-                    "PAID"->{withContext(Dispatchers.IO){outbox.remove(order)};pending=null;qr=null;paymentMessage=t("Pembayaran berhasil. Saldo Coin telah diperbarui.","Payment successful. Your Coin balance has been updated.");refresh()}
+                    "PAID"->{withContext(Dispatchers.IO){outbox.remove(order)};pending=null;qr=null;paymentOpen=false;paidNotice=true;refresh()}
                     else->{val provider=result.optString("providerStatus");if(!automatic || provider in listOf("EXPIRED","CANCELLED","FAILED"))paymentMessage=when {
                         result.optString("verification")=="unavailable" -> t("Status belum dapat diverifikasi. Jangan membayar ulang; periksa lagi nanti.","Status cannot be verified yet. Do not pay again; check later.")
                         provider in listOf("EXPIRED","CANCELLED","FAILED") -> t("Penyedia melaporkan transaksi $provider. Hubungi bantuan jika Anda sudah membayar.","The provider reports this order as $provider. Contact support if you have paid.")
@@ -134,12 +147,7 @@ import java.util.UUID
             }catch(c:CancellationException){throw c}catch(e:Exception){if(!automatic)paymentMessage=description(e)}finally{busy=false}
         }
     }
-    LaunchedEffect(session,pending?.id,paymentOpen,lifecycleOwner){
-        if(session==null || pending==null || !paymentOpen)return@LaunchedEffect
-        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED){
-            while(true){if(!busy)checkOrder(automatic=true);delay(30_000)}
-        }
-    }
+    ObservePendingCoinOrder(session,pending?.id,lifecycleOwner) { if(!busy)checkOrder(automatic=true) }
     if(session==null){
         AlertDialog(onDismissRequest=onBack,title={Text(t("Dompet Coin","Coin wallet"))},text={Text(t("Masuk ke CINVO untuk melihat saldo dan transaksi.","Sign in to CINVO to view your balance and orders."))},confirmButton={TextButton(onClick=onLogin){Text(t("Masuk","Sign in"))}},dismissButton={TextButton(onClick=onBack){Text(t("Kembali","Back"))}})
         return
@@ -148,6 +156,7 @@ import java.util.UUID
     selected?.let {pack ->
         AlertDialog(onDismissRequest={selected=null},title={Text(t("Isi ${pack.coins} Coin?","Top up ${pack.coins} Coins?"))},text={Text(t("Harga paket Rp${pack.amount}. Biaya penyedia dapat berbeda; periksa jumlah akhir pada QR dan aplikasi pembayaran. Coin hanya masuk setelah pembayaran terverifikasi.","Pack price Rp${pack.amount}. Provider fees may differ; check the final amount on the QR and in your payment app. Coins are added only after verification."))},confirmButton={TextButton(onClick={selected=null;val order=PendingCoinOrder(UUID.randomUUID().toString(),pack.id);pending=order;openOrder(order)}){Text(t("Lanjutkan","Continue"))}},dismissButton={TextButton(onClick={selected=null}){Text(t("Batal","Cancel"))}})
     }
+    if(paidNotice) AlertDialog(onDismissRequest={paidNotice=false},title={Text(t("Pembayaran berhasil","Payment successful"))},text={Text(t("Pembayaran sudah terverifikasi. Saldo Coin sedang diperbarui.","Your payment was verified. Your Coin balance is being refreshed."))},confirmButton={TextButton(onClick={paidNotice=false}){Text(t("Oke","OK"))}})
     if(paymentOpen) AlertDialog(onDismissRequest={if(!busy)paymentOpen=false},title={Text(t("Pembayaran QRIS","QRIS payment"))},text={Column(Modifier.verticalScroll(rememberScrollState()),horizontalAlignment=Alignment.CenterHorizontally){
         if(qr!=null)Image(qr!!.asImageBitmap(),contentDescription=t("QR pembayaran","Payment QR"),modifier=Modifier.fillMaxWidth().aspectRatio(1f).background(Color.White).testTag("wallet-qr"))
         Spacer(Modifier.height(8.dp));Text(paymentMessage.orEmpty(),fontSize=12.sp,lineHeight=18.sp)

@@ -6,6 +6,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import org.junit.Assert.assertTrue
+import java.util.concurrent.atomic.AtomicInteger
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
@@ -51,5 +56,26 @@ class WalletUiTest {
         compose.waitUntil(timeoutMillis=10000) { compose.onAllNodesWithText("Masuk ke CINVO untuk melihat saldo dan transaksi.").fetchSemanticsNodes().isEmpty() }
         compose.onNodeWithText("Dompet Coin").assertIsDisplayed()
     }
+
+    @Test fun pendingOrderWatcherKeepsCheckingWithoutQrDialogAndResumes() {
+        lateinit var owner:LifecycleOwner
+        lateinit var lifecycle:LifecycleRegistry
+        val checks=AtomicInteger(0)
+        compose.runOnIdle {
+            owner=object:LifecycleOwner { override val lifecycle:Lifecycle get()=lifecycleRegistry }
+            lifecycle=LifecycleRegistry(owner)
+            lifecycleRegistry=lifecycle
+            lifecycle.currentState=Lifecycle.State.STARTED
+        }
+        compose.setContent { ObservePendingCoinOrder("session","order",owner,50) { checks.incrementAndGet() } }
+        compose.waitUntil(5000) { checks.get()>=2 }
+        compose.runOnIdle { lifecycle.currentState=Lifecycle.State.CREATED }
+        val stopped=checks.get()
+        Thread.sleep(200)
+        compose.runOnIdle { assertEquals(stopped,checks.get());lifecycle.currentState=Lifecycle.State.STARTED }
+        compose.waitUntil(5000) { checks.get()>stopped }
+        compose.runOnIdle { assertTrue(checks.get()>stopped) }
+    }
+    private lateinit var lifecycleRegistry:LifecycleRegistry
 
 }
