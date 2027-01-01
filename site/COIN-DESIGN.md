@@ -57,3 +57,11 @@ Status lanjutan: layar diskusi Android dan integrasi data nama profil serta lenc
 - Layar editor, dompet dan diskusi masih belum terhubung ke navigasi. Perlu implementasi/tes alur QRIS, draft order yang dipulihkan setelah crash, penempatan UI, state gambar, kebijakan penggunaan dan refund, serta uji akun nyata.
 
 Uji emulator `53115659206` berhasil untuk penyimpanan outbox dasar. Daftar order terbaru dan flag baca dompet terpisah telah ditambahkan agar pengguna tetap dapat menemukan order dan membaca saldo saat penjualan baru dijeda. Avatar upload/moderasi masih draf: status, metadata stripping, transisi moderasi dan sebagian penghapusan diujikan memakai mock/SQLite, belum diuji pada binding Cloudflare yang nyata. Diperlukan prosedur penghapusan objek R2 lama/yatim dan siklus retensi sebelum aktivasi.
+
+## Uji terbatas Coin — persiapan 2027-01-01
+
+- Dompet telah dihubungkan ke menu Profil dalam draft APK; akses tetap memerlukan sesi akun. Belum dipublikasikan dan belum dibuktikan dengan login Google nyata.
+- Pengujian sintetis menggunakan runtime Worker dan D1 lokal menjalankan pembuatan ulang order dengan ID sama, penolakan signature/nominal salah, callback, replay, dan balapan callback dengan rekonsiliasi status. Saldo bertambah satu kali untuk tiap order. Tes ini tidak membuat pembayaran dan tidak menyentuh D1 produksi.
+- D1 menghitung perubahan trigger saldo bersama update order: respons `changes` dapat bernilai 2. Handler telah diperbaiki agar transaksi yang berhasil tidak salah dikembalikan sebagai kegagalan webhook.
+- Mode beta dibatasi ke satu `CINVO_COIN_BETA_ACCOUNT` bila `CINVO_COIN_BETA_MODE=true`; tanpa identitas yang sesuai, pembuatan order ditolak dan UI menyatakan penjualan tidak tersedia. Ini masih draft, belum disetel di produksi. Penyelesaian order yang sudah dibuat tetap tersedia ketika penjualan dijeda.
+- D1 produksi saat ini belum memiliki tabel akun/Coin; akun Google, migrasi dengan backup, backend dan APK bertanda tangan masih perlu dirakit dan diuji terpadu sebelum transaksi nyata. Jangan kirim APK ini seolah-olah Coin sudah berfungsi dan jangan membuka penjualan publik untuk percobaan.

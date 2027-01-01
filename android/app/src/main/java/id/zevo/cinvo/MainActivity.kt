@@ -659,6 +659,7 @@ class MainActivity : ComponentActivity() {
     var showHome by remember { mutableStateOf(true) }
     var showLibrary by remember { mutableStateOf(false) }
     var showProfile by remember { mutableStateOf(false) }
+    var showWallet by remember { mutableStateOf(false) }
     var showArchive by remember { mutableStateOf(false) }
     var libraryReturnProfile by remember { mutableStateOf(false) }
     var libraryTab by remember { mutableStateOf("saved") }
@@ -691,10 +692,10 @@ class MainActivity : ComponentActivity() {
     KeepPlaybackScreenAwake(playbackWindow, playbackOpen)
     fun openProvider(source:String) {val target=platforms.first {it.id==source};if(!target.ready){unavailablePrompt=true;return};if(cinvoProviderLocked(source,signedIn)) {loginPrompt=true;return};provider=target;query="";state=CatalogState.Loading;showProfile=false;showHome=false}
     fun openTitle(title:SourceTitle) {if(cinvoProviderLocked(title.provider,signedIn))loginPrompt=true else selected=title}
-    val navHome:()->Unit={showProfile=false;showLibrary=false;showArchive=false;showHome=true;query=""}
-    val navExplore:()->Unit={showProfile=false;showLibrary=false;showArchive=false;showHome=false;query=""}
-    val navLibrary:()->Unit={libraryTab="saved";libraryReturnProfile=false;showProfile=false;showArchive=false;showLibrary=true;showHome=false}
-    val navProfile:()->Unit={showLibrary=false;showArchive=false;showProfile=true;showHome=false}
+    val navHome:()->Unit={showWallet=false;showProfile=false;showLibrary=false;showArchive=false;showHome=true;query=""}
+    val navExplore:()->Unit={showWallet=false;showProfile=false;showLibrary=false;showArchive=false;showHome=false;query=""}
+    val navLibrary:()->Unit={libraryTab="saved";libraryReturnProfile=false;showWallet=false;showProfile=false;showArchive=false;showLibrary=true;showHome=false}
+    val navProfile:()->Unit={showWallet=false;showLibrary=false;showArchive=false;showProfile=true;showHome=false}
     val navShort:()->Unit={
         if(cinvoProviderLocked(provider.id,signedIn)) {loginPrompt=true} else if(!shortLoading) {shortLoading=true;homeScope.launch {
             try {
@@ -724,8 +725,10 @@ class MainActivity : ComponentActivity() {
     if (selected != null) { SeriesScreen(selected!!, language, selectedRange=episodeRange, onRangeChange={episodeRange=it}, onBack = { selected = null }, onOfficial = { title, url -> officialPage = title to url }, onPlay = { detail, page -> episodeRange=page/50;if (detail.source.provider == "wetv") playingWeTV = ReelSession(detail,page) else playing = ReelSession(detail, page) }); return }
     BackHandler(enabled = showArchive) { showArchive=false;showProfile=true }
     if(showArchive) { ArchiveScreen(language,onBack={showArchive=false;showProfile=true}); return }
+    BackHandler(enabled = showWallet) { showWallet=false;showProfile=true }
+    if(showWallet) { NavigationFrame(language,"profile",shortLoading,navHome,navExplore,navShort,navLibrary,navProfile) { CinvoWalletRoute(language==AppLanguage.ID,account,onBack={showWallet=false;showProfile=true},onLogin={loginPrompt=true}) }; return }
     BackHandler(enabled = showProfile) { showProfile=false;showHome=true }
-    if(showProfile) { NavigationFrame(language,"profile",shortLoading,navHome,navExplore,navShort,navLibrary,navProfile) { GuestProfile(language,account=account,onLogin={loginPrompt=true},onLogout={clearCinvoDonationCookie();accountScope.launch {account.signOut()}},onBack=navHome,onLibrary={tab -> libraryTab=tab;libraryReturnProfile=true;showProfile=false;showLibrary=true},onArchive={showProfile=false;showArchive=true},onProvider={source -> openProvider(source)}) }; return }
+    if(showProfile) { NavigationFrame(language,"profile",shortLoading,navHome,navExplore,navShort,navLibrary,navProfile) { GuestProfile(language,account=account,onLogin={loginPrompt=true},onLogout={clearCinvoDonationCookie();accountScope.launch {account.signOut()}},onBack=navHome,onLibrary={tab -> libraryTab=tab;libraryReturnProfile=true;showProfile=false;showLibrary=true},onArchive={showProfile=false;showArchive=true},onWallet={showProfile=false;showWallet=true},onProvider={source -> openProvider(source)}) }; return }
     BackHandler(enabled = showLibrary) { showLibrary=false;if(libraryReturnProfile)showProfile=true else showHome=true }
     if(showLibrary) { NavigationFrame(language,"library",shortLoading,navHome,navExplore,navShort,navLibrary,navProfile) { LibraryScreen(language,initialTab=libraryTab,onBack={showLibrary=false;if(libraryReturnProfile)showProfile=true else showHome=true},onOpen={ openTitle(it) }) }; return }
     if(showHome) {
@@ -1105,7 +1108,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
     }
 }
 
-@Composable private fun GuestProfile(language:AppLanguage,account:CinvoAccount,onLogin:()->Unit,onLogout:()->Unit,onBack:()->Unit,onLibrary:(String)->Unit,onArchive:()->Unit,onProvider:(String)->Unit) {
+@Composable private fun GuestProfile(language:AppLanguage,account:CinvoAccount,onLogin:()->Unit,onLogout:()->Unit,onBack:()->Unit,onLibrary:(String)->Unit,onArchive:()->Unit,onWallet:()->Unit,onProvider:(String)->Unit) {
     val context=LocalContext.current
     var share by remember { mutableStateOf(GlobalTrending.enabled(context)) }
     var donationOpen by remember { mutableStateOf(false) }
@@ -1133,6 +1136,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
             ProfileMenu(R.drawable.ic_cinvo_heart,tr(language,"Pustaka saya","My library"),tr(language,"Judul yang disimpan","Saved titles")) { onLibrary("saved") }
             ProfileMenu(R.drawable.ic_cinvo_history,tr(language,"Riwayat tontonan","Watch history"),tr(language,"Lanjutkan cerita Anda","Continue your stories")) { onLibrary("history") }
             ProfileMenu(R.drawable.ic_cinvo_archive,tr(language,"Arsip","Archive"),tr(language,"Platform yang diarsipkan","Archived platforms"),onArchive)
+            ProfileMenu(R.drawable.ic_cinvo_shield,tr(language,"Dompet Coin","Coin wallet"),tr(language,"Saldo dan riwayat transaksi","Balance and transaction history"),onWallet)
             ProfileMenu(R.drawable.ic_cinvo_heart,tr(language,"Beri rating CINVO","Rate CINVO"),tr(language,"Bintang dan pengalaman","Stars and experience")) { ratingOpen=true }
             Spacer(Modifier.height(20.dp))
             Row(verticalAlignment=Alignment.CenterVertically) { Icon(painterResource(R.drawable.ic_cinvo_shield),contentDescription=null,tint=Cyan,modifier=Modifier.size(20.dp));Spacer(Modifier.width(8.dp));Text(tr(language,"Privasi Trending","Trending privacy"),color=Color.White,fontSize=16.sp,fontWeight=FontWeight.Bold) }

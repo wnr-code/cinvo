@@ -10,12 +10,14 @@ async function upstream(url,init,fetcher){const r=await fetcher(url,{...init,red
 function checkoutValid(s){try{const u=new URL(s);return u.origin==='https://pay.zevo.biz.id'&&!u.username&&!u.password&&!u.hash&&/^\/checkout\/[A-Za-z0-9_-]{16,256}$/.test(u.pathname)}catch{return false}}
 const enabled=env=>env?.CINVO_COIN_ENABLED==='true' && env?.CINVO_RATINGS_DB;
 const readable=env=>(env?.CINVO_COIN_ENABLED==='true'||env?.CINVO_WALLET_READ_ENABLED==='true')&&env?.CINVO_RATINGS_DB;
+// In restricted beta, missing or mismatched account configuration fails closed.
+const allowedBuyer=(env,user)=>env?.CINVO_COIN_BETA_MODE!=='true'||(typeof env.CINVO_COIN_BETA_ACCOUNT==='string'&&env.CINVO_COIN_BETA_ACCOUNT.length>0&&env.CINVO_COIN_BETA_ACCOUNT===user.accountKey);
 export async function coinAccount(req,env){
  if(!readable(env))return reply({error:'not_available'},503);
  if(req.method!=='GET')return reply({error:'method_not_allowed'},405);
  try{const user=await readSession(req,env);if(!user)return reply({error:'unauthorized'},401);
   const row=await env.CINVO_RATINGS_DB.prepare('SELECT COALESCE(SUM(delta),0) AS balance FROM cinvo_coin_ledger WHERE account_key=?').bind(user.accountKey).first();
-  return reply({balance:row?.balance??0,commentCost:10,salesAvailable:env.CINVO_COIN_ENABLED==='true',packages:Object.entries(packs).map(([id,v])=>({id,...v}))});
+  return reply({balance:row?.balance??0,commentCost:10,salesAvailable:env.CINVO_COIN_ENABLED==='true'&&allowedBuyer(env,user),packages:Object.entries(packs).map(([id,v])=>({id,...v}))});
  }catch{return reply({error:'unavailable'},503)}
 }
 export async function createCoinOrder(req,env,fetcher=fetch){
@@ -24,6 +26,7 @@ export async function createCoinOrder(req,env,fetcher=fetch){
  if(!/^application\/json(?:\s*;|$)/i.test(req.headers.get('content-type')||''))return reply({error:'invalid_request'},400);
  try{
   const user=await readSession(req,env);if(!user)return reply({error:'unauthorized'},401);
+  if(!allowedBuyer(env,user))return reply({error:'not_available'},503);
   const v=await readJson(req);if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['id','package'].includes(k))||!uuid.test(v.id||'')||!Object.hasOwn(packs,v.package))return reply({error:'invalid_request'},400);
   const p=packs[v.package],db=env.CINVO_RATINGS_DB,now=Date.now();
   let row=await db.prepare('SELECT * FROM cinvo_coin_orders WHERE order_key=?').bind(v.id).first();
@@ -71,7 +74,10 @@ export async function processCoinPaid(event,env){
    db.prepare('INSERT OR IGNORE INTO cinvo_coin_events(event_id,order_key,payment_id,provider_order_id,amount,created_at) SELECT ?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM cinvo_coin_orders WHERE '+eligible+')').bind(event.id,key,d.payment_id,d.order_id,d.amount,now,key,d.amount,d.payment_id,d.order_id),
    db.prepare("UPDATE cinvo_coin_orders SET payment_id=COALESCE(payment_id,?),provider_order_id=COALESCE(provider_order_id,?),status='PAID',paid_at=COALESCE(paid_at,?),updated_at=? WHERE "+eligible+' AND EXISTS (SELECT 1 FROM cinvo_coin_events WHERE event_id=? AND order_key=? AND payment_id=? AND provider_order_id=? AND amount=?)').bind(d.payment_id,d.order_id,now,now,key,d.amount,d.payment_id,d.order_id,event.id,key,d.payment_id,d.order_id,d.amount)
   ]);
-  return results.every(x=>x.success) && results[1]?.meta?.changes===1;
+  // D1 counts both the order update and the ledger trigger insertion.
+  // A valid first settlement may therefore report two changes; a replay
+  // updates the same paid order without re-running the credit trigger.
+  return results.every(x=>x.success) && Number.isInteger(results[1]?.meta?.changes) && results[1].meta.changes>=1;
  }catch{return false}
 }
 export async function coinOrderStatus(req,env,fetcher=fetch){

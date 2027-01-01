@@ -110,6 +110,10 @@ class HomeScreenTest {
         compose.onNodeWithText("Profil",substring=false).performClick()
         compose.onNodeWithTag("guest-profile").assertIsDisplayed()
         compose.onNodeWithText("Profil Tamu").assertIsDisplayed()
+        compose.onNodeWithText("Dompet Coin").performScrollTo().performClick()
+        compose.onNodeWithText("Masuk ke CINVO untuk melihat saldo dan transaksi.").assertIsDisplayed()
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.onNodeWithTag("guest-profile").assertIsDisplayed()
         compose.onNodeWithText("Pustaka saya").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Arsip",substring=false).performScrollTo().performClick()
         compose.onNodeWithTag("archive-screen").assertIsDisplayed()
