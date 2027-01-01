@@ -82,3 +82,8 @@ test('restricted trial pack charges Rp2000 and credits exactly 10 Coin once',asy
  assert.equal((await createCoinOrder(request({id,package:'test'}),x.env,trialProvider)).status,200);
  assert.equal(await processCoinPaid(event({amount:2000}),x.env),true);assert.equal(await processCoinPaid(event({amount:2000}),x.env),true);assert.equal(x.balance,10);
 });
+
+test('checkout shows provider QR amount and expiry without inventing fees',async()=>{
+ const x=environment(); const create=async()=>Response.json({payment_id:pid,order_id:oid,amount:2000,requested_amount:2000,currency:'IDR',checkout_url:'https://pay.zevo.biz.id/checkout/1234567890abcdef',expires_at:'2027-01-01T12:30:00.000Z',payment_instructions:{qr_string:'0002010102122668001234567890',qr_amount:2117}});
+ const r=await createCoinOrder(request({id,package:'test'}),x.env,create);const b=await r.json();assert.equal(b.amount,2000);assert.equal(b.qrAmount,2117);assert.equal(b.expiresAt,'2027-01-01T12:30:00.000Z');
+});
