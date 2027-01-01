@@ -1,0 +1,28 @@
+name: Verify existing signing certificate
+on:
+  push:
+    branches: [feature/archive-local-library]
+    paths: ['.github/workflows/check-existing-signing.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect certificate fingerprint only
+        env:
+          EXISTING_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          EXISTING_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          EXISTING_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          test -n "$EXISTING_KEYSTORE_BASE64"
+          test -n "$EXISTING_STORE_PASSWORD"
+          test -n "$EXISTING_KEY_ALIAS"
+          export EXISTING_STORE_PASSWORD
+          KEYSTORE="$RUNNER_TEMP/cinvo-existing.jks"
+          trap 'rm -f "$KEYSTORE"' EXIT
+          printf '%s' "$EXISTING_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          chmod 600 "$KEYSTORE"
+          keytool -list -v -keystore "$KEYSTORE" -storepass:env EXISTING_STORE_PASSWORD -alias "$EXISTING_KEY_ALIAS" | grep 'SHA256:'
