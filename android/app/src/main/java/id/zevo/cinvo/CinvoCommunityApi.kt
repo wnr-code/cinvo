@@ -42,6 +42,26 @@ internal object CinvoCommunityApi {
     suspend fun wallet(session:String):JSONObject=call("/api/v1/coin/account","GET",session)
     suspend fun createOrder(session:String,id:String,pack:String):JSONObject=call("/api/v1/coin/orders","POST",session,JSONObject().put("id",id).put("package",pack))
     suspend fun orderStatus(session:String,id:String):JSONObject=call("/api/v1/coin/orders/status?id="+URLEncoder.encode(id,"UTF-8"),"GET",session)
+    suspend fun uploadAvatar(session:String,jpeg:ByteArray):JSONObject=withContext(Dispatchers.IO) {
+        require(session.matches(Regex("[A-Za-z0-9_-]{43}")))
+        require(jpeg.size in 4..(256*1024) && jpeg[0]==0xff.toByte() && jpeg[1]==0xd8.toByte())
+        val c=(URL(BASE+"/api/v1/profile/avatar").openConnection() as HttpURLConnection).apply {
+            requestMethod="POST";connectTimeout=10000;readTimeout=30000;instanceFollowRedirects=false;useCaches=false;doOutput=true
+            setRequestProperty("Authorization","Bearer $session");setRequestProperty("Accept","application/json")
+            setRequestProperty("Content-Type","image/jpeg");setRequestProperty("X-CINVO-Public-Consent","1");setFixedLengthStreamingMode(jpeg.size)
+        }
+        try {
+            c.outputStream.use {it.write(jpeg)}
+            val code=c.responseCode;val stream=if(code in 200..299)c.inputStream else c.errorStream
+            val response=stream?.use {input ->val out=ByteArrayOutputStream();val buf=ByteArray(1024);while(true){val n=input.read(buf);if(n<0)break;check(out.size()+n<=8192);out.write(buf,0,n)};out.toString("UTF-8")}.orEmpty()
+            val json=try{JSONObject(response)}catch(_:Exception){JSONObject()}
+            if(code !in 200..299)throw CommunityApiException(code,json.optString("error","unavailable"))
+            json
+        }finally{c.disconnect()}
+    }
+    suspend fun removePendingAvatar(session:String):JSONObject=call("/api/v1/profile/avatar","DELETE",session)
+    suspend fun removeApprovedAvatar(session:String):JSONObject=call("/api/v1/profile/avatar/approved","DELETE",session)
+    suspend fun history(session:String):JSONObject=call("/api/v1/coin/history","GET",session)
     suspend fun myProfile(session:String):JSONObject=call("/api/v1/profile/me","GET",session)
     suspend fun saveProfile(session:String,name:String,cover:String):JSONObject=call("/api/v1/profile/me","PUT",session,JSONObject().put("displayName",name).put("coverId",cover))
     suspend fun badges(session:String):JSONObject=call("/api/v1/profile/badges","GET",session)
