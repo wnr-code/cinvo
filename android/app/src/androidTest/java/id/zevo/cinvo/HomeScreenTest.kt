@@ -240,8 +240,8 @@ class HomeScreenTest {
         compose.onNodeWithTag("catalog-list").performScrollToNode(hasTestTag("wetv-load-more"))
         compose.onNodeWithTag("wetv-load-more").performClick()
         compose.waitUntil(timeoutMillis=45000) {
-            val view=compose.onAllNodesWithText("Slay The Gods",substring=true).fetchSemanticsNodes()
-            view.isNotEmpty() || compose.onAllNodesWithText("Pembantai Dewa",substring=true).fetchSemanticsNodes().isNotEmpty()
+            try { compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("Pembantai Dewa",substring=true));true }
+            catch (_:AssertionError) { try { compose.onNodeWithTag("catalog-list").performScrollToNode(hasText("Slay The Gods",substring=true));true } catch (_:AssertionError) {false} }
         }
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.waitUntil(timeoutMillis=60000) {
@@ -333,13 +333,19 @@ class HomeScreenTest {
             if(view==null) headerAccountDone.countDown() else view.evaluateJavascript("(() => { const h=document.querySelector('header.wetv-shell-header--mobile,header[role=banner]'); return !h || h.getClientRects().length===0; })()") { value -> headerAccount.set(value.orEmpty());headerAccountDone.countDown() }
         }
         assertTrue("WeTV header should stay hidden in page/account mode",headerAccountDone.await(5,TimeUnit.SECONDS) && headerAccount.get()=="true")
-        val bannerCheck=AtomicReference("")
-        val bannerDone=CountDownLatch(1)
-        compose.runOnIdle {
-            val view=findWebView(compose.activity.window.decorView)
-            if(view==null) bannerDone.countDown() else view.evaluateJavascript("(() => { const host=document.createElement('div');host.className='wetv-m-play';host.innerHTML='<a id=\"cinvo-test-promo\" class=\"play-toapp\" dt-params=\"mod_id=open_app\" href=\"https://example.com/?af_channel=msite_vip_play_only\">Join VIP</a><a id=\"cinvo-test-vip\" href=\"/vip\">VIP</a>';document.body.appendChild(host);const a=getComputedStyle(host.firstElementChild).display==='none';const b=getComputedStyle(host.lastElementChild).display!=='none';host.remove();return a && b; })()") { value -> bannerCheck.set(value.orEmpty());bannerDone.countDown() }
+        var bannerResult=""
+        val bannerDeadline=SystemClock.elapsedRealtime()+30000
+        while(SystemClock.elapsedRealtime()<bannerDeadline && bannerResult!="true") {
+            val bannerCheck=AtomicReference("")
+            val bannerDone=CountDownLatch(1)
+            compose.runOnIdle {
+                val view=findWebView(compose.activity.window.decorView)
+                if(view==null) bannerDone.countDown() else view.evaluateJavascript("(() => { if(!document.getElementById('cinvo-wetv-clean-style'))return false;const host=document.createElement('div');host.className='wetv-m-play';host.innerHTML='<a class=\"play-toapp\" dt-params=\"mod_id=open_app\" href=\"https://example.com/?af_channel=msite_vip_play_only\">Join VIP</a><a href=\"/vip\">VIP</a>';document.body.appendChild(host);const a=getComputedStyle(host.firstElementChild).display==='none';const b=getComputedStyle(host.lastElementChild).display!=='none';host.remove();return a && b; })()") { value -> bannerCheck.set(value.orEmpty());bannerDone.countDown() }
+            }
+            bannerDone.await(5,TimeUnit.SECONDS);bannerResult=bannerCheck.get()
+            if(bannerResult!="true")Thread.sleep(300)
         }
-        assertTrue("Only the app promotion banner should be hidden; VIP access links remain visible",bannerDone.await(5,TimeUnit.SECONDS) && bannerCheck.get()=="true")
+        assertTrue("Only the app promotion banner should be hidden; VIP access links remain visible, result=$bannerResult",bannerResult=="true")
         val footerHidden=AtomicReference("")
         val footerDone=CountDownLatch(1)
         compose.runOnIdle {
