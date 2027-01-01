@@ -128,7 +128,9 @@ export async function listCoinOrders(req,env){
  if(req.method!=='GET')return reply({error:'method_not_allowed'},405);
  try{
   const user=await readSession(req,env);if(!user)return reply({error:'unauthorized'},401);
-  const rows=await env.CINVO_RATINGS_DB.prepare('SELECT order_key,package_code,status,amount,coins,created_at,updated_at FROM cinvo_coin_orders WHERE account_key=? ORDER BY created_at DESC,order_key DESC LIMIT 50').bind(user.accountKey).all();
-  return reply({orders:(rows.results||[]).map(r=>({id:r.order_key,package:r.package_code,status:r.status,amount:r.amount,coins:r.coins,createdAt:r.created_at,updatedAt:r.updated_at}))});
+  const choices=env.CINVO_CHECKOUT_CHANGE_ENABLED==='true';
+  const sql=choices?'SELECT o.order_key,o.package_code,o.status,o.amount,o.coins,o.created_at,o.updated_at,EXISTS(SELECT 1 FROM cinvo_coin_checkout_choices c WHERE c.order_key=o.order_key AND c.account_key=o.account_key) AS left_in_app FROM cinvo_coin_orders o WHERE o.account_key=? ORDER BY o.created_at DESC,o.order_key DESC LIMIT 50':'SELECT order_key,package_code,status,amount,coins,created_at,updated_at FROM cinvo_coin_orders WHERE account_key=? ORDER BY created_at DESC,order_key DESC LIMIT 50';
+  const rows=await env.CINVO_RATINGS_DB.prepare(sql).bind(user.accountKey).all();
+  return reply({orders:(rows.results||[]).map(r=>({id:r.order_key,package:r.package_code,status:r.status,amount:r.amount,coins:r.coins,createdAt:r.created_at,updatedAt:r.updated_at,...(choices?{leftInApp:r.left_in_app===1}:{})}))});
  }catch{return reply({error:'unavailable'},503)}
 }

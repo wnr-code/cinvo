@@ -5,6 +5,7 @@ import { badgeSummary } from "./profile-badges.mjs";
 import { profile, publicProfile } from "./profile.mjs";
 import { coinModeration } from "./coin-moderation.mjs";
 import { coinAccount, createCoinOrder, coinOrderStatus, coinHistory, listCoinOrders } from "./coin.mjs";
+import { leaveCheckout } from "./coin-checkout-choice.mjs";
 import { coinComments } from "./coin-comments.mjs";
 import { donationAccount, donationLeaderboard } from "./donation-ranking.mjs";
 import { account } from "./account.mjs";
@@ -55,6 +56,7 @@ export default { async scheduled(controller,env,ctx) { ctx.waitUntil(flushReport
   if (url.pathname === "/api/v1/coin/history") return coinHistory(request,env);
   if (url.pathname === "/api/v1/coin/orders") return request.method === "GET" ? listCoinOrders(request,env) : createCoinOrder(request,env);
   if (url.pathname === "/api/v1/coin/orders/status") return coinOrderStatus(request,env);
+  if (url.pathname === "/api/v1/coin/orders/leave") return leaveCheckout(request,env);
   if (url.pathname === "/api/v1/comments") return coinComments(request,env);
   if (url.pathname === "/api/v1/admin/comments") return coinModeration(request,env);
   if (url.pathname === "/api/v1/profile/me") return profile(request,env);
