@@ -34,15 +34,7 @@ jobs:
           profile: pixel_2
           ram-size: 3072M
           disable-animations: true
-          script: |
-            cd android
-            ./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=id.zevo.cinvo.DraftFeatureUiTest
-            result=$?
-            if [ "$result" -ne 0 ]; then
-              find app/build/outputs/androidTest-results/connected -name '*.xml' -exec cat {} \; || true
-              adb logcat -d -t 3000 | grep -E 'FATAL EXCEPTION|Fatal signal|AndroidRuntime' || true
-            fi
-            exit "$result"
+          script: cd android && (./gradlew --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=id.zevo.cinvo.DraftFeatureUiTest || { find app/build/outputs/androidTest-results/connected -name '*.xml' -exec cat {} \; || true; adb logcat -d -t 3000 | grep -E 'FATAL EXCEPTION|Fatal signal|AndroidRuntime' || true; exit 1; })
       - name: Save test results
         if: always()
         uses: actions/upload-artifact@v4
