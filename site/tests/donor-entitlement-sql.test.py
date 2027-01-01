@@ -24,8 +24,10 @@ class DonorEntitlementSql(unittest.TestCase):
  def test_public_consent_also_grants_without_private_claim(self):
   self.db.execute("INSERT INTO donation_attempts VALUES ('d',1000,'midtrans-qris','p','o','PAID',1,1)")
   self.db.execute("INSERT INTO cinvo_donation_rank_claims VALUES ('d','a',1,NULL)")
+  self.assertEqual(self.eligible(),0)  # No verified callback yet.
   self.db.execute("INSERT INTO donation_events VALUES ('e','d','p',1)")
-  self.assertEqual(self.eligible(),0)
+  self.assertEqual(self.eligible(),1)  # Eligibility does not require a known ranking month.
+  self.assertEqual(self.eligible('b'),0)
   self.db.execute("UPDATE cinvo_donation_rank_claims SET paid_at=2")
   self.assertEqual(self.eligible(),1)
  def test_attempt_and_both_consents_roll_back_together(self):
