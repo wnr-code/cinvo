@@ -1562,6 +1562,8 @@ private object PosterLookup {
     val officialMonitor=remember(provider,url) { WeTVMonitor { officialState=it } }
     DisposableEffect(officialMonitor) { onDispose { officialMonitor.stop() } }
     var focusOfficial by remember(provider,url) { mutableStateOf(true) }
+    var reelAccountMode by remember(provider,url) { mutableStateOf(false) }
+    var reelReturnUrl by remember(provider,url) { mutableStateOf(safeUrl) }
     var preparing by remember(provider,url) { mutableStateOf(true) }
     var slow by remember(provider,url) { mutableStateOf(false) }
     var pageFailure by remember(provider,url) { mutableStateOf(false) }
@@ -1580,7 +1582,11 @@ private object PosterLookup {
         controller?.hide(WindowInsetsCompat.Type.systemBars())
         onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
     }
-    BackHandler { onBack() }
+    val returnFromReelAccount: () -> Unit = {
+        reelAccountMode=false;focusOfficial=true;preparing=true;slow=false;pageFailure=false;attempt++
+        currentOfficialView?.loadUrl(reelReturnUrl ?: safeUrl.orEmpty())
+    }
+    BackHandler { if(provider=="reelshort" && reelAccountMode) returnFromReelAccount() else onBack() }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (safeUrl == null) Text(tr(language,"Halaman resmi tidak tersedia.","Official page unavailable."),color=Muted,modifier=Modifier.align(Alignment.Center))
         else AndroidView(modifier=Modifier.fillMaxSize(), factory={ context ->
@@ -1595,6 +1601,13 @@ private object PosterLookup {
                 webViewClient=object:WebViewClient() {
                     override fun onPageStarted(view: WebView, pageUrl: String, favicon: android.graphics.Bitmap?) {
                         super.onPageStarted(view,pageUrl,favicon)
+                        if(provider=="reelshort" && !reelAccountMode) {
+                            val current=Uri.parse(pageUrl)
+                            val path=current.path.orEmpty()
+                            if(current.scheme=="https" && current.host=="www.reelshort.com" && current.userInfo==null && current.port == -1 && Regex("^/(?:id/)?(?:movie|episodes)/[^/]+/?$").matches(path)) {
+                                reelReturnUrl=current.buildUpon().clearQuery().fragment(null).build().toString()
+                            }
+                        }
                         episodeChanged(view,pageUrl)
                         if(focusOfficial) { preparing=true;slow=false;pageFailure=false;attempt++ }
                     }
@@ -1644,7 +1657,11 @@ private object PosterLookup {
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                         if (!request.isForMainFrame) return false
                         val destination=request.url
-                        return destination.scheme!="https" || destination.host!=Uri.parse(safeUrl).host || destination.userInfo!=null || destination.port != -1
+                        val blocked=destination.scheme!="https" || destination.host!=Uri.parse(safeUrl).host || destination.userInfo!=null || destination.port != -1
+                        if(blocked && provider=="reelshort" && reelAccountMode) activity?.let {
+                            Toast.makeText(it,tr(language,"Metode login ini belum didukung di CINVO.","This sign-in method is not supported in CINVO yet."),Toast.LENGTH_LONG).show()
+                        }
+                        return blocked
                     }
                 }
                 currentOfficialView=this
@@ -1653,8 +1670,22 @@ private object PosterLookup {
             }
         }, onRelease={ view -> officialMonitor.stop();if(currentOfficialView===view)currentOfficialView=null;view.stopLoading();view.loadUrl("about:blank");view.clearHistory();view.removeAllViews();view.destroy() })
         if(focusOfficial && (officialState?.width ?: 0)>0 && (officialState?.height ?: 0)>0 && (officialState?.error ?: 0)==0) OfficialPlayerBrand(language,officialState!!.width.toFloat()/officialState!!.height)
-        TextButton(onClick=onBack,modifier=Modifier.align(Alignment.TopStart).statusBarsPadding(),colors=ButtonDefaults.textButtonColors(contentColor=Color.White)) { Text("‹") }
-        TextButton(onClick={focusOfficial=!focusOfficial;currentOfficialView?.evaluateJavascript("window.__cinvoSetFocus?.("+focusOfficial+")",null);if(focusOfficial){preparing=true;slow=false;attempt++}},modifier=Modifier.align(Alignment.BottomStart).padding(start=8.dp,bottom=8.dp).background(Color.Black.copy(alpha=.55f),RoundedCornerShape(18.dp))) { Text(if(focusOfficial) tr(language,"Halaman / akun","Page / account") else tr(language,"Layar video","Video view"),color=Color.White,fontSize=11.sp) }
+        TextButton(onClick={if(provider=="reelshort" && reelAccountMode) returnFromReelAccount() else onBack()},modifier=Modifier.align(Alignment.TopStart).statusBarsPadding(),colors=ButtonDefaults.textButtonColors(contentColor=Color.White)) { Text("‹") }
+        if(provider=="reelshort" && safeUrl!=null) TextButton(onClick={
+            if(reelAccountMode) returnFromReelAccount() else {
+                reelAccountMode=true;focusOfficial=false;preparing=false;slow=false;pageFailure=false
+                currentOfficialView?.let { view ->
+                    val current=Uri.parse(view.url.orEmpty())
+                    val path=current.path.orEmpty()
+                    if(current.scheme=="https" && current.host=="www.reelshort.com" && current.userInfo==null && current.port == -1 && Regex("^/(?:id/)?(?:movie|episodes)/[^/]+/?$").matches(path)) {
+                        reelReturnUrl=current.buildUpon().clearQuery().fragment(null).build().toString()
+                    }
+                    view.evaluateJavascript("window.__cinvoSetFocus?.(false);document.querySelector('video')?.pause()",null)
+                    view.loadUrl("https://www.reelshort.com/id/login?position=3&returnPath=%2Fdashboard")
+                }
+            }
+        },modifier=Modifier.align(Alignment.TopEnd).statusBarsPadding().background(Color.Black.copy(alpha=.65f),RoundedCornerShape(18.dp)).testTag("reelshort-account")) { Text(if(reelAccountMode) tr(language,"Kembali ke tayangan","Return to video") else tr(language,"Akun","Account"),color=Color.White,fontSize=11.sp) }
+        if(!reelAccountMode) TextButton(onClick={focusOfficial=!focusOfficial;currentOfficialView?.evaluateJavascript("window.__cinvoSetFocus?.("+focusOfficial+")",null);if(focusOfficial){preparing=true;slow=false;attempt++}},modifier=Modifier.align(Alignment.BottomStart).padding(start=8.dp,bottom=8.dp).background(Color.Black.copy(alpha=.55f),RoundedCornerShape(18.dp))) { Text(if(focusOfficial) tr(language,"Halaman / akun","Page / account") else tr(language,"Layar video","Video view"),color=Color.White,fontSize=11.sp) }
         if(safeUrl!=null && preparing) PlayerPreparationScreen(provider,language,slow,pageFailure || (officialState?.error ?: 0)>0,onRetry={slow=false;pageFailure=false;attempt++;currentOfficialView?.reload()},onPage={preparing=false;focusOfficial=false;currentOfficialView?.evaluateJavascript("window.__cinvoSetFocus?.(false)",null)},onBack=onBack)
     }
 }

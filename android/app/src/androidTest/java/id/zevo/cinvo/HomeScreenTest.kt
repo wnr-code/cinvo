@@ -498,6 +498,42 @@ class HomeScreenTest {
         logPreparationState()
         compose.waitUntil(timeoutMillis=15000) { compose.onAllNodesWithTag("player-preparing").fetchSemanticsNodes().isEmpty() }
         assertOfficialBrandAndDonation()
+        if(provider=="ReelShort") {
+            val layout=AtomicReference("")
+            val layoutDone=CountDownLatch(1)
+            compose.runOnIdle {
+                val view=findWebView(compose.activity.window.decorView)
+                if(view==null) layoutDone.countDown() else view.evaluateJavascript("""(() => {
+                    const hidden=e=>!!e && getComputedStyle(e).display==='none';
+                    const nav=document.querySelector('[class*=Nav_navContainer]');
+                    const promo=document.querySelector('div.sticky.bottom-0:has(img[alt="reelshort-logo"]):has(button)');
+                    const footer=document.querySelector('footer[class*=Footer_footer]');
+                    return !!document.getElementById('cinvo-official-layout') && hidden(nav) && hidden(promo) && hidden(footer) && !!document.querySelector('video');
+                })()""") { value -> layout.set(value.orEmpty());layoutDone.countDown() }
+            }
+            assertTrue("ReelShort header, footer and app promo should be hidden without removing video",layoutDone.await(5,TimeUnit.SECONDS) && layout.get()=="true")
+            var before=""
+            compose.runOnIdle { before=android.net.Uri.parse(findWebView(compose.activity.window.decorView)?.url.orEmpty()).path.orEmpty() }
+            compose.onNodeWithTag("reelshort-account").performClick()
+            val limit=SystemClock.elapsedRealtime()+45000
+            var loginVisible=false
+            while(SystemClock.elapsedRealtime()<limit && !loginVisible) {
+                val value=AtomicReference("");val latch=CountDownLatch(1)
+                compose.runOnIdle {
+                    val view=findWebView(compose.activity.window.decorView)
+                    if(view==null) latch.countDown() else view.evaluateJavascript("location.pathname.includes('/login') && !!document.querySelector('[data-testid=mobile-login-modal]')") { result -> value.set(result.orEmpty());latch.countDown() }
+                }
+                latch.await(5,TimeUnit.SECONDS);loginVisible=value.get()=="true"
+                if(!loginVisible) Thread.sleep(500)
+            }
+            assertTrue("The official ReelShort login must open in CINVO",loginVisible)
+            compose.onNodeWithTag("reelshort-account").performClick()
+            compose.waitUntil(timeoutMillis=45000) {
+                var path=""
+                compose.runOnIdle { path=android.net.Uri.parse(findWebView(compose.activity.window.decorView)?.url.orEmpty()).path.orEmpty() }
+                path==before
+            }
+        }
     }
     @Test fun probeOfficialShortmaxPage() { probeOfficialPlayer("ShortMax") }
     @Test fun probeOfficialReelshortPage() { probeOfficialPlayer("ReelShort") }

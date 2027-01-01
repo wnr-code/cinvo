@@ -35,7 +35,8 @@ internal object OfficialPlayerLayout {
         val promo = when(provider) {
             "wetv" -> ".wetv-m-banner,.sidebar__download,.download__wrapper,.download-tips,.footerForMobile,.wetv-shell-footer--mobile,footer,[data-role=wetv-player-barrage],.txp_barrage"
             "shortmax" -> ".download-bottom"
-            else -> "footer,[class*=\"Footer_footer\"],[class*=\"DownloadBanner\"],[class*=\"downloadBanner\"],[class*=\"appBanner\"]"
+            "reelshort" -> "[class*=\"Nav_navContainer\"],nav[aria-label=\"Breadcrumb\"],footer[class*=\"Footer_footer\"],div.sticky.bottom-0:has(img[alt=\"reelshort-logo\"]):has(button),[class*=\"DownloadBanner\"],[class*=\"downloadBanner\"],[class*=\"appBanner\"]"
+            else -> ""
         }
         val focusedHeader = if(provider=="wetv") "header[class*=wetv-shell-header],header[role=banner]{display:none!important;visibility:hidden!important}" else ""
         val css = "$focusedHeader html.cinvo-focus #player-video{height:var(--cinvo-player-height,100vh)!important;min-height:var(--cinvo-player-height,100vh)!important;max-height:none!important} html,body{background:#000!important} $promo{display:none!important} html.cinvo-focus [data-cinvo-player=true]{position:fixed!important;inset:0!important;width:100vw!important;height:var(--cinvo-player-height,100vh)!important;min-height:var(--cinvo-player-height,100vh)!important;max-height:none!important;margin:0!important;border-radius:0!important;z-index:9999!important;background:#000!important} html.cinvo-focus [data-cinvo-player=true] video{object-fit:contain!important} html.cinvo-focus [data-cinvo-player=true] #player-core,html.cinvo-focus [data-cinvo-player=true] .xgplayer,html.cinvo-focus [data-cinvo-player=true] [class*=VideoPlayer_videoPlayer]{width:100%!important;height:100%!important;min-height:100%!important;max-height:none!important}"
