@@ -163,7 +163,7 @@ private data class SourceTitle(val provider: String, val sourceId: String, val t
 }
 private data class SourceSubtitle(val url: String, val language: String)
 private data class Episode(val id: String, val number: Int, val locked: Boolean?, val officialUrl: String? = null, val access: String? = null)
-private data class ReelSession(val detail: SeriesDetail, val initialPage: Int)
+private data class ReelSession(val detail: SeriesDetail, val initialPage: Int, val discussionSource: SourceTitle = detail.source)
 private data class SeriesDetail(val source: SourceTitle, val title: String, val synopsis: String, val episodes: List<Episode>, val localized: Boolean, val episodesComplete:Boolean = true)
 private sealed interface DetailState {
     data object Loading : DetailState
@@ -711,7 +711,7 @@ private const val DISCUSSION_UI_ENABLED = false
                     val detail=loadDetail(candidate,language==AppLanguage.ID)
                     if(detail is DetailState.Ready) {
                         val index=detail.value.episodes.indexOfFirst { it.locked==false }.let { if(it<0 && candidate.provider=="wetv") 0 else it }
-                        if(index>=0) {if(candidate.provider=="wetv")playingWeTV=ReelSession(detail.value,index) else playing=ReelSession(detail.value,index)} else selected=candidate
+                        if(index>=0) {if(candidate.provider=="wetv")playingWeTV=ReelSession(detail.value,index,candidate) else playing=ReelSession(detail.value,index,candidate)} else selected=candidate
                     } else selected=candidate
                 }
             } finally {shortLoading=false}
@@ -735,7 +735,7 @@ private const val DISCUSSION_UI_ENABLED = false
         return
     }
     BackHandler(enabled = selected != null) { selected = null }
-    if (selected != null) { SeriesScreen(selected!!, language, selectedRange=episodeRange, onRangeChange={episodeRange=it}, onBack = { selected = null }, onDiscussion = { discussionTarget=selected;discussionOpen=true }, onOfficial = { title, url -> officialPage = title to url }, onPlay = { detail, page -> episodeRange=page/50;if (detail.source.provider == "wetv") playingWeTV = ReelSession(detail,page) else playing = ReelSession(detail, page) }); return }
+    if (selected != null) { SeriesScreen(selected!!, language, selectedRange=episodeRange, onRangeChange={episodeRange=it}, onBack = { selected = null }, onDiscussion = { discussionTarget=selected;discussionOpen=true }, onOfficial = { title, url -> officialPage = title to url }, onPlay = { detail, page -> episodeRange=page/50;if (detail.source.provider == "wetv") playingWeTV = ReelSession(detail,page,selected ?: detail.source) else playing = ReelSession(detail,page,selected ?: detail.source) }); return }
     BackHandler(enabled = showArchive) { showArchive=false;showProfile=true }
     if(showArchive) { ArchiveScreen(language,onBack={showArchive=false;showProfile=true}); return }
     BackHandler(enabled = showWallet) { showWallet=false;showProfile=true }
@@ -748,7 +748,7 @@ private const val DISCUSSION_UI_ENABLED = false
         CinemaHome(language=language,signedIn=signedIn,onLanguage=onLanguage,onOpen={openTitle(it)},onLibrary={libraryTab="saved";libraryReturnProfile=false;showLibrary=true;showHome=false},onProfile={showProfile=true;showHome=false},onBrowse={source -> openProvider(source) },shortLoading=shortLoading,onShort={candidate ->
             if(cinvoProviderLocked(candidate.provider,signedIn)) {loginPrompt=true} else if(!shortLoading) { shortLoading=true;homeScope.launch {
                 try { val detail=loadDetail(candidate,language==AppLanguage.ID)
-                    if(detail is DetailState.Ready) { val page=detail.value.episodes.indexOfFirst { it.locked==false }; if(page>=0) {if(candidate.provider=="wetv")playingWeTV=ReelSession(detail.value,page) else playing=ReelSession(detail.value,page)} else selected=candidate }
+                    if(detail is DetailState.Ready) { val page=detail.value.episodes.indexOfFirst { it.locked==false }; if(page>=0) {if(candidate.provider=="wetv")playingWeTV=ReelSession(detail.value,page,candidate) else playing=ReelSession(detail.value,page,candidate)} else selected=candidate }
                     else selected=candidate
                 } finally { shortLoading=false }
             } }
@@ -2289,7 +2289,7 @@ private object PosterLookup {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.45f)).clickable { commentsOpen=false;commentsWallet=false })
             Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.72f).testTag("player-discussion-sheet"),shape=RoundedCornerShape(topStart=24.dp,topEnd=24.dp),color=Background) {
                 if(commentsWallet) CinvoWalletRoute(language==AppLanguage.ID,account,onBack={commentsWallet=false},onLogin=onLogin)
-                else CinvoDiscussionScreen(language==AppLanguage.ID,account,session.detail.source.provider,session.detail.source.sourceId,session.detail.title,onBack={commentsOpen=false},onLogin=onLogin,onTopUp={commentsWallet=true})
+                else CinvoDiscussionScreen(language==AppLanguage.ID,account,session.discussionSource.provider,session.discussionSource.sourceId,session.discussionSource.title,onBack={commentsOpen=false},onLogin=onLogin,onTopUp={commentsWallet=true})
             }
         }
         if(donationOpen) ProfileDonationDialog(language,account) { donationOpen=false; onDonorRefresh() }
