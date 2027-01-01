@@ -26,7 +26,7 @@ import java.util.Locale
 
 /** Presentation-only draft. A displayed QR is never modified or overlaid. */
 @Composable internal fun CoinCheckoutSheet(
-    indonesian:Boolean,coins:Int,price:Int,qr:Bitmap?,status:String,expiryLabel:String?,busy:Boolean,
+    indonesian:Boolean,coins:Int,price:Int,qr:Bitmap?,status:String,expiryLabel:String?,busy:Boolean,qrAmount:Int?=null,canChange:Boolean=true,
     onSave:()->Unit,onCheck:()->Unit,onChange:()->Unit,onClose:()->Unit
 ) {
     fun t(a:String,b:String)=if(indonesian)a else b
@@ -69,6 +69,7 @@ import java.util.Locale
             Column(Modifier.fillMaxWidth().background(Color(0xFF262039),RoundedCornerShape(14.dp)).padding(12.dp)) {
                 Text("●  "+status,color=gold,fontSize=12.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.testTag("checkout-status"))
                 if(expiryLabel!=null)Text(expiryLabel,color=muted,fontSize=11.sp)
+                if(qrAmount!=null)Text(t("Nominal QR: ","QR amount: ")+"Rp"+NumberFormat.getNumberInstance(Locale("id","ID")).format(qrAmount),color=Color.White,fontSize=11.sp)
                 Text(t("Periksa jumlah akhir dan biaya di aplikasi pembayaran.","Check the final total and fees in your payment app."),color=muted,fontSize=11.sp,lineHeight=16.sp)
             }
             if(busy){Spacer(Modifier.height(8.dp));LinearProgressIndicator(Modifier.fillMaxWidth())}
@@ -77,7 +78,7 @@ import java.util.Locale
                 OutlinedButton(onClick=onSave,enabled=!busy&&qr!=null,modifier=Modifier.weight(1f)){Text(t("Simpan QR","Save QR"),fontSize=11.sp)}
                 Button(onClick=onCheck,enabled=!busy,modifier=Modifier.weight(1f),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF7654BA))){Text(t("Periksa status","Check status"),fontSize=11.sp)}
             }
-            TextButton(onClick=onChange,enabled=!busy,modifier=Modifier.testTag("checkout-change")){Text(t("Batalkan / ganti transaksi","Leave / change transaction"),color=muted,fontSize=12.sp)}
+            TextButton(onClick=onChange,enabled=!busy&&canChange,modifier=Modifier.testTag("checkout-change")){Text(t("Batalkan / ganti transaksi","Leave / change transaction"),color=muted,fontSize=12.sp)}
         }
     }
 }
