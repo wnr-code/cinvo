@@ -1,9 +1,9 @@
 # Landing page unduhan CINVO
 
-`landing.html` adalah sumber halaman. `landing-page.mjs` mengekspor isi HTML yang sama untuk Cloudflare Worker; setelah mengedit HTML, perbarui modul dengan JSON string encoding dan jalankan tes sinkronisasi.
+`landing.html` adalah sumber halaman. `landing-page.mjs` mengekspor HTML yang sama untuk Cloudflare Worker; setelah mengedit HTML, perbarui modul dengan JSON string encoding dan jalankan tes sinkronisasi.
 
-Route `/unduh/cinvo-beta-arm64.apk` menggunakan R2 binding `CINVO_APK_BUCKET` dan objek dengan key tetap `cinvo-beta-arm64.apk`. Tanpa binding atau objek, route mengembalikan 503; tidak ada URL unduhan atau kredensial palsu yang disisipkan. Jangan mengunggah APK atau mengubah konfigurasi produksi tanpa memeriksa lingkungan dan persetujuan penerbitan.
+Landing produksi berada di `https://cinvo.zevo.biz.id/`. Route `/unduh/cinvo-beta-arm64.apk` menggunakan binding R2 `CINVO_APK_BUCKET`, bucket `cinvo-apk`, dan key `cinvo-beta-0.3.1-arm64.apk`. Tanpa binding atau objek, route mengembalikan 503. Ketika menerbitkan APK berikutnya, unggah dan verifikasi objek versi baru sebelum mengubah key dan label landing; jangan mengganti objek versi yang sudah diterbitkan.
 
-Sebelum terbit: pilih dan tinjau APK, hubungkan binding bucket di konfigurasi deployment Cloudflare, unggah objek, periksa checksum, perbarui versi/arsitektur/ukuran dan label debug pada halaman jika perlu, lalu uji GET dan HEAD melalui domain produksi. File yang dipakai pratinjau lokal adalah build debug ARM64 `CINVO-Beta-ReelShort-Login-arm64.apk` (49.516.051 byte, SHA-256 `2846e1323c3308fcfe18975bb5761400172cbda2f23ea08972f535419b87e66a`); ini bukan rilis produksi.
+APK yang diterbitkan adalah beta release ARM64 0.3.1, versionCode 3, 43.769.370 byte, SHA-256 `c2b6ece13830777adb6e4a77f2b745308e00556b651d41982d242b9a5b578d67`. Ini menggunakan signing key tetap yang berbeda dari beta debug sebelumnya. Pengguna beta debug lama perlu mencopot dan memasang ulang satu kali, dengan risiko kehilangan data lokal. Tidak ada jaminan seluruh fungsi beta sudah siap produksi.
 
-Tes: `node --test site/tests/*.test.mjs android/tests/*.test.mjs`.
+Ikuti `UPDATE-DEPLOY.md` untuk menerbitkan pembaruan versi berikutnya, termasuk menandatangani dengan kunci tetap dan memeriksa metadata, checksum serta installer. Tes: `node --test site/tests/*.test.mjs android/tests/*.test.mjs`.
