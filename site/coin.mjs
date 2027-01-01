@@ -9,12 +9,13 @@ async function readJson(req,max=4096){if(!req.body)return null;const r=req.body.
 async function upstream(url,init,fetcher){const r=await fetcher(url,{...init,redirect:'manual',signal:AbortSignal.timeout(12000)});return {response:r,body:await readJson(r,131072)}}
 function checkoutValid(s){try{const u=new URL(s);return u.origin==='https://pay.zevo.biz.id'&&!u.username&&!u.password&&!u.hash&&/^\/checkout\/[A-Za-z0-9_-]{16,256}$/.test(u.pathname)}catch{return false}}
 const enabled=env=>env?.CINVO_COIN_ENABLED==='true' && env?.CINVO_RATINGS_DB;
+const readable=env=>(env?.CINVO_COIN_ENABLED==='true'||env?.CINVO_WALLET_READ_ENABLED==='true')&&env?.CINVO_RATINGS_DB;
 export async function coinAccount(req,env){
- if(!enabled(env))return reply({error:'not_available'},503);
+ if(!readable(env))return reply({error:'not_available'},503);
  if(req.method!=='GET')return reply({error:'method_not_allowed'},405);
  try{const user=await readSession(req,env);if(!user)return reply({error:'unauthorized'},401);
   const row=await env.CINVO_RATINGS_DB.prepare('SELECT COALESCE(SUM(delta),0) AS balance FROM cinvo_coin_ledger WHERE account_key=?').bind(user.accountKey).first();
-  return reply({balance:row?.balance??0,commentCost:10,packages:Object.entries(packs).map(([id,v])=>({id,...v}))});
+  return reply({balance:row?.balance??0,commentCost:10,salesAvailable:env.CINVO_COIN_ENABLED==='true',packages:Object.entries(packs).map(([id,v])=>({id,...v}))});
  }catch{return reply({error:'unavailable'},503)}
 }
 export async function createCoinOrder(req,env,fetcher=fetch){
@@ -107,11 +108,21 @@ export async function coinOrderStatus(req,env,fetcher=fetch){
  }catch{return reply({error:'unavailable'},503)}
 }
 export async function coinHistory(req,env){
- if(!enabled(env))return reply({error:'not_available'},503);
+ if(!readable(env))return reply({error:'not_available'},503);
  if(req.method!=='GET')return reply({error:'method_not_allowed'},405);
  try{
   const user=await readSession(req,env);if(!user)return reply({error:'unauthorized'},401);
   const result=await env.CINVO_RATINGS_DB.prepare('SELECT kind,delta,created_at FROM cinvo_coin_ledger WHERE account_key=? ORDER BY created_at DESC,entry_key DESC LIMIT 50').bind(user.accountKey).all();
   return reply({entries:(result.results||[]).map(row=>({kind:row.kind,delta:row.delta,createdAt:row.created_at}))});
+ }catch{return reply({error:'unavailable'},503)}
+}
+
+export async function listCoinOrders(req,env){
+ if(!readable(env))return reply({error:'not_available'},503);
+ if(req.method!=='GET')return reply({error:'method_not_allowed'},405);
+ try{
+  const user=await readSession(req,env);if(!user)return reply({error:'unauthorized'},401);
+  const rows=await env.CINVO_RATINGS_DB.prepare('SELECT order_key,package_code,status,amount,coins,created_at,updated_at FROM cinvo_coin_orders WHERE account_key=? ORDER BY created_at DESC,order_key DESC LIMIT 50').bind(user.accountKey).all();
+  return reply({orders:(rows.results||[]).map(r=>({id:r.order_key,package:r.package_code,status:r.status,amount:r.amount,coins:r.coins,createdAt:r.created_at,updatedAt:r.updated_at}))});
  }catch{return reply({error:'unavailable'},503)}
 }

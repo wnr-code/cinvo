@@ -2,6 +2,7 @@ name: CINVO pending transaction storage
 on:
   push:
     branches: [validation/wallet-ui-cinvo]
+    paths: ['android/**', '.github/workflows/pending-store-test.yml']
   workflow_dispatch:
 permissions:
   contents: read

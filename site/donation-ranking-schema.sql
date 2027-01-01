@@ -16,3 +16,4 @@ BEGIN
   UPDATE cinvo_donation_rank_claims SET paid_at=COALESCE(paid_at,CAST(strftime('%s','now') AS INTEGER)*1000)
   WHERE attempt_id=NEW.attempt_id;
 END;
+CREATE INDEX IF NOT EXISTS cinvo_donation_rank_account_paid ON cinvo_donation_rank_claims(account_key,paid_at);

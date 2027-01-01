@@ -35,3 +35,7 @@ test('mismatched or unreachable provider never credits Coin',async()=>{
  let data=await (await coinOrderStatus(req(),x.env,bad)).json();assert.equal(data.status,'PENDING');assert.equal(data.verification,'unavailable');assert.equal(x.balance,0);
  data=await (await coinOrderStatus(req(),x.env,async()=>{throw Error('offline')})).json();assert.equal(data.status,'PENDING');assert.equal(data.verification,'unavailable');assert.equal(x.balance,0);
 });
+test('order recovery lists only owned orders and does not expose provider payment IDs',async()=>{
+ const {listCoinOrders}=await import('../coin.mjs');let query='';const db={prepare(sql){query=sql;return {bind(){return this},async first(){return {account_key:'acct',display_name:'A',expires_at:9999999999}},async all(){return {results:[{order_key:id,package_code:'mini',status:'PENDING',amount:10000,coins:50,created_at:1,updated_at:2,payment_id:'private'}]}}}}};
+ const env={CINVO_WALLET_READ_ENABLED:'true',CINVO_RATINGS_DB:db,RATING_GOOGLE_WEB_CLIENT_ID:'123-abc.apps.googleusercontent.com',RATING_HMAC_KEY:'x'.repeat(40)};const req=new Request('https://cinvo.zevo.biz.id/api/v1/coin/orders',{headers:{authorization:'Bearer '+'a'.repeat(43)}});const r=await listCoinOrders(req,env);const body=await r.json();assert.equal(body.orders[0].id,id);assert.equal(body.orders[0].payment_id,undefined);assert.match(query,/WHERE account_key=\?/);
+});
