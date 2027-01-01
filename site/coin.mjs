@@ -16,8 +16,8 @@ export async function coinAccount(req,env){
  if(!readable(env))return reply({error:'not_available'},503);
  if(req.method!=='GET')return reply({error:'method_not_allowed'},405);
  try{const user=await readSession(req,env);if(!user)return reply({error:'unauthorized'},401);
-  const row=await env.CINVO_RATINGS_DB.prepare('SELECT COALESCE(SUM(delta),0) AS balance FROM cinvo_coin_ledger WHERE account_key=?').bind(user.accountKey).first();
-  return reply({balance:row?.balance??0,commentCost:10,salesAvailable:env.CINVO_COIN_ENABLED==='true'&&allowedBuyer(env,user),packages:Object.entries(packs).map(([id,v])=>({id,...v}))});
+  const row=await env.CINVO_RATINGS_DB.prepare("SELECT COALESCE(SUM(delta),0) AS balance, COALESCE(MAX(CASE WHEN kind='topup' AND delta>0 THEN 1 ELSE 0 END),0) AS coin_crown FROM cinvo_coin_ledger WHERE account_key=?").bind(user.accountKey).first();
+  return reply({balance:row?.balance??0,coinCrown:row?.coin_crown===1,commentCost:10,salesAvailable:env.CINVO_COIN_ENABLED==='true'&&allowedBuyer(env,user),packages:Object.entries(packs).map(([id,v])=>({id,...v}))});
  }catch{return reply({error:'unavailable'},503)}
 }
 export async function createCoinOrder(req,env,fetcher=fetch){

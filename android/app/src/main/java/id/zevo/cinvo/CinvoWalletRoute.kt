@@ -91,7 +91,7 @@ import java.util.UUID
                 }
             }catch(c:CancellationException){throw c}catch(_:Exception){emptyList()}
             val badges=try {CinvoCommunityApi.badges(session)}catch(c:CancellationException){throw c}catch(_:Exception){JSONObject()}
-            state=WalletViewState(balance=wallet.getInt("balance"),packages=packs,history=history,hasCoinCrown=badges.optBoolean("coinCrown"),donationTier=badges.optJSONObject("donation")?.optString("tier")?.takeUnless{it.isBlank()||it=="null"},pendingOrder=saved!=null,salesAvailable=wallet.optBoolean("salesAvailable"))
+            state=WalletViewState(balance=wallet.getInt("balance"),packages=packs,history=history,hasCoinCrown=wallet.optBoolean("coinCrown")||badges.optBoolean("coinCrown"),donationTier=badges.optJSONObject("donation")?.optString("tier")?.takeUnless{it.isBlank()||it=="null"},pendingOrder=saved!=null,salesAvailable=wallet.optBoolean("salesAvailable"))
         }catch(c:CancellationException){throw c}catch(e:Exception){state=state.copy(loading=false,error=description(e))}
     }
     fun refresh(){reload++}
