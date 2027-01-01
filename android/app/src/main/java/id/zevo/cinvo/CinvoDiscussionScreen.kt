@@ -97,7 +97,7 @@ private val discussionMuted=Color(0xFFB8AEC7)
                 val commentStatus=response.optString("status")
                 // Deleting after confirmed success is safe: if it fails, a retry
                 // uses the same ID and the server returns the original result.
-                try {withContext(Dispatchers.IO){pendingStore.remove(source,key)}}catch(c:CancellationException){throw c}catch(_:Exception){
+                try {withContext(Dispatchers.IO){pendingStore.remove(source,key,PendingComment(requestId,body))}}catch(c:CancellationException){throw c}catch(_:Exception){
                     message=text("Komentar tersimpan. Data antrean lokal belum dapat dibersihkan; coba lagi dengan komentar yang sama.","Comment saved. Local queue cleanup failed; retry the same comment.")
                     return@launch
                 }

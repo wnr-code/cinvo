@@ -11,6 +11,7 @@ internal data class PendingComment(val id:String,val body:String)
 /** Local durable outbox; never stores the CINVO session or payment credentials. */
 internal class PendingCommentStore(context:Context) {
     private val app=context.applicationContext
+    companion object { private val lock=Any() }
     @Suppress("DEPRECATION")
     private fun prefs():android.content.SharedPreferences {
         val key=MasterKey.Builder(app).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
@@ -20,17 +21,22 @@ internal class PendingCommentStore(context:Context) {
         val bytes=(provider+"\u0000"+titleKey).toByteArray(Charsets.UTF_8)
         return Base64.encodeToString(bytes,Base64.NO_WRAP or Base64.URL_SAFE or Base64.NO_PADDING)
     }
-    fun load(provider:String,titleKey:String):PendingComment? {
-        val raw=prefs().getString(key(provider,titleKey),null) ?: return null
+    fun load(provider:String,titleKey:String):PendingComment? = synchronized(lock) {
+        val raw=prefs().getString(key(provider,titleKey),null) ?: return@synchronized null
         val obj=JSONObject(raw)
         val id=obj.getString("id");val body=obj.getString("body")
         require(id.matches(Regex("[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}")))
         require(body.isNotBlank() && body.length<=1000)
-        return PendingComment(id,body)
+        PendingComment(id,body)
     }
-    fun save(provider:String,titleKey:String,comment:PendingComment) {
+    fun save(provider:String,titleKey:String,comment:PendingComment) = synchronized(lock) {
+        val existing=load(provider,titleKey)
+        check(existing==null || existing==comment) { "A different comment is already pending" }
         val value=JSONObject().put("id",comment.id).put("body",comment.body).toString()
         check(prefs().edit().putString(key(provider,titleKey),value).commit())
     }
-    fun remove(provider:String,titleKey:String) { check(prefs().edit().remove(key(provider,titleKey)).commit()) }
+    fun remove(provider:String,titleKey:String,expected:PendingComment) = synchronized(lock) {
+        check(load(provider,titleKey)==expected) { "Pending comment changed" }
+        check(prefs().edit().remove(key(provider,titleKey)).commit())
+    }
 }
