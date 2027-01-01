@@ -30,7 +30,10 @@ export async function avatarModeration(req,env,preview=false){
   if(v.action==='approve'){
    if(row.status!=='pending')return reply({error:'invalid_transition'},409);
    const changed=await db.prepare("UPDATE cinvo_avatar_submissions SET status='approved',updated_at=? WHERE upload_id=? AND status='pending'").bind(Date.now(),v.id).run();
-   if(!changed.success||changed.meta?.changes!==1)return reply({error:'avatar_conflict'},409);
+   if(!changed.success)return reply({error:'avatar_conflict'},409);
+   // D1 may include the profile-update and audit triggers in meta.changes.
+   const current=await db.prepare('SELECT status FROM cinvo_avatar_submissions WHERE upload_id=?').bind(v.id).first();
+   if(current?.status!=='approved')return reply({error:'avatar_conflict'},409);
    return reply({id:v.id,status:'approved'});
   }
   if(!['pending','removing'].includes(row.status))return reply({error:'invalid_transition'},409);
@@ -39,7 +42,9 @@ export async function avatarModeration(req,env,preview=false){
   if(!claimed||claimed.status!=='removing')return reply({error:'avatar_conflict'},409);
   await store.delete(claimed.object_key);
   const changed=await db.prepare("UPDATE cinvo_avatar_submissions SET status='rejected',updated_at=? WHERE upload_id=? AND status='removing'").bind(Date.now(),v.id).run();
-  if(!changed.success||changed.meta?.changes!==1)return reply({error:'avatar_conflict'},409);
+  if(!changed.success)return reply({error:'avatar_conflict'},409);
+  const current=await db.prepare('SELECT status FROM cinvo_avatar_submissions WHERE upload_id=?').bind(v.id).first();
+  if(current?.status!=='rejected')return reply({error:'avatar_conflict'},409);
   return reply({id:v.id,status:'rejected'});
  }catch{return reply({error:'unavailable'},503)}
 }

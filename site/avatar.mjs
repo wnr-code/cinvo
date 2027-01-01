@@ -77,13 +77,15 @@ export async function removeApprovedAvatar(req,env){
   if(!row)return reply({ok:true});
   if(row.status==='approved'){
    const changed=await db.prepare("UPDATE cinvo_avatar_submissions SET status='removing_approved',updated_at=? WHERE upload_id=? AND account_key=? AND status='approved'").bind(Date.now(),row.upload_id,user.accountKey).run();
-   if(!changed.success||changed.meta?.changes!==1)return reply({error:'avatar_conflict'},409);
+   if(!changed.success)return reply({error:'avatar_conflict'},409);
   }
   row=await db.prepare("SELECT upload_id,object_key,status FROM cinvo_avatar_submissions WHERE upload_id=? AND account_key=?").bind(row.upload_id,user.accountKey).first();
   if(!row||row.status!=='removing_approved')return reply({error:'avatar_conflict'},409);
   await store.delete(row.object_key);
   const changed=await db.prepare("UPDATE cinvo_avatar_submissions SET status='removed',updated_at=? WHERE upload_id=? AND account_key=? AND status='removing_approved'").bind(Date.now(),row.upload_id,user.accountKey).run();
-  if(!changed.success||changed.meta?.changes!==1)return reply({error:'avatar_conflict'},409);
+  if(!changed.success)return reply({error:'avatar_conflict'},409);
+  const current=await db.prepare('SELECT status FROM cinvo_avatar_submissions WHERE upload_id=? AND account_key=?').bind(row.upload_id,user.accountKey).first();
+  if(current?.status!=='removed')return reply({error:'avatar_conflict'},409);
   return reply({ok:true});
  }catch{return reply({error:'unavailable'},503)}
 }
