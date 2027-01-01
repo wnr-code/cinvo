@@ -24,3 +24,12 @@ test('missing secret and oversized body fail closed',async()=>{
  assert.equal((await handle(request(challenge),{},now)).status,503);
  assert.equal((await handle(request({...challenge,data:{challenge:'x'.repeat(70000)}}),env,now)).status,413);
 });
+
+test('staged rotation accepts active, candidate and temporary previous secrets without exposing them',async()=>{
+ const secrets={CGS_WH_SECRET:'active-key',CGS_WH_SECRET_NEXT:'candidate-key',CGS_WH_SECRET_PREVIOUS:'previous-key'};
+ const signed=key=>'sha256='+createHmac('sha256',key).update(ts+'.'+JSON.stringify(challenge)).digest('hex');
+ for(const key of Object.values(secrets)) {const r=await handle(request(challenge,{signature:signed(key)}),secrets,now);assert.equal(r.status,200);assert.deepEqual(await r.json(),{event:'webhook.test',challenge:'proof'})}
+ assert.equal((await handle(request(challenge,{signature:signed('other-key')}),secrets,now)).status,401);
+ assert.equal((await handle(request(challenge,{signature:signed('candidate-key')}),{CGS_WH_SECRET_NEXT:'candidate-key'},now)).status,503);
+ assert.equal((await handle(request(challenge,{signature:signed('candidate-key')}),{CGS_WH_SECRET:'active-key'},now)).status,401);
+});

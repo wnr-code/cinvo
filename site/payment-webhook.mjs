@@ -30,9 +30,16 @@ export async function handlePaymentWebhook(request, env, now = Date.now()) {
   if (raw === null) return response('Payload Too Large',413);
   const prefix = new TextEncoder().encode(timestamp + '.');
   const signed = new Uint8Array(prefix.length + raw.length); signed.set(prefix); signed.set(raw,prefix.length);
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.CGS_WH_SECRET), {name:'HMAC',hash:'SHA-256'}, false, ['verify']);
   const sig = Uint8Array.from(signature.slice(7).match(/.{2}/g), x => parseInt(x,16));
-  if (!await crypto.subtle.verify('HMAC',key,sig,signed)) return response('Unauthorized',401);
+  // Rotation is staged: the active secret remains mandatory, while candidate
+  // and temporarily retained previous secrets may authenticate during cutover.
+  const secrets = [...new Set([env.CGS_WH_SECRET, env.CGS_WH_SECRET_NEXT, env.CGS_WH_SECRET_PREVIOUS].filter(value => typeof value === 'string' && value.length > 0))];
+  let verified = false;
+  for (const secret of secrets) {
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), {name:'HMAC',hash:'SHA-256'}, false, ['verify']);
+    if (await crypto.subtle.verify('HMAC',key,sig,signed)) verified = true;
+  }
+  if (!verified) return response('Unauthorized',401);
   let event;
   try { event = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(raw)); } catch { return response('Invalid JSON',400); }
   if (!event || typeof event !== 'object' || Array.isArray(event) || !eventId || event.id !== eventId) return response('Invalid event',400);
