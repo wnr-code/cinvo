@@ -23,6 +23,17 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.UUID
 
+internal interface DiscussionTransport {
+    suspend fun comments(session:String,provider:String?,titleKey:String?):JSONObject
+    suspend fun wallet(session:String):JSONObject
+    suspend fun post(session:String,id:String,provider:String,titleKey:String,body:String):JSONObject
+}
+private object LiveDiscussionTransport:DiscussionTransport {
+    override suspend fun comments(session:String,provider:String?,titleKey:String?)=CinvoCommunityApi.comments(session,provider,titleKey)
+    override suspend fun wallet(session:String)=CinvoCommunityApi.wallet(session)
+    override suspend fun post(session:String,id:String,provider:String,titleKey:String,body:String)=CinvoCommunityApi.postComment(session,id,provider,titleKey,body)
+}
+
 private data class DiscussionEntry(val id:String,val name:String,val body:String,val provider:String,val titleKey:String,val coin:Boolean,val donor:String?)
 private val discussionBg=Color(0xFF0D0B16)
 private val discussionPanel=Color(0xFF1C182A)
@@ -32,7 +43,8 @@ private val discussionMuted=Color(0xFFB8AEC7)
 @Composable internal fun CinvoDiscussionScreen(
     indonesian:Boolean,account:CinvoAccount,provider:String?,titleKey:String?,title:String?,
     onBack:()->Unit,onLogin:()->Unit,onTopUp:()->Unit,
-    onOpenThread:(String,String)->Unit={_,_->}
+    onOpenThread:(String,String)->Unit={_,_->},
+    transport:DiscussionTransport=LiveDiscussionTransport
 ) {
     fun text(id:String,en:String)=if(indonesian)id else en
     val scope=rememberCoroutineScope();val token=account.sessionToken
@@ -68,14 +80,14 @@ private val discussionMuted=Color(0xFFB8AEC7)
         if(token==null){entries=emptyList();balance=null;return@LaunchedEffect}
         loading=true;error=null
         try {
-            val response=CinvoCommunityApi.comments(token,provider,titleKey)
+            val response=transport.comments(token,provider,titleKey)
             val array=response.optJSONArray("comments")
             entries=if(array==null)emptyList() else (0 until array.length()).mapNotNull { index ->
                 val item=array.optJSONObject(index) ?: return@mapNotNull null
                 val id=item.optString("id");val body=item.optString("body");if(id.isBlank()||body.isBlank())return@mapNotNull null
                 DiscussionEntry(id,item.optString("displayName",text("Pengguna CINVO","CINVO user")),body,item.optString("provider"),item.optString("titleKey"),item.optBoolean("coinCrown"),item.optString("donationTier").takeUnless{it.isBlank()||it=="null"})
             }
-            balance=try {CinvoCommunityApi.wallet(token).getInt("balance")}catch(c:CancellationException){throw c}catch(_:Exception){null}
+            balance=try {transport.wallet(token).getInt("balance")}catch(c:CancellationException){throw c}catch(_:Exception){null}
         }catch(c:CancellationException){throw c}catch(e:Exception){error=explain(e)}finally{loading=false}
     }
     fun submit() {
@@ -94,7 +106,7 @@ private val discussionMuted=Color(0xFFB8AEC7)
                 storageReady=false;loading=false;return@launch
             }
             try {
-                val response=CinvoCommunityApi.postComment(session,requestId,source,key,body)
+                val response=transport.post(session,requestId,source,key,body)
                 val commentStatus=response.optString("status")
                 // Deleting after confirmed success is safe: if it fails, a retry
                 // uses the same ID and the server returns the original result.
