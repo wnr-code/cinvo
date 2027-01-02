@@ -129,7 +129,7 @@ private val discussionMuted=Color(0xFFB8AEC7)
             }finally{loading=false}
         }
     }
-    if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text(text("Kirim komentar?","Post comment?"))},text={Text(text("Komentar memakai 10 Coin dan menunggu moderasi. Nama akun akan terlihat publik. Jika ditolak sebelum tayang, 10 Coin dikembalikan.","This comment costs 10 Coins and awaits moderation. Your display name will be public. If rejected before publication, 10 Coins are returned."))},confirmButton={TextButton(onClick={confirm=false;submit()}){Text(text("Kirim · 10 Coin","Post · 10 Coins"))}},dismissButton={TextButton(onClick={confirm=false}){Text(text("Batal","Cancel"))}})
+    if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text(text("Kirim komentar?","Post comment?"))},text={Text(text("Komentar memakai 10 Coin dan menunggu moderasi. Nama akun akan terlihat publik. Jika ditolak sebelum tayang, 10 Coin dikembalikan. Jika sudah tayang lalu dihapus, Coin tidak dikembalikan.","This comment costs 10 Coins and awaits moderation. Your display name will be public. If rejected before publication, 10 Coins are returned. Coins are not returned if the published comment is later removed."))},confirmButton={TextButton(onClick={confirm=false;submit()}){Text(text("Kirim · 10 Coin","Post · 10 Coins"))}},dismissButton={TextButton(onClick={confirm=false}){Text(text("Batal","Cancel"))}})
     Surface(Modifier.fillMaxSize().testTag("cinvo-discussion"),color=discussionBg) {
         LazyColumn(Modifier.fillMaxSize().statusBarsPadding().testTag("discussion-list"),contentPadding=PaddingValues(start=20.dp,end=20.dp,bottom=28.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
             item {
