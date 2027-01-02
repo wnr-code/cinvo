@@ -633,10 +633,10 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-// Draft UI is deliberately hidden until backend, moderation and device tests are ready.
-private const val DISCUSSION_UI_ENABLED = false
-private const val PROFILE_EDITOR_UI_ENABLED = false
-private const val DONATION_RANKING_UI_ENABLED = false
+// Public trial UI; server controls availability and can pause features safely.
+private const val DISCUSSION_UI_ENABLED = true
+private const val PROFILE_EDITOR_UI_ENABLED = true
+private const val DONATION_RANKING_UI_ENABLED = true
 private data class DiscussionTarget(val provider:String,val key:String,val title:String)
 
 @Composable private fun CinvoApp(language:AppLanguage, onLanguage:(AppLanguage)->Unit) {
