@@ -1,3 +1,4 @@
+import { moderatorAccess } from "./moderator-access.mjs";
 import { donorEntitlement } from "./donor-entitlement.mjs";
 import { avatarModeration } from "./avatar-moderation.mjs";
 import { avatarUpload, publicAvatar, removeApprovedAvatar, avatarStatus } from "./avatar.mjs";
@@ -58,6 +59,10 @@ export default { async scheduled(controller,env,ctx) { ctx.waitUntil(flushReport
   if (url.pathname === "/api/v1/coin/orders/status") return coinOrderStatus(request,env);
   if (url.pathname === "/api/v1/coin/orders/leave") return leaveCheckout(request,env);
   if (url.pathname === "/api/v1/comments") return coinComments(request,env);
+  if (url.pathname === "/api/v1/moderator/status") return moderatorAccess(request,env,"status");
+  if (url.pathname === "/api/v1/moderator/comments") return moderatorAccess(request,env,"comments");
+  if (url.pathname === "/api/v1/moderator/avatars") return moderatorAccess(request,env,"avatars");
+  if (url.pathname === "/api/v1/moderator/avatars/preview") return moderatorAccess(request,env,"avatar-preview");
   if (url.pathname === "/api/v1/admin/comments") return coinModeration(request,env);
   if (url.pathname === "/api/v1/profile/me") return profile(request,env);
   if (url.pathname === "/api/v1/profile/avatar") return request.method === "GET" ? publicAvatar(request,env) : avatarUpload(request,env);
