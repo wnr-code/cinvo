@@ -1,5 +1,5 @@
-const APK_KEY = 'cinvo-beta-0.3.2-arm64.apk';
-const FILENAME = 'CINVO-Beta-0.3.2-arm64.apk';
+const APK_KEY = 'updates/stable-github/arm64-v8a/11.apk';
+const FILENAME = 'CINVO-Beta-0.3.9-arm64.apk';
 
 // Bind CINVO_APK_BUCKET to an R2 bucket and upload the reviewed beta at APK_KEY.
 // No public URL or development credential is embedded in the application.
