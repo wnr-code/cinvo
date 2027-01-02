@@ -46,6 +46,8 @@ import java.util.Locale
     var progress by remember { mutableStateOf(0f) }
     var error by remember { mutableStateOf("") }
     var job by remember { mutableStateOf<Job?>(null) }
+    var showInstallGuide by remember { mutableStateOf(false) }
+    var guideFromInstall by remember { mutableStateOf(false) }
     fun text(id:String,en:String)=if(indonesian)id else en
     fun dismiss() { job?.cancel();job=null;downloading=false;downloaded?.delete();downloaded=null;update=null;error="" }
     fun openSystemInstaller(file:File) {
@@ -67,8 +69,9 @@ import java.util.Locale
     fun install(file:File) {
         try {
             if(Build.VERSION.SDK_INT>=26 && !context.packageManager.canRequestPackageInstalls()) {
-                error=text("Android akan meminta izin memasang APK. Setelah diizinkan, penginstal akan terbuka.","Android will ask for permission to install APKs. Once allowed, the installer will open.")
-                permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:${context.packageName}")))
+                error=""
+                guideFromInstall=true
+                showInstallGuide=true
             } else openSystemInstaller(file)
         } catch (_:ActivityNotFoundException) { error=text("Pengaturan instalasi Android tidak tersedia.","Android installation settings are unavailable.") }
           catch (_:Exception) { error=text("Penginstal tidak dapat dibuka. Coba lagi.","Could not open the installer. Try again.") }
@@ -89,7 +92,7 @@ import java.util.Locale
         return
     }
     val info=update ?: return
-    AppUpdateDialog(info,indonesian,downloading,progress,error,downloaded!=null,onDismiss={dismiss()},onConfirm={
+    AppUpdateDialog(info,indonesian,downloading,progress,error,downloaded!=null,onDismiss={dismiss()},onGuide={guideFromInstall=false;showInstallGuide=true},onConfirm={
                 val file=downloaded
                 if(file!=null && file.isFile) install(file) else {
                     error="";progress=0f;downloading=true
@@ -102,10 +105,17 @@ import java.util.Locale
                     }
                 }
     })
+    if(showInstallGuide) InstallPermissionGuide(indonesian,guideFromInstall,onClose={showInstallGuide=false},onContinue={
+        showInstallGuide=false
+        try {
+            permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:${context.packageName}")))
+        } catch (_:ActivityNotFoundException) { error=text("Pengaturan instalasi Android tidak tersedia.","Android installation settings are unavailable.") }
+          catch (_:Exception) { error=text("Pengaturan instalasi tidak dapat dibuka. Coba lagi.","Could not open installation settings. Try again.") }
+    })
 }
 
 /** Presentation separated from transport so required and optional states are testable. */
-@Composable internal fun AppUpdateDialog(info:AvailableUpdate,indonesian:Boolean,downloading:Boolean,progress:Float,error:String,downloaded:Boolean,onDismiss:()->Unit,onConfirm:()->Unit) {
+@Composable internal fun AppUpdateDialog(info:AvailableUpdate,indonesian:Boolean,downloading:Boolean,progress:Float,error:String,downloaded:Boolean,onDismiss:()->Unit,onGuide:()->Unit={},onConfirm:()->Unit) {
     fun text(id:String,en:String)=if(indonesian)id else en
     val motion=rememberInfiniteTransition(label="updateGlow")
     val pulse by motion.animateFloat(initialValue=.94f,targetValue=1.06f,animationSpec=infiniteRepeatable(tween(1700,easing=FastOutSlowInEasing),RepeatMode.Reverse),label="updatePulse")
@@ -146,7 +156,40 @@ import java.util.Locale
             Button(onClick=onConfirm,enabled=!downloading,modifier=Modifier.fillMaxWidth().height(52.dp).testTag("app-update-confirm"),shape=RoundedCornerShape(16.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFFFA66D),contentColor=Color(0xFF241324))) {
                 Text(if(downloaded) text("Instal pembaruan","Install update") else if(downloading) text("Mengunduh…","Downloading…") else text("Perbarui sekarang","Update now"),fontWeight=FontWeight.Bold)
             }
+            TextButton(onClick=onGuide,enabled=!downloading,modifier=Modifier.testTag("app-update-help")) { Text(text("Panduan pemasangan","Installation guide"),color=Color(0xFFCABDDC)) }
             if(!info.required) TextButton(onClick=onDismiss,modifier=Modifier.testTag("app-update-later")) { Text(if(downloading)text("Batalkan unduhan","Cancel download") else text("Nanti","Later"),color=Color(0xFFCABDDC)) }
+        }
+    }
+}
+
+/** Illustration only: Android and manufacturer screens can look different. */
+@Composable internal fun InstallPermissionGuide(indonesian:Boolean,canContinueToSettings:Boolean,onClose:()->Unit,onContinue:()->Unit) {
+    fun t(id:String,en:String)=if(indonesian)id else en
+    Dialog(onDismissRequest=onClose) {
+        Column(Modifier.fillMaxWidth().heightIn(max=650.dp).testTag("install-guide")
+            .background(Brush.verticalGradient(listOf(Color(0xFF302047),Color(0xFF151020))),RoundedCornerShape(28.dp))
+            .verticalScroll(rememberScrollState()).padding(22.dp)) {
+            Text(t("Panduan pemasangan","Installation guide"),color=Color.White,fontSize=22.sp,fontWeight=FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Text(t("Android dapat menampilkan peringatan karena APK dipasang di luar Play Store. Tampilan dan istilah dapat berbeda di setiap ponsel.","Android may show a warning because the APK is installed outside the Play Store. Screens and wording vary by device."),color=Color(0xFFDDD3EA),fontSize=13.sp)
+            Spacer(Modifier.height(14.dp))
+            Column(Modifier.fillMaxWidth().background(Color(0xFF251A32),RoundedCornerShape(16.dp)).border(1.dp,Color(0xFF665175),RoundedCornerShape(16.dp)).padding(14.dp).testTag("install-guide-example")) {
+                Text(t("CONTOH ILUSTRASI • BUKAN LAYAR SISTEM","ILLUSTRATION • NOT A SYSTEM SCREEN"),color=Color(0xFFFFBB88),fontSize=10.sp,fontWeight=FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                Text(t("⚠  Peringatan pemasangan","⚠  Installation warning"),color=Color.White,fontWeight=FontWeight.Bold,fontSize=15.sp)
+                Text(t("Sebagian ponsel Xiaomi menampilkan peringatan dan mungkin meminta Anda menunggu.","Some Xiaomi phones show a warning and may ask you to wait."),color=Color(0xFFCABDDC),fontSize=12.sp)
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(t("1. Pastikan pembaruan dimulai dari CINVO dan Anda percaya sumbernya.","1. Make sure the update started in CINVO and you trust its source."),color=Color.White,fontSize=13.sp)
+            Spacer(Modifier.height(8.dp))
+            Text(t("2. Di pengaturan, pilih izin memasang aplikasi dari CINVO. Baca peringatan; lanjutkan hanya jika Anda memahami risikonya. Anda bisa membatalkan.","2. In settings, choose whether to allow installations from CINVO. Read the warning; continue only if you understand the risks. You can cancel."),color=Color.White,fontSize=13.sp)
+            Spacer(Modifier.height(8.dp))
+            Text(t("3. Kembali ke CINVO. Di penginstal Android, pilih Perbarui atau Instal. Setelah selesai, ketuk Buka jika diperlukan.","3. Return to CINVO. In the Android installer, choose Update or Install. When finished, tap Open if needed."),color=Color.White,fontSize=13.sp)
+            Spacer(Modifier.height(10.dp))
+            Text(t("CINVO memeriksa ukuran, hash, identitas aplikasi dan sertifikat APK sebelum membuka penginstal. Pemeriksaan ini tidak menggantikan penilaian keamanan Android. Izin bisa dimatikan lagi di pengaturan.","CINVO checks the APK size, hash, app identity and signing certificate before opening the installer. These checks do not replace Android's security assessment. You can turn the permission off later in settings."),color=Color(0xFFCABDDC),fontSize=12.sp)
+            Spacer(Modifier.height(16.dp))
+            if(canContinueToSettings) Button(onClick=onContinue,modifier=Modifier.fillMaxWidth().testTag("install-guide-settings"),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFFFA66D),contentColor=Color(0xFF241324))){Text(t("Lanjut ke pengaturan","Continue to settings"),fontWeight=FontWeight.Bold)}
+            TextButton(onClick=onClose,modifier=Modifier.fillMaxWidth().testTag("install-guide-close")) { Text(if(canContinueToSettings)t("Batal","Cancel") else t("Saya mengerti","Got it"),color=Color(0xFFCABDDC)) }
         }
     }
 }

@@ -39,6 +39,20 @@ class AppUpdateUiTest {
         compose.onNodeWithText("Koneksi gagal").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("app-update-confirm").performScrollTo().assertIsNotEnabled()
     }
+    @Test fun installGuideIsClearlyIllustrativeAndRequiresExplicitChoice() {
+        var continued=false;var closed=false
+        compose.setContent { InstallPermissionGuide(true,true,onClose={closed=true},onContinue={continued=true}) }
+        compose.onNodeWithTag("install-guide-example").assertIsDisplayed()
+        compose.onNodeWithText("CONTOH ILUSTRASI • BUKAN LAYAR SISTEM").assertIsDisplayed()
+        compose.onNodeWithTag("install-guide-settings").performScrollTo().performClick()
+        compose.runOnIdle { assertTrue(continued);assertFalse(closed) }
+    }
+    @Test fun installGuideCanBeCancelled() {
+        var continued=false;var closed=false
+        compose.setContent { InstallPermissionGuide(true,true,onClose={closed=true},onContinue={continued=true}) }
+        compose.onNodeWithTag("install-guide-close").performScrollTo().performClick()
+        compose.runOnIdle { assertTrue(closed);assertFalse(continued) }
+    }
     @Test fun offlineCheckBlocksAndOffersRetry() {
         var retry=false
         compose.setContent { UpdateCheckGate(true,false,false,onRetry={retry=true}) }
