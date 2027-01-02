@@ -14,3 +14,14 @@ test('public avatar serves only approved pointer and never leaks private key',as
  x.env.CINVO_AVATAR_STORE.get=async()=>{got=true;throw Error('should not read private object')};
  const r=await publicAvatar(new Request('https://cinvo.zevo.biz.id/api/v1/profile/avatar?id='+id),x.env);assert.equal(r.status,404);assert.equal(got,false);assert.equal((await r.text()).includes('avatar-pending'),false);
 });
+test('an uncertain D1 insert never deletes an object that may have been committed',async()=>{
+ const x=setup(),db=x.env.CINVO_RATINGS_DB,prepare=db.prepare.bind(db);
+ db.prepare=sql=>{const stmt=prepare(sql);if(sql.startsWith('INSERT INTO cinvo_avatar_submissions')){const run=stmt.run.bind(stmt);stmt.run=async()=>{await run();throw Error('lost response')}}return stmt};
+ const r=await avatarUpload(request(),x.env);assert.equal(r.status,409);assert.equal(x.row.status,'pending');assert.equal(x.objects.size,1);assert.ok(x.objects.has(x.row.object_key));
+});
+test('public avatar never reads an APK object even if a database pointer is invalid',async()=>{
+ const {publicAvatar}=await import('../avatar.mjs'),x=setup(),id='12345678-1234-4234-8234-123456789abc';let got=false;
+ x.env.CINVO_RATINGS_DB={prepare(){return {bind(){return this},async first(){return {avatar_key:'cinvo-beta-0.3.2-arm64.apk'}}}}};
+ x.env.CINVO_AVATAR_STORE.get=async()=>{got=true;return {body:new Uint8Array([1])}};
+ assert.equal((await publicAvatar(new Request('https://cinvo.zevo.biz.id/api/v1/profile/avatar?id='+id),x.env)).status,404);assert.equal(got,false);
+});

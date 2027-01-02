@@ -1,3 +1,4 @@
+import {isManagedAvatarKey} from './managed-avatar-key.mjs';
 import {safeToken} from './coin-moderation.mjs';
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const reply=(body,status=200)=>Response.json(body,{status,headers});
@@ -14,7 +15,7 @@ export async function avatarModeration(req,env,preview=false){
   const db=env.CINVO_RATINGS_DB,store=env.CINVO_AVATAR_STORE;
   if(preview){
    const id=new URL(req.url).searchParams.get('id');if(!uuid.test(id||''))return reply({error:'invalid_request'},400);
-   const row=await db.prepare("SELECT object_key FROM cinvo_avatar_submissions WHERE upload_id=? AND status='pending'").bind(id).first();if(!row)return reply({error:'not_found'},404);
+   const row=await db.prepare("SELECT object_key FROM cinvo_avatar_submissions WHERE upload_id=? AND status='pending'").bind(id).first();if(!row||!isManagedAvatarKey(row.object_key))return reply({error:'not_found'},404);
    const object=await store.get(row.object_key);if(!object?.body)return reply({error:'not_found'},404);
    return new Response(object.body,{headers:{...headers,'Content-Type':'image/webp','Content-Security-Policy':"default-src 'none'; sandbox"}});
   }
@@ -26,6 +27,7 @@ export async function avatarModeration(req,env,preview=false){
   const v=await bodyLimited(req);if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['id','action'].includes(k))||!uuid.test(v.id||'')||!['approve','reject'].includes(v.action))return reply({error:'invalid_request'},400);
   const row=await db.prepare('SELECT upload_id,object_key,status FROM cinvo_avatar_submissions WHERE upload_id=?').bind(v.id).first();
   if(!row)return reply({error:'not_found'},404);
+  if(!isManagedAvatarKey(row.object_key))return reply({error:'unavailable'},503);
   const target=v.action==='approve'?'approved':'rejected';if(row.status===target)return reply({id:v.id,status:target});
   if(v.action==='approve'){
    if(row.status!=='pending')return reply({error:'invalid_transition'},409);
@@ -39,7 +41,7 @@ export async function avatarModeration(req,env,preview=false){
   if(!['pending','removing'].includes(row.status))return reply({error:'invalid_transition'},409);
   if(row.status==='pending')await db.prepare("UPDATE cinvo_avatar_submissions SET status='removing',updated_at=? WHERE upload_id=? AND status='pending'").bind(Date.now(),v.id).run();
   const claimed=await db.prepare('SELECT object_key,status FROM cinvo_avatar_submissions WHERE upload_id=?').bind(v.id).first();
-  if(!claimed||claimed.status!=='removing')return reply({error:'avatar_conflict'},409);
+  if(!claimed||claimed.status!=='removing'||!isManagedAvatarKey(claimed.object_key))return reply({error:'avatar_conflict'},409);
   await store.delete(claimed.object_key);
   const changed=await db.prepare("UPDATE cinvo_avatar_submissions SET status='rejected',updated_at=? WHERE upload_id=? AND status='removing'").bind(Date.now(),v.id).run();
   if(!changed.success)return reply({error:'avatar_conflict'},409);

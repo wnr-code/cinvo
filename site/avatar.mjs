@@ -1,3 +1,4 @@
+import {isManagedAvatarKey} from './managed-avatar-key.mjs';
 import {readSession} from './session-core.mjs';
 import {stripWebpMetadata} from './avatar-webp.mjs';
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
@@ -16,9 +17,10 @@ export async function avatarUpload(req,env){
   const existing=await db.prepare("SELECT upload_id,object_key,status FROM cinvo_avatar_submissions WHERE account_key=? AND status IN ('pending','removing') LIMIT 1").bind(user.accountKey).first();
   if(req.method==='DELETE'){
    if(!existing)return reply({ok:true});
+   if(!isManagedAvatarKey(existing.object_key))return reply({error:'unavailable'},503);
    await db.prepare("UPDATE cinvo_avatar_submissions SET status='removing',updated_at=? WHERE upload_id=? AND account_key=? AND status='pending'").bind(now,existing.upload_id,user.accountKey).run();
    const claimed=await db.prepare("SELECT upload_id,object_key,status FROM cinvo_avatar_submissions WHERE upload_id=? AND account_key=?").bind(existing.upload_id,user.accountKey).first();
-   if(!claimed||claimed.status!=='removing')return reply({error:'avatar_conflict'},409);
+   if(!claimed||claimed.status!=='removing'||!isManagedAvatarKey(claimed.object_key))return reply({error:'avatar_conflict'},409);
    await store.delete(claimed.object_key);
    await db.prepare("UPDATE cinvo_avatar_submissions SET status='removed',updated_at=? WHERE upload_id=? AND account_key=? AND status='removing'").bind(Date.now(),claimed.upload_id,user.accountKey).run();
    return reply({ok:true});
@@ -46,7 +48,12 @@ export async function avatarUpload(req,env){
   try{
    await db.prepare("INSERT INTO cinvo_avatar_submissions(upload_id,account_key,object_key,status,created_at,updated_at) VALUES(?,?,?,'pending',?,?)").bind(id,user.accountKey,objectKey,now,now).run();
   }catch(e){
-   try{await store.delete(objectKey)}catch{/* orphan remains private; lifecycle cleanup required */}
+   // A lost D1 response can hide a committed insert. Delete only when a
+   // successful read proves that this particular object has no submission.
+   try {
+    const saved=await db.prepare('SELECT upload_id FROM cinvo_avatar_submissions WHERE upload_id=? AND account_key=?').bind(id,user.accountKey).first();
+    if(!saved)await store.delete(objectKey);
+   }catch{/* keep a private orphan if the database or R2 is unavailable */}
    const current=await db.prepare("SELECT upload_id FROM cinvo_avatar_submissions WHERE account_key=? AND status IN ('pending','removing') LIMIT 1").bind(user.accountKey).first();
    if(current)return reply({error:'avatar_pending'},409);throw e;
   }
@@ -60,7 +67,7 @@ export async function publicAvatar(req,env){
  if(!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(id||''))return reply({error:'invalid_request'},400);
  try{
   const row=await env.CINVO_RATINGS_DB.prepare("SELECT p.avatar_key FROM cinvo_public_profiles p JOIN cinvo_avatar_submissions s ON s.object_key=p.avatar_key AND s.account_key=p.account_key WHERE p.public_id=? AND s.status='approved'").bind(id).first();
-  if(!row?.avatar_key)return reply({error:'not_found'},404);
+  if(!row?.avatar_key||!isManagedAvatarKey(row.avatar_key))return reply({error:'not_found'},404);
   const object=await env.CINVO_AVATAR_STORE.get(row.avatar_key);if(!object?.body)return reply({error:'not_found'},404);
   return new Response(object.body,{headers:{...headers,'Content-Type':'image/webp','Content-Security-Policy':"default-src 'none'; sandbox"}});
  }catch{return reply({error:'unavailable'},503)}
@@ -75,12 +82,13 @@ export async function removeApprovedAvatar(req,env){
   if(pending)return reply({error:'avatar_pending'},409);
   let row=await db.prepare("SELECT s.upload_id,s.object_key,s.status FROM cinvo_avatar_submissions s JOIN cinvo_public_profiles p ON p.account_key=s.account_key WHERE s.account_key=? AND ((s.status='approved' AND s.object_key=p.avatar_key) OR s.status='removing_approved') LIMIT 1").bind(user.accountKey).first();
   if(!row)return reply({ok:true});
+  if(!isManagedAvatarKey(row.object_key))return reply({error:'unavailable'},503);
   if(row.status==='approved'){
    const changed=await db.prepare("UPDATE cinvo_avatar_submissions SET status='removing_approved',updated_at=? WHERE upload_id=? AND account_key=? AND status='approved'").bind(Date.now(),row.upload_id,user.accountKey).run();
    if(!changed.success)return reply({error:'avatar_conflict'},409);
   }
   row=await db.prepare("SELECT upload_id,object_key,status FROM cinvo_avatar_submissions WHERE upload_id=? AND account_key=?").bind(row.upload_id,user.accountKey).first();
-  if(!row||row.status!=='removing_approved')return reply({error:'avatar_conflict'},409);
+  if(!row||row.status!=='removing_approved'||!isManagedAvatarKey(row.object_key))return reply({error:'avatar_conflict'},409);
   await store.delete(row.object_key);
   const changed=await db.prepare("UPDATE cinvo_avatar_submissions SET status='removed',updated_at=? WHERE upload_id=? AND account_key=? AND status='removing_approved'").bind(Date.now(),row.upload_id,user.accountKey).run();
   if(!changed.success)return reply({error:'avatar_conflict'},409);
