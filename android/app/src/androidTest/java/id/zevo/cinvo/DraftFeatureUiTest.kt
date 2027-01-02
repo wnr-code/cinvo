@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.performTextInput
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -71,8 +73,10 @@ class DraftFeatureUiTest {
         compose.waitUntil(15000) { compose.onAllNodes(hasTestTag("discussion-send") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Coba lagi").performScrollTo().performClick()
         compose.waitUntil(15000) { ids.size==2 }
+        compose.waitUntil(15000) { compose.onAllNodes(hasTestTag("discussion-draft") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         compose.runOnIdle { assertEquals(ids[0],ids[1]);assertEquals(1,debits) }
-        compose.onNodeWithText("Komentar terkirim dan menunggu moderasi.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("discussion-list").performScrollToNode(hasText("Komentar terkirim dan menunggu moderasi."))
+        compose.onNodeWithText("Komentar terkirim dan menunggu moderasi.").assertIsDisplayed()
     }
 
 }

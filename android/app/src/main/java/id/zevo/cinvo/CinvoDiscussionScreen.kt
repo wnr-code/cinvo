@@ -131,7 +131,7 @@ private val discussionMuted=Color(0xFFB8AEC7)
     }
     if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text(text("Kirim komentar?","Post comment?"))},text={Text(text("Komentar memakai 10 Coin dan menunggu moderasi. Nama akun akan terlihat publik. Jika ditolak sebelum tayang, 10 Coin dikembalikan.","This comment costs 10 Coins and awaits moderation. Your display name will be public. If rejected before publication, 10 Coins are returned."))},confirmButton={TextButton(onClick={confirm=false;submit()}){Text(text("Kirim · 10 Coin","Post · 10 Coins"))}},dismissButton={TextButton(onClick={confirm=false}){Text(text("Batal","Cancel"))}})
     Surface(Modifier.fillMaxSize().testTag("cinvo-discussion"),color=discussionBg) {
-        LazyColumn(Modifier.fillMaxSize().statusBarsPadding(),contentPadding=PaddingValues(start=20.dp,end=20.dp,bottom=28.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+        LazyColumn(Modifier.fillMaxSize().statusBarsPadding().testTag("discussion-list"),contentPadding=PaddingValues(start=20.dp,end=20.dp,bottom=28.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
             item {
                 Row(Modifier.fillMaxWidth().padding(top=8.dp),verticalAlignment=Alignment.CenterVertically){
                     TextButton(onClick=onBack,contentPadding=PaddingValues(horizontal=4.dp)){Text("‹",fontSize=28.sp,color=Color.White)}
