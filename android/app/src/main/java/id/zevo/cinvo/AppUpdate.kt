@@ -14,6 +14,8 @@ import java.net.URL
 import java.security.MessageDigest
 import kotlin.coroutines.coroutineContext
 
+internal sealed interface UpdateCheck { data class Success(val update:AvailableUpdate?):UpdateCheck; data object Failure:UpdateCheck; data object Unsupported:UpdateCheck }
+
 internal data class AvailableUpdate(val versionCode:Long,val versionName:String,val size:Long,val sha256:String,val notes:String,val path:String,val required:Boolean = false)
 
 /** ARM64 sideload updates only. Metadata and downloads stay on CINVO's HTTPS origin. */
@@ -41,19 +43,25 @@ internal object AppUpdate {
     private fun connection(path:String)= (URL(origin+path).openConnection() as HttpURLConnection).apply {
         connectTimeout=10000;readTimeout=30000;instanceFollowRedirects=false;useCaches=false
     }
-    suspend fun check():AvailableUpdate? = withContext(Dispatchers.IO) {
-        if(!Build.SUPPORTED_ABIS.contains("arm64-v8a"))return@withContext null
+    suspend fun check():UpdateCheck = withContext(Dispatchers.IO) {
+        if(!Build.SUPPORTED_ABIS.contains("arm64-v8a"))return@withContext UpdateCheck.Unsupported
         var c:HttpURLConnection?=null
         try {
-            c=connection(root);if(c.responseCode!=200)return@withContext null
+            c=connection(root);if(c.responseCode!=200)return@withContext UpdateCheck.Failure
             val bytes=c.inputStream.use { input ->
                 val out=java.io.ByteArrayOutputStream();val buf=ByteArray(1024)
-                while(true) { coroutineContext.ensureActive();val n=input.read(buf);if(n<0)break;if(out.size()+n>4096)return@withContext null;out.write(buf,0,n) }
+                while(true) { coroutineContext.ensureActive();val n=input.read(buf);if(n<0)break;if(out.size()+n>4096)return@withContext UpdateCheck.Failure;out.write(buf,0,n) }
                 out.toByteArray()
             }
-            parse(bytes.toString(Charsets.UTF_8),BuildConfig.VERSION_CODE.toLong(),root)
+            val raw=bytes.toString(Charsets.UTF_8)
+            val json=JSONObject(raw)
+            // Only an explicitly valid publication proves that the update
+            // policy service is ready. A missing/disabled manifest fails closed.
+            if(json.opt("policyReady")!=true)return@withContext UpdateCheck.Failure
+            val published=parse(raw,0,root) ?: return@withContext UpdateCheck.Failure
+            UpdateCheck.Success(published.takeIf { it.versionCode>BuildConfig.VERSION_CODE.toLong() })
         } catch (cancelled:kotlinx.coroutines.CancellationException) { throw cancelled }
-          catch (_:Exception) { null } finally { c?.disconnect() }
+          catch (_:Exception) { UpdateCheck.Failure } finally { c?.disconnect() }
     }
     suspend fun download(context:Context, update:AvailableUpdate, progress:(Long,Long)->Unit):File = withContext(Dispatchers.IO) {
         require(update.path=="$root/${update.versionCode}/apk" && update.size in 1..maxApk)

@@ -32,7 +32,6 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
@@ -62,7 +61,21 @@ import java.util.Locale
         } catch (_:ActivityNotFoundException) { error=text("Penginstal Android tidak tersedia.","Android installer is unavailable.") }
           catch (_:Exception) { error=text("Penginstal tidak dapat dibuka. Coba lagi.","Could not open the installer. Try again.") }
     }
-    LaunchedEffect(Unit) { delay(4000); update=AppUpdate.check() }
+    var checking by remember { mutableStateOf(true) }
+    var retry by remember { mutableIntStateOf(0) }
+    var checkFailure by remember { mutableStateOf<UpdateCheck?>(null) }
+    LaunchedEffect(retry) {
+        checking=true;checkFailure=null
+        when(val result=AppUpdate.check()) {
+            is UpdateCheck.Success -> update=result.update
+            UpdateCheck.Failure, UpdateCheck.Unsupported -> checkFailure=result
+        }
+        checking=false
+    }
+    if(checking || checkFailure!=null) {
+        UpdateCheckGate(indonesian,checking,checkFailure==UpdateCheck.Unsupported,onRetry={retry++})
+        return
+    }
     val info=update ?: return
     AppUpdateDialog(info,indonesian,downloading,progress,error,downloaded!=null,onDismiss={dismiss()},onConfirm={
                 val file=downloaded
@@ -110,6 +123,21 @@ import java.util.Locale
                 Text(if(downloaded) text("Instal pembaruan","Install update") else if(downloading) text("Mengunduh…","Downloading…") else text("Perbarui sekarang","Update now"),fontWeight=FontWeight.Bold)
             }
             if(!info.required) TextButton(onClick=onDismiss,modifier=Modifier.testTag("app-update-later")) { Text(if(downloading)text("Batalkan unduhan","Cancel download") else text("Nanti","Later"),color=Color(0xFFCABDDC)) }
+        }
+    }
+}
+
+/** Fail-closed startup gate: unavailable policy is not treated as current. */
+@Composable internal fun UpdateCheckGate(indonesian:Boolean,checking:Boolean,unsupported:Boolean,onRetry:()->Unit) {
+    fun text(id:String,en:String)=if(indonesian)id else en
+    Dialog(onDismissRequest={},properties=DialogProperties(dismissOnBackPress=false,dismissOnClickOutside=false)) {
+        Column(Modifier.fillMaxWidth().testTag("update-check-gate").background(Brush.verticalGradient(listOf(Color(0xFF302047),Color(0xFF151020))),RoundedCornerShape(28.dp)).padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+            Text("✦",fontSize=36.sp,color=Color(0xFFFFB17E));Spacer(Modifier.height(12.dp))
+            Text(if(checking) text("Menyiapkan CINVO","Preparing CINVO") else text("Belum bisa memeriksa update","Can't check for updates"),fontSize=20.sp,fontWeight=FontWeight.Bold,color=Color.White,textAlign=TextAlign.Center)
+            Spacer(Modifier.height(10.dp))
+            Text(if(checking) text("Memastikan versi aplikasi aman dan terbaru…","Checking for a safe, current version…") else if(unsupported) text("Pembaruan tersedia untuk perangkat ARM64. Perangkat ini belum didukung.","Updates are available for ARM64 devices. This device is not supported yet.") else text("Hubungkan internet atau tunggu server CINVO kembali tersedia, lalu coba lagi.","Connect to the internet or wait for CINVO to come back online, then try again."),color=Color(0xFFDDD3EA),fontSize=14.sp,textAlign=TextAlign.Center)
+            Spacer(Modifier.height(18.dp))
+            if(checking) LinearProgressIndicator(modifier=Modifier.fillMaxWidth(),color=Color(0xFFFFA66D)) else Button(onClick=onRetry,modifier=Modifier.fillMaxWidth().testTag("update-check-retry"),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFFFA66D),contentColor=Color(0xFF241324))){Text(text("Coba lagi","Retry"),fontWeight=FontWeight.Bold)}
         }
     }
 }

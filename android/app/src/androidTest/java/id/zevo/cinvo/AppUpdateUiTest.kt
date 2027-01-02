@@ -37,6 +37,14 @@ class AppUpdateUiTest {
         compose.onNodeWithText("Koneksi gagal").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("app-update-confirm").performScrollTo().assertIsNotEnabled()
     }
+    @Test fun offlineCheckBlocksAndOffersRetry() {
+        var retry=false
+        compose.setContent { UpdateCheckGate(true,false,false,onRetry={retry=true}) }
+        compose.onNodeWithTag("update-check-gate").assertIsDisplayed()
+        compose.onNodeWithText("Belum bisa memeriksa update").assertIsDisplayed()
+        compose.onNodeWithTag("update-check-retry").performClick()
+        compose.runOnIdle { assertTrue(retry) }
+    }
     @Test fun requiredFlagCannotBypassMetadataValidation() {
         val root="/api/v1/updates/android/stable-github/arm64-v8a"
         val json=JSONObject().put("available",true).put("versionCode",11).put("versionName","0.3.9")

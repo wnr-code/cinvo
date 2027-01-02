@@ -22,3 +22,9 @@ Sertifikat yang benar SHA-256 `18a65d42523d17113d83cffb1bf3f1b60b394380bb99ba40b
 4. Untuk landing page, unggah APK juga dengan key `cinvo-beta-<versionName>-arm64.apk`, lalu perbarui `site/apk-download.mjs`, versi dan informasi halaman serta deploy Worker. Lihat `LANDING-DEPLOY.md`.
 
 Aplikasi memeriksa ukuran, SHA-256, package ID, versi dan sertifikat yang sama sebelum membuka installer sistem, yang juga memverifikasi APK. Rotasi signing key otomatis belum didukung. Pengguna mungkin perlu mengizinkan CINVO menginstal aplikasi dari sumber ini.
+
+## Draft gerbang update wajib
+
+Mulai APK dengan gerbang baru, setiap startup menunggu respons metadata yang valid dengan `policyReady: true`. Saat offline, metadata tidak siap, APK rusak, atau server gagal, aplikasi menahan akses dan menampilkan coba lagi. ABI selain ARM64 saat ini tidak didukung oleh jalur ini. Ini keputusan pemilik; pengguna tidak dapat memakai fitur lokal ketika pemeriksaan gagal.
+
+**Urutan rilis wajib:** deploy Worker yang mengirim `policyReady: true`, unggah APK signed yang diverifikasi, lalu terbitkan `latest.json` yang valid. Validasi URL dan metadata sebelum membagikan APK baru. Jangan nonaktifkan atau hapus manifest setelah APK dengan gerbang ini terpasang: itu akan menahan pengguna di layar pemeriksaan. Untuk mematikan kewajiban, terbitkan manifest valid dengan `required: false`; versi metadata boleh sama dengan versi terpasang. Metadata `required: true` hanya efektif bagi APK yang memahami field tersebut; APK lama tetap memperlihatkan pilihan nanti. Penginstalan tetap memerlukan persetujuan Android.
