@@ -1,5 +1,17 @@
 package id.zevo.cinvo
 
+import android.net.Uri
+import android.os.SystemClock
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,6 +34,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.json.JSONObject
 import java.util.UUID
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class DraftFeatureUiTest {
     @get:Rule val compose=createComposeRule()
@@ -77,6 +92,44 @@ class DraftFeatureUiTest {
         compose.runOnIdle { assertEquals(ids[0],ids[1]);assertEquals(1,debits) }
         compose.onNodeWithTag("discussion-list").performScrollToNode(hasText("Komentar terkirim dan menunggu moderasi."))
         compose.onNodeWithText("Komentar terkirim dan menunggu moderasi.").assertIsDisplayed()
+    }
+
+    @Test fun openingAndClosingCommentsKeepsNativeVideoPlaying() {
+        val instrumentation=InstrumentationRegistry.getInstrumentation()
+        val target=instrumentation.targetContext
+        val file=File(target.cacheDir,"draft-comment-player-fixture.mp4")
+        instrumentation.context.assets.open("player-fixture.mp4").use { input -> file.outputStream().use {input.copyTo(it)} }
+        val started=CountDownLatch(1)
+        lateinit var player:ExoPlayer
+        instrumentation.runOnMainSync {
+            player=ExoPlayer.Builder(target).build()
+            player.repeatMode=Player.REPEAT_MODE_ONE
+            player.addListener(object:Player.Listener { override fun onIsPlayingChanged(isPlaying:Boolean){if(isPlaying)started.countDown()} })
+            player.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)));player.prepare();player.playWhenReady=true
+        }
+        try {
+            val account=CinvoAccount(target,CinvoSessionState())
+            compose.setContent {
+                var opened by remember {mutableStateOf(false)}
+                Box(Modifier.fillMaxSize()) {
+                    AndroidView(factory={context -> PlayerView(context).apply {this.player=player;useController=false}},modifier=Modifier.fillMaxSize())
+                    Button(onClick={opened=true},modifier=Modifier.testTag("test-open-comments")){Text("Open")}
+                    if(opened)PlayerDiscussionOverlay(true,account,"moboreels","fixture","Demo",onClose={opened=false},onLogin={})
+                }
+            }
+            assertTrue("Fixture did not start",started.await(20,TimeUnit.SECONDS))
+            compose.onNodeWithTag("test-open-comments").performClick()
+            compose.onNodeWithTag("player-discussion-sheet").assertIsDisplayed()
+            var before=0L;var after=0L;var stillPlaying=false
+            instrumentation.runOnMainSync {before=player.currentPosition}
+            SystemClock.sleep(700)
+            instrumentation.runOnMainSync {after=player.currentPosition;stillPlaying=player.isPlaying}
+            assertTrue("Video stopped under comments",stillPlaying && before!=after)
+            compose.onNodeWithTag("discussion-back").performClick()
+            compose.onNodeWithTag("player-discussion-sheet").assertDoesNotExist()
+            instrumentation.runOnMainSync {stillPlaying=player.isPlaying}
+            assertTrue("Video stopped after closing comments",stillPlaying)
+        } finally {instrumentation.runOnMainSync {player.release()};file.delete()}
     }
 
 }

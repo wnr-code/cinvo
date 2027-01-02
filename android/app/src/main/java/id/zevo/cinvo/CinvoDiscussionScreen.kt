@@ -134,7 +134,7 @@ private val discussionMuted=Color(0xFFB8AEC7)
         LazyColumn(Modifier.fillMaxSize().statusBarsPadding().testTag("discussion-list"),contentPadding=PaddingValues(start=20.dp,end=20.dp,bottom=28.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
             item {
                 Row(Modifier.fillMaxWidth().padding(top=8.dp),verticalAlignment=Alignment.CenterVertically){
-                    TextButton(onClick=onBack,contentPadding=PaddingValues(horizontal=4.dp)){Text("‹",fontSize=28.sp,color=Color.White)}
+                    TextButton(onClick=onBack,modifier=Modifier.testTag("discussion-back"),contentPadding=PaddingValues(horizontal=4.dp)){Text("‹",fontSize=28.sp,color=Color.White)}
                     Spacer(Modifier.width(8.dp));Column(Modifier.weight(1f)){
                         Text("CINVO  /  COMMUNITY",color=Color(0xFFBD9BFA),fontSize=10.sp,letterSpacing=1.2.sp,fontWeight=FontWeight.Black)
                         Text(if(title!=null)text("Diskusi drama","Story discussion") else text("Komunitas","Community"),color=Color.White,fontWeight=FontWeight.Black,fontSize=22.sp)

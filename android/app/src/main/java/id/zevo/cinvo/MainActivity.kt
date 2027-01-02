@@ -2239,7 +2239,6 @@ private object PosterLookup {
     var controlsVisible by remember(pager.settledPage) { mutableStateOf(true) }
     var donationOpen by remember { mutableStateOf(false) }
     var commentsOpen by remember { mutableStateOf(false) }
-    var commentsWallet by remember { mutableStateOf(false) }
     var videoAspect by remember(pager.settledPage) { mutableFloatStateOf(9f/16f) }
     var drawer by remember { mutableStateOf(false) }
     val pipActivity = activity as? MainActivity
@@ -2260,7 +2259,6 @@ private object PosterLookup {
         onDispose { controller?.show(WindowInsetsCompat.Type.systemBars()) }
     }
     BackHandler(enabled=drawer) { drawer=false }
-    BackHandler(enabled=commentsOpen) { if(commentsWallet) commentsWallet=false else commentsOpen=false }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         VerticalPager(state=pager,modifier=Modifier.fillMaxSize().testTag("reel-pager")) { page ->
             if (page == pager.settledPage) ReelEpisode(session.detail, session.detail.episodes[page],language,autoLanguage,{ autoLanguage=it },screenTranslation,{ screenTranslation=it },trackTranslation,{ trackTranslation=it },controlsVisible,{ controlsVisible=it },{ videoPlaying=it },{
@@ -2310,13 +2308,7 @@ private object PosterLookup {
             TextButton(enabled=pager.settledPage>0,onClick={scope.launch{pager.animateScrollToPage(pager.settledPage-1)}}){Text("↑",fontSize=24.sp,color=if(pager.settledPage>0)Color.White else Muted)}
             TextButton(enabled=pager.settledPage<session.detail.episodes.lastIndex,onClick={scope.launch{pager.animateScrollToPage(pager.settledPage+1)}}){Text("↓",fontSize=24.sp,color=if(pager.settledPage<session.detail.episodes.lastIndex)Color.White else Muted)}
         }
-        if(commentsOpen) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.45f)).clickable { commentsOpen=false;commentsWallet=false })
-            Surface(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.72f).testTag("player-discussion-sheet"),shape=RoundedCornerShape(topStart=24.dp,topEnd=24.dp),color=Background) {
-                if(commentsWallet) CinvoWalletRoute(language==AppLanguage.ID,account,onBack={commentsWallet=false},onLogin=onLogin)
-                else CinvoDiscussionScreen(language==AppLanguage.ID,account,session.discussionSource.provider,session.discussionSource.sourceId,session.discussionSource.title,onBack={commentsOpen=false},onLogin=onLogin,onTopUp={commentsWallet=true})
-            }
-        }
+        if(commentsOpen) PlayerDiscussionOverlay(language==AppLanguage.ID,account,session.discussionSource.provider,session.discussionSource.sourceId,session.discussionSource.title,onClose={commentsOpen=false},onLogin=onLogin)
         if(donationOpen) ProfileDonationDialog(language,account) { donationOpen=false; onDonorRefresh() }
         if(drawer) {
             var episodeRange by remember { mutableIntStateOf(pager.settledPage/50) }
