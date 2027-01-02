@@ -28,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.printToString
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -83,7 +84,7 @@ class DraftFeatureUiTest {
         val title="synthetic-"+UUID.randomUUID().toString()
         compose.setContent { CinvoDiscussionScreen(true,account,"moboreels",title,"Drama",onBack={},onLogin={},onTopUp={},transport=api) }
         compose.onNodeWithTag("discussion-list").performScrollToNode(hasTestTag("discussion-draft"))
-        compose.waitUntil(30000) { compose.onAllNodes(hasTestTag("discussion-draft") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        try { compose.waitUntil(30000) { compose.onAllNodes(hasTestTag("discussion-draft") and isEnabled()).fetchSemanticsNodes().isNotEmpty() } } catch (e:AssertionError) { throw AssertionError("Draft never enabled: " + compose.onRoot().printToString(),e) }
         compose.onNodeWithTag("discussion-draft").performTextInput("Cerita bagus")
         compose.onNodeWithTag("discussion-send").performScrollTo().performClick()
         compose.onNodeWithText("Kirim · 10 Coin").performClick()
