@@ -41,7 +41,7 @@ export async function avatarUpload(req,env){
    const output=await limitedBody(response,512*1024);if(!output)throw Error('processor_error');
    bytes=stripWebpMetadata(output);
   }catch{return reply({error:'image_processing_unavailable'},503)}
-  const id=crypto.randomUUID(),objectKey='avatar-pending/'+id+'.webp';
+  const id=crypto.randomUUID(),objectKey='cinvo/avatar/uploads/'+id+'.webp';
   await store.put(objectKey,bytes,{httpMetadata:{contentType:'image/webp',cacheControl:'no-store'}});
   try{
    await db.prepare("INSERT INTO cinvo_avatar_submissions(upload_id,account_key,object_key,status,created_at,updated_at) VALUES(?,?,?,'pending',?,?)").bind(id,user.accountKey,objectKey,now,now).run();

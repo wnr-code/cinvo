@@ -40,7 +40,7 @@ internal class CinvoAccount(private val appContext:Context, private val sessionS
         val c=(URL("https://cinvo.zevo.biz.id/api/v1/account/session").openConnection() as HttpURLConnection).apply {
             requestMethod=method;connectTimeout=10000;readTimeout=20000;useCaches=false;instanceFollowRedirects=false
             setRequestProperty("Authorization","Bearer $token");setRequestProperty("Accept","application/json")
-            if(method=="POST") {doOutput=true;setFixedLengthStreamingMode(0)}
+            if(method=="POST") {setRequestProperty("X-CINVO-Google-Avatar","1");doOutput=true;setFixedLengthStreamingMode(0)}
         }
         try {
             if(method=="POST") c.outputStream.use { }

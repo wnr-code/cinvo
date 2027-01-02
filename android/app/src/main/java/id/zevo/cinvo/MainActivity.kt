@@ -51,6 +51,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
@@ -653,7 +654,7 @@ private data class DiscussionTarget(val provider:String,val key:String,val title
     if(loginPrompt) AlertDialog(
         onDismissRequest={if(!account.busy)loginPrompt=false},
         title={Text(tr(language,"Buka lebih banyak cerita","Unlock more stories"))},
-        text={Column {Text(tr(language,"Masuk ke akun CINVO dengan Google untuk membuka platform ini. Login CINVO terpisah dari akun setiap penyedia.","Sign in to CINVO with Google to unlock this platform. CINVO sign-in is separate from provider accounts."));if(account.error!=null && account.error!="cancelled") {Spacer(Modifier.height(8.dp));Text(tr(language,"Belum bisa masuk. Periksa koneksi dan coba lagi.","Could not sign in. Check your connection and retry."))};if(account.busy){Spacer(Modifier.height(8.dp));LinearProgressIndicator(Modifier.fillMaxWidth())}}},
+        text={Column {Text(tr(language,"Masuk ke CINVO dengan Google. Nama dan foto Google Anda dapat digunakan sebagai profil publik CINVO; foto dapat diubah atau dihapus. Login CINVO terpisah dari akun penyedia.","Sign in to CINVO with Google. Your Google name and photo may be used on your public CINVO profile; you can change or remove the photo. CINVO sign-in is separate from provider accounts."));if(account.error!=null && account.error!="cancelled") {Spacer(Modifier.height(8.dp));Text(tr(language,"Belum bisa masuk. Periksa koneksi dan coba lagi.","Could not sign in. Check your connection and retry."))};if(account.busy){Spacer(Modifier.height(8.dp));LinearProgressIndicator(Modifier.fillMaxWidth())}}},
         confirmButton={TextButton(enabled=!account.busy,onClick={accountScope.launch {account.signIn(homeContext)}}){Text(tr(language,"Masuk dengan Google","Sign in with Google"))}},
         dismissButton={TextButton(enabled=!account.busy,onClick={loginPrompt=false}){Text(tr(language,"Nanti","Later"))}}
     )
@@ -1157,6 +1158,22 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
     var share by remember { mutableStateOf(GlobalTrending.enabled(context)) }
     var donationOpen by remember { mutableStateOf(false) }
     var ratingOpen by remember { mutableStateOf(false) }
+    var profilePhoto by remember(account.sessionToken) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    LaunchedEffect(account.sessionToken) {
+        profilePhoto=null
+        val session=account.sessionToken ?: return@LaunchedEffect
+        repeat(5) { attempt ->
+            try {
+                val data=CinvoCommunityApi.myProfile(session)
+                val id=data.getJSONObject("profile").optString("publicId").takeIf { it.isNotBlank() && it!="null" }
+                if(id!=null && data.optBoolean("avatarUploadAvailable",false)) {
+                    val image=loadApprovedProfileAvatar(id)
+                    if(image!=null){profilePhoto=image;return@LaunchedEffect}
+                }
+            } catch(c:CancellationException){throw c} catch(_:Exception){return@LaunchedEffect}
+            if(attempt<4)delay(1500)
+        }
+    }
     Surface(Modifier.fillMaxSize(),color=Background) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal=18.dp).testTag("guest-profile")) {
             Row(Modifier.fillMaxWidth().padding(top=8.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -1168,7 +1185,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
             Text(tr(language,"Kelola pustaka dan pengaturan Anda","Manage your library and settings"),color=Muted,fontSize=12.sp)
             Spacer(Modifier.height(18.dp))
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Brush.linearGradient(listOf(Color(0xFF272147),Color(0xFF18162D)))).padding(16.dp),verticalAlignment=Alignment.CenterVertically) {
-                Box(Modifier.size(64.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Cyan,Purple))),contentAlignment=Alignment.Center) { Box(Modifier.size(58.dp).clip(CircleShape).background(Color(0xFF221D3A)),contentAlignment=Alignment.Center) { Icon(painterResource(R.drawable.ic_cinvo_person),contentDescription=null,tint=Color.White,modifier=Modifier.size(34.dp)) } }
+                Box(Modifier.size(64.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Cyan,Purple))),contentAlignment=Alignment.Center) { Box(Modifier.size(58.dp).clip(CircleShape).background(Color(0xFF221D3A)),contentAlignment=Alignment.Center) { val photo=profilePhoto;if(photo!=null)Image(photo.asImageBitmap(),contentDescription=tr(language,"Foto profil","Profile photo"),contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize().testTag("cinvo-account-avatar")) else Icon(painterResource(R.drawable.ic_cinvo_person),contentDescription=null,tint=Color.White,modifier=Modifier.size(34.dp)) } }
                 Spacer(Modifier.width(14.dp));Column { Text(account.profile?.displayName ?: tr(language,"Profil Tamu","Guest profile"),fontSize=18.sp,fontWeight=FontWeight.Black,color=Color.White);Spacer(Modifier.height(4.dp));Text(if(account.profile!=null) tr(language,"Akun CINVO · Google","CINVO account · Google") else tr(language,"Data pustaka tersimpan di perangkat ini.","Library data stays on this device."),fontSize=11.sp,color=Muted,lineHeight=15.sp) }
             }
             Spacer(Modifier.height(8.dp))

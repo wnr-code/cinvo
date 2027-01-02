@@ -63,3 +63,9 @@ BEGIN
  UPDATE cinvo_public_profiles SET avatar_key=NULL,updated_at=NEW.updated_at WHERE account_key=NEW.account_key AND avatar_key=NEW.object_key;
  SELECT CASE WHEN changes()<>1 THEN RAISE(ABORT,'avatar_profile_changed') END;
 END;
+-- Provenance of unmoderated imports from a verified Google login.
+CREATE TABLE IF NOT EXISTS cinvo_google_avatar_imports (
+  upload_id TEXT PRIMARY KEY NOT NULL REFERENCES cinvo_avatar_submissions(upload_id),
+  account_key TEXT NOT NULL REFERENCES cinvo_accounts(account_key),
+  created_at INTEGER NOT NULL
+);

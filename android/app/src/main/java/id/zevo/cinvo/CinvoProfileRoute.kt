@@ -20,7 +20,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** Only approved avatars are public. Pending uploads never use this endpoint. */
-private suspend fun loadApprovedProfileAvatar(id:String):Bitmap? = withContext(Dispatchers.IO) {
+internal suspend fun loadApprovedProfileAvatar(id:String):Bitmap? = withContext(Dispatchers.IO) {
     require(id.matches(Regex("[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}")))
     val connection=(URL("https://cinvo.zevo.biz.id/api/v1/profile/avatar?id=$id").openConnection() as HttpURLConnection).apply {
         requestMethod="GET";connectTimeout=10000;readTimeout=20000;instanceFollowRedirects=false;useCaches=false

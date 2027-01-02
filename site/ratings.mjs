@@ -9,7 +9,7 @@ const validConfig=env=>Boolean(env?.CINVO_RATINGS_DB && typeof env.RATING_GOOGLE
 export async function verifyGoogleIdentity(token,clientId) {
  const {payload}=await jwtVerify(token,keys,{issuer:['https://accounts.google.com','accounts.google.com'],audience:clientId,algorithms:['RS256'],requiredClaims:['sub','iat','exp'],maxTokenAge:'1h'});
  if(typeof payload.sub!=='string' || !/^[0-9]{1,255}$/.test(payload.sub))throw new Error('bad_sub');
- return {sub:payload.sub,name:typeof payload.name==='string'?payload.name:''};
+ return {sub:payload.sub,name:typeof payload.name==='string'?payload.name:'',picture:typeof payload.picture==='string'?payload.picture:null};
 }
 async function verifyGoogle(token,clientId) { return (await verifyGoogleIdentity(token,clientId)).sub }
 export async function accountKey(sub,secret) {

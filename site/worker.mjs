@@ -73,7 +73,7 @@ export default { async scheduled(controller,env,ctx) { ctx.waitUntil(flushReport
   if (url.pathname === "/api/v1/profile/public") return publicProfile(request,env);
   if (url.pathname === "/api/v1/profile/badges") return badgeSummary(request,env);
   if (url.pathname === "/api/v1/account/donor-entitlement") return donorEntitlement(request,env);
-  if (url.pathname === "/api/v1/account/session") return account(request,env);
+  if (url.pathname === "/api/v1/account/session") return account(request,env,ctx);
   if (url.pathname === "/api/v1/ratings/summary") return ratings(request,env,"summary");
   if (url.pathname === "/api/v1/ratings/me") return ratings(request,env,"me");
   const updateMatch=url.pathname.match(/^\/api\/v1\/updates\/android\/(stable|stable-github|beta-debug)\/arm64-v8a(?:\/([1-9][0-9]{0,9})\/apk)?$/);
