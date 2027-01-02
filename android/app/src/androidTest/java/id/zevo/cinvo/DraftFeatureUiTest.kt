@@ -23,6 +23,8 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -83,7 +85,7 @@ class DraftFeatureUiTest {
         val title="synthetic-"+UUID.randomUUID().toString()
         compose.setContent { CinvoDiscussionScreen(true,account,"moboreels",title,"Drama",onBack={},onLogin={},onTopUp={},transport=api) }
         compose.onNodeWithTag("discussion-list").performScrollToNode(hasTestTag("discussion-draft"))
-        compose.waitUntil(30000) { compose.onAllNodes(hasTestTag("discussion-draft") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        try { compose.waitUntil(30000) { compose.onAllNodes(hasTestTag("discussion-draft") and isEnabled()).fetchSemanticsNodes().isNotEmpty() } } catch (e:Exception) { throw AssertionError("Draft unavailable: "+compose.onRoot().printToString(),e) }
         compose.onNodeWithTag("discussion-draft").performTextInput("Cerita bagus")
         compose.onNodeWithTag("discussion-send").performScrollTo().performClick()
         compose.onNodeWithText("Kirim · 10 Coin").performClick()
