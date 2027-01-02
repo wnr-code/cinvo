@@ -87,3 +87,11 @@ test('checkout shows provider QR amount and expiry without inventing fees',async
  const x=environment(); const create=async()=>Response.json({payment_id:pid,order_id:oid,amount:2000,requested_amount:2000,currency:'IDR',checkout_url:'https://pay.zevo.biz.id/checkout/1234567890abcdef',expires_at:'2027-01-01T12:30:00.000Z',payment_instructions:{qr_string:'0002010102122668001234567890',qr_amount:2117}});
  const r=await createCoinOrder(request({id,package:'test'}),x.env,create);const b=await r.json();assert.equal(b.amount,2000);assert.equal(b.qrAmount,2117);assert.equal(b.expiresAt,'2027-01-01T12:30:00.000Z');
 });
+test('public sales flag permits regular packages only; discounted beta stays private',async()=>{
+ const x=environment();x.env.CINVO_COIN_BETA_ACCOUNT='other';x.env.CINVO_COIN_PUBLIC_SALES_ENABLED='true';let calls=0;const fetcher=async(...a)=>{calls++;return provider(...a)};
+ const wallet=()=>new Request('https://cinvo.zevo.biz.id/api/v1/coin/account',{headers:{authorization:'Bearer '+'a'.repeat(43)}});
+ const info=await (await coinAccount(wallet(),x.env)).json();assert.equal(info.salesAvailable,true);assert.deepEqual(info.packages.map(p=>p.id),['mini','basic','plus']);
+ assert.equal((await createCoinOrder(request({id,package:'test'}),x.env,fetcher)).status,503);assert.equal(calls,0);
+ assert.equal((await createCoinOrder(request({id,package:'mini'}),x.env,fetcher)).status,200);assert.equal(calls,1);
+ x.env.CINVO_COIN_BETA_ACCOUNT='acct';const beta=await (await coinAccount(wallet(),x.env)).json();assert.deepEqual(beta.packages.map(p=>p.id),['test','mini','basic','plus']);
+});

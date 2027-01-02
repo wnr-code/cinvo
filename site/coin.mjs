@@ -10,14 +10,16 @@ async function upstream(url,init,fetcher){const r=await fetcher(url,{...init,red
 function checkoutValid(s){try{const u=new URL(s);return u.origin==='https://pay.zevo.biz.id'&&!u.username&&!u.password&&!u.hash&&/^\/checkout\/[A-Za-z0-9_-]{16,256}$/.test(u.pathname)}catch{return false}}
 const enabled=env=>env?.CINVO_COIN_ENABLED==='true' && env?.CINVO_RATINGS_DB;
 const readable=env=>(env?.CINVO_COIN_ENABLED==='true'||env?.CINVO_WALLET_READ_ENABLED==='true')&&env?.CINVO_RATINGS_DB;
-// In restricted beta, missing or mismatched account configuration fails closed.
-const allowedBuyer=(env,user)=>env?.CINVO_COIN_BETA_MODE==='true'&&typeof env.CINVO_COIN_BETA_ACCOUNT==='string'&&env.CINVO_COIN_BETA_ACCOUNT.length>0&&env.CINVO_COIN_BETA_ACCOUNT===user.accountKey;
+// Public sales require their own opt-in flag. The discounted test package is
+// permanently restricted to the explicitly configured beta account.
+const isBetaBuyer=(env,user)=>env?.CINVO_COIN_BETA_MODE==='true'&&typeof env.CINVO_COIN_BETA_ACCOUNT==='string'&&env.CINVO_COIN_BETA_ACCOUNT.length>0&&env.CINVO_COIN_BETA_ACCOUNT===user.accountKey;
+const allowedBuyer=(env,user,pack)=>isBetaBuyer(env,user)||(env?.CINVO_COIN_PUBLIC_SALES_ENABLED==='true'&&pack!=='test');
 export async function coinAccount(req,env){
  if(!readable(env))return reply({error:'not_available'},503);
  if(req.method!=='GET')return reply({error:'method_not_allowed'},405);
  try{const user=await readSession(req,env);if(!user)return reply({error:'unauthorized'},401);
   const row=await env.CINVO_RATINGS_DB.prepare("SELECT COALESCE(SUM(delta),0) AS balance, COALESCE(MAX(CASE WHEN kind='topup' AND delta>0 THEN 1 ELSE 0 END),0) AS coin_crown FROM cinvo_coin_ledger WHERE account_key=?").bind(user.accountKey).first();
-  return reply({balance:row?.balance??0,coinCrown:row?.coin_crown===1,commentCost:10,checkoutChangeAvailable:env.CINVO_CHECKOUT_CHANGE_ENABLED==='true',salesAvailable:env.CINVO_COIN_ENABLED==='true'&&allowedBuyer(env,user),packages:Object.entries(packs).map(([id,v])=>({id,...v}))});
+  return reply({balance:row?.balance??0,coinCrown:row?.coin_crown===1,commentCost:10,checkoutChangeAvailable:env.CINVO_CHECKOUT_CHANGE_ENABLED==='true',salesAvailable:env.CINVO_COIN_ENABLED==='true'&&allowedBuyer(env,user,'mini'),packages:Object.entries(packs).filter(([id])=>id!=='test'||isBetaBuyer(env,user)).map(([id,v])=>({id,...v}))});
  }catch{return reply({error:'unavailable'},503)}
 }
 export async function createCoinOrder(req,env,fetcher=fetch){
@@ -26,8 +28,8 @@ export async function createCoinOrder(req,env,fetcher=fetch){
  if(!/^application\/json(?:\s*;|$)/i.test(req.headers.get('content-type')||''))return reply({error:'invalid_request'},400);
  try{
   const user=await readSession(req,env);if(!user)return reply({error:'unauthorized'},401);
-  if(!allowedBuyer(env,user))return reply({error:'not_available'},503);
   const v=await readJson(req);if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(k=>!['id','package'].includes(k))||!uuid.test(v.id||'')||!Object.hasOwn(packs,v.package))return reply({error:'invalid_request'},400);
+  if(!allowedBuyer(env,user,v.package))return reply({error:'not_available'},503);
   const p=packs[v.package],db=env.CINVO_RATINGS_DB,now=Date.now();
   let row=await db.prepare('SELECT * FROM cinvo_coin_orders WHERE order_key=?').bind(v.id).first();
   const matches=r=>r.account_key===user.accountKey&&r.package_code===v.package&&r.amount===p.amount&&r.coins===p.coins;
