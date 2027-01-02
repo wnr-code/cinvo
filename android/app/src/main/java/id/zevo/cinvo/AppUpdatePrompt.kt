@@ -64,9 +64,27 @@ import java.util.Locale
     }
     LaunchedEffect(Unit) { delay(4000); update=AppUpdate.check() }
     val info=update ?: return
+    AppUpdateDialog(info,indonesian,downloading,progress,error,downloaded!=null,onDismiss={dismiss()},onConfirm={
+                val file=downloaded
+                if(file!=null && file.isFile) install(file) else {
+                    error="";progress=0f;downloading=true
+                    job=scope.launch {
+                        try {
+                            val saved=AppUpdate.download(context,info) { current,total -> scope.launch { progress=(current.toFloat()/total.toFloat()).coerceIn(0f,1f) } }
+                            downloaded=saved;downloading=false;install(saved)
+                        } catch(cancelled:CancellationException) { throw cancelled }
+                          catch (_:Exception) { downloading=false;error=text("Unduhan atau verifikasi gagal. Periksa koneksi dan coba lagi.","Download or verification failed. Check your connection and retry.") }
+                    }
+                }
+    })
+}
+
+/** Presentation separated from transport so required and optional states are testable. */
+@Composable internal fun AppUpdateDialog(info:AvailableUpdate,indonesian:Boolean,downloading:Boolean,progress:Float,error:String,downloaded:Boolean,onDismiss:()->Unit,onConfirm:()->Unit) {
+    fun text(id:String,en:String)=if(indonesian)id else en
     val motion=rememberInfiniteTransition(label="updateGlow")
     val pulse by motion.animateFloat(initialValue=.94f,targetValue=1.06f,animationSpec=infiniteRepeatable(tween(1700,easing=FastOutSlowInEasing),RepeatMode.Reverse),label="updatePulse")
-    Dialog(onDismissRequest={ if(!info.required && !downloading)dismiss() },properties=DialogProperties(dismissOnBackPress=!info.required && !downloading,dismissOnClickOutside=!info.required && !downloading)) {
+    Dialog(onDismissRequest={ if(!info.required && !downloading)onDismiss() },properties=DialogProperties(dismissOnBackPress=!info.required && !downloading,dismissOnClickOutside=!info.required && !downloading)) {
         Column(Modifier.fillMaxWidth().heightIn(max=600.dp).testTag("app-update-dialog")
             .border(1.dp,Color(0xFF51406E),RoundedCornerShape(28.dp))
             .background(Brush.verticalGradient(listOf(Color(0xFF2E204A),Color(0xFF151020),Color(0xFF100D1B))),RoundedCornerShape(28.dp))
@@ -88,22 +106,10 @@ import java.util.Locale
             if(downloading) { Spacer(Modifier.height(16.dp)); LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth(),color=Color(0xFFFFA66D),trackColor=Color(0xFF4A3A5B)); Spacer(Modifier.height(5.dp)); Text("${(progress*100).toInt()}%",color=Color.White) }
             if(error.isNotEmpty()) { Spacer(Modifier.height(12.dp));Text(error,color=Color(0xFFFFB4AB),fontSize=13.sp,textAlign=TextAlign.Center) }
             Spacer(Modifier.height(20.dp))
-            Button(onClick={
-                val file=downloaded
-                if(file!=null && file.isFile) install(file) else {
-                    error="";progress=0f;downloading=true
-                    job=scope.launch {
-                        try {
-                            val saved=AppUpdate.download(context,info) { current,total -> scope.launch { progress=(current.toFloat()/total.toFloat()).coerceIn(0f,1f) } }
-                            downloaded=saved;downloading=false;install(saved)
-                        } catch(cancelled:CancellationException) { throw cancelled }
-                          catch (_:Exception) { downloading=false;error=text("Unduhan atau verifikasi gagal. Periksa koneksi dan coba lagi.","Download or verification failed. Check your connection and retry.") }
-                    }
-                }
-            },enabled=!downloading,modifier=Modifier.fillMaxWidth().height(52.dp).testTag("app-update-confirm"),shape=RoundedCornerShape(16.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFFFA66D),contentColor=Color(0xFF241324))) {
-                Text(if(downloaded!=null) text("Instal pembaruan","Install update") else if(downloading) text("Mengunduh…","Downloading…") else text("Perbarui sekarang","Update now"),fontWeight=FontWeight.Bold)
+            Button(onClick=onConfirm,enabled=!downloading,modifier=Modifier.fillMaxWidth().height(52.dp).testTag("app-update-confirm"),shape=RoundedCornerShape(16.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFFFA66D),contentColor=Color(0xFF241324))) {
+                Text(if(downloaded) text("Instal pembaruan","Install update") else if(downloading) text("Mengunduh…","Downloading…") else text("Perbarui sekarang","Update now"),fontWeight=FontWeight.Bold)
             }
-            if(!info.required) TextButton(onClick={dismiss()},modifier=Modifier.testTag("app-update-later")) { Text(if(downloading)text("Batalkan unduhan","Cancel download") else text("Nanti","Later"),color=Color(0xFFCABDDC)) }
+            if(!info.required) TextButton(onClick=onDismiss,modifier=Modifier.testTag("app-update-later")) { Text(if(downloading)text("Batalkan unduhan","Cancel download") else text("Nanti","Later"),color=Color(0xFFCABDDC)) }
         }
     }
 }
