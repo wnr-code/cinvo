@@ -99,6 +99,20 @@ class DraftFeatureUiTest {
         compose.onNodeWithTag("profile-save").performScrollTo()
         compose.onNodeWithText("Nama, foto, dan sampul terlihat oleh pengguna lain di profil dan komentar.").assertIsDisplayed()
     }
+    @Test fun communityCommentsShowAvatarFallbackAndBadges() {
+        val account=CinvoAccount(InstrumentationRegistry.getInstrumentation().targetContext,CinvoSessionState().apply {token="a".repeat(43)})
+        val api=object:DiscussionTransport {
+            override suspend fun comments(session:String,provider:String?,titleKey:String?)=JSONObject().put("comments",org.json.JSONArray().put(JSONObject().put("id","test-comment").put("displayName","Nadia").put("body","Cerita bagus").put("provider","moboreels").put("titleKey","story-1").put("coinCrown",true).put("donationTier","bronze")))
+            override suspend fun wallet(session:String)=JSONObject().put("balance",20)
+            override suspend fun post(session:String,id:String,provider:String,titleKey:String,body:String):JSONObject=error("unexpected post")
+        }
+        compose.setContent { CinvoDiscussionScreen(true,account,null,null,null,onBack={},onLogin={},onTopUp={},transport=api) }
+        compose.waitUntil(15000) {compose.onAllNodes(hasTestTag("discussion-avatar")).fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithText("Nadia").assertIsDisplayed()
+        compose.onNodeWithText("N").assertIsDisplayed()
+        compose.onNodeWithText("  ♛").assertIsDisplayed()
+    }
+
     @Test fun uncertainCommentRetryUsesSameIdAndNeverDoubleDebits() {
         val state=CinvoSessionState().apply { token="a".repeat(43) }
         val account=CinvoAccount(InstrumentationRegistry.getInstrumentation().targetContext,state)

@@ -1,16 +1,21 @@
 package id.zevo.cinvo
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -35,7 +40,8 @@ private object LiveDiscussionTransport:DiscussionTransport {
     override suspend fun post(session:String,id:String,provider:String,titleKey:String,body:String)=CinvoCommunityApi.postComment(session,id,provider,titleKey,body)
 }
 
-private data class DiscussionEntry(val id:String,val name:String,val body:String,val provider:String,val titleKey:String,val coin:Boolean,val donor:String?)
+private data class DiscussionEntry(val id:String,val name:String,val body:String,val provider:String,val titleKey:String,val coin:Boolean,val donor:String?,val publicProfileId:String?)
+private val publicProfileIdPattern=Regex("[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}")
 private val discussionBg=Color(0xFF0D0B16)
 private val discussionPanel=Color(0xFF1C182A)
 private val discussionMuted=Color(0xFFB8AEC7)
@@ -97,7 +103,7 @@ private val discussionMuted=Color(0xFFB8AEC7)
             entries=if(array==null)emptyList() else (0 until array.length()).mapNotNull { index ->
                 val item=array.optJSONObject(index) ?: return@mapNotNull null
                 val id=item.optString("id");val body=item.optString("body");if(id.isBlank()||body.isBlank())return@mapNotNull null
-                DiscussionEntry(id,item.optString("displayName",text("Pengguna CINVO","CINVO user")),body,item.optString("provider"),item.optString("titleKey"),item.optBoolean("coinCrown"),item.optString("donationTier").takeUnless{it.isBlank()||it=="null"})
+                DiscussionEntry(id,item.optString("displayName",text("Pengguna CINVO","CINVO user")),body,item.optString("provider"),item.optString("titleKey"),item.optBoolean("coinCrown"),item.optString("donationTier").takeUnless{it.isBlank()||it=="null"},item.optString("publicProfileId").takeIf{publicProfileIdPattern.matches(it)})
             }
             balance=try {transport.wallet(token).getInt("balance")}catch(c:CancellationException){throw c}catch(_:Exception){null}
         }catch(c:CancellationException){throw c}catch(e:Exception){error=explain(e)}finally{loading=false}
@@ -187,12 +193,32 @@ private val discussionMuted=Color(0xFFB8AEC7)
             if(token!=null&&!loading&&error==null&&entries.isEmpty()) item {Text(text("Belum ada komentar yang ditayangkan.","There are no published comments yet."),color=discussionMuted,fontSize=13.sp)}
             items(entries,key={it.id}) { entry ->
                 Column(Modifier.fillMaxWidth().background(discussionPanel,RoundedCornerShape(18.dp)).padding(15.dp)){
-                    Row(verticalAlignment=Alignment.CenterVertically){Text(entry.name,color=Color.White,fontWeight=FontWeight.Bold,fontSize=13.sp);if(entry.coin)Text("  ♛",color=Color(0xFFFFD589),fontSize=15.sp);if(entry.donor!=null)Text("  ✦ "+entry.donor.uppercase(),color=Color(0xFFFFB2C2),fontSize=10.sp,fontWeight=FontWeight.Bold)}
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        DiscussionAvatar(entry.publicProfileId,entry.name)
+                        Spacer(Modifier.width(10.dp))
+                        Text(entry.name,color=Color.White,fontWeight=FontWeight.Bold,fontSize=13.sp)
+                        if(entry.coin)Text("  ♛",color=Color(0xFFFFD589),fontSize=15.sp)
+                        if(entry.donor!=null)Text("  ✦ "+entry.donor.uppercase(),color=Color(0xFFFFB2C2),fontSize=10.sp,fontWeight=FontWeight.Bold)
+                    }
                     if(provider==null)Text(entry.provider.uppercase(),color=Color(0xFFBEA6DF),fontSize=10.sp)
                     Spacer(Modifier.height(7.dp));Text(entry.body,color=Color(0xFFEDE7F4),fontSize=13.sp,lineHeight=19.sp)
                     if(provider==null && entry.provider.isNotBlank() && entry.titleKey.isNotBlank()) TextButton(onClick={onOpenThread(entry.provider,entry.titleKey)},modifier=Modifier.testTag("community-open-thread")){Text(text("Buka diskusi drama","Open story discussion"),color=Color(0xFFD5BAFF),fontSize=12.sp)}
                 }
             }
         }
+    }
+}
+
+/** Only the approved public-avatar endpoint is used; invalid IDs show initials. */
+@Composable private fun DiscussionAvatar(publicId:String?,name:String) {
+    val bitmap by produceState<android.graphics.Bitmap?>(initialValue=null,key1=publicId) {
+        value=if(publicId!=null && publicProfileIdPattern.matches(publicId))try {
+            loadApprovedProfileAvatar(publicId)
+        }catch(c:CancellationException){throw c}catch(_:Exception){null} else null
+    }
+    Box(Modifier.size(36.dp).clip(CircleShape).background(Color(0xFF392D52)).testTag("discussion-avatar"),contentAlignment=Alignment.Center) {
+        val photo=bitmap
+        if(photo!=null)Image(photo.asImageBitmap(),contentDescription=null,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
+        else Text(name.trim().take(1).uppercase().ifBlank { "•" },color=Color(0xFFE7D4FF),fontWeight=FontWeight.Bold,fontSize=14.sp)
     }
 }
