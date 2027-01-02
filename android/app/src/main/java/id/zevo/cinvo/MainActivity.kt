@@ -457,14 +457,15 @@ class MainActivity : ComponentActivity() {
     internal var pipPlaying = false
     internal var pipAspect = 9f / 16f
     internal fun tryEnterDonorPip(): Boolean {
-        if (android.os.Build.VERSION.SDK_INT < 26 || !pipAllowed || !pipPlaying ||
-            !packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)) return false
+        if (android.os.Build.VERSION.SDK_INT < 26 || !pipAllowed || !pipPlaying) return false
+        if (!canEnterDonorPip(android.os.Build.VERSION.SDK_INT,
+            packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE),pipAllowed,pipPlaying)) return false
         return try {
             val width = (pipAspect.coerceIn(.42f, 2.38f) * 1000).toInt().coerceAtLeast(1)
             val params = android.app.PictureInPictureParams.Builder()
                 .setAspectRatio(android.util.Rational(width, 1000)).build()
             enterPictureInPictureMode(params)
-        } catch (_: IllegalStateException) { false } catch (_: IllegalArgumentException) { false }
+        } catch (_: IllegalStateException) { false } catch (_: IllegalArgumentException) { false } catch (_: SecurityException) { false }
     }
     @Suppress("DEPRECATION")
     override fun onUserLeaveHint() { super.onUserLeaveHint(); tryEnterDonorPip() }
@@ -689,9 +690,11 @@ private data class DiscussionTarget(val provider:String,val key:String,val title
     var officialPage by remember { mutableStateOf<Pair<SourceTitle, String>?>(null) }
     // Keep the display awake only while a playback screen is open. Android removes
     // this window flag's effect when the window is no longer in the foreground.
-    var donorPipEligible by remember { mutableStateOf(false) }
+    // Reset synchronously on session or playback change, before asynchronous
+    // entitlement refresh, so one account cannot inherit another's benefit.
+    var donorPipEligible by remember(account.sessionToken, playing != null) { mutableStateOf(false) }
     var donorEntitlementRefresh by remember { mutableIntStateOf(0) }
-    LaunchedEffect(account.profile, playing != null, donorEntitlementRefresh) {
+    LaunchedEffect(account.sessionToken, account.profile, playing != null, donorEntitlementRefresh) {
         donorPipEligible = false
         val token = account.sessionToken
         if (playing != null && account.profile != null && token != null) {

@@ -43,6 +43,7 @@ test('public donor ranking needs consent and session; retries cannot switch acco
  const make=(cookie,rank=true)=>new Request('https://cinvo.zevo.biz.id/api/donasi/buat',{method:'POST',headers:{Origin:'https://cinvo.zevo.biz.id','Content-Type':'application/json','CF-Connecting-IP':'192.0.2.1',...(cookie?{Cookie:'cinvo_donation_session='+cookie}:{})},body:JSON.stringify({attemptId:id,amount:15000,method:'midtrans-qris',...(rank?{showRanking:true}:{})})});
  const f=provider();assert.equal((await createDonation(make(),e,f.fetcher)).status,401);assert.equal(db.rows.size,0);
  assert.equal((await createDonation(make(a),e,f.fetcher)).status,200);assert.equal(db.claims.get(id),'A');assert.equal((await createDonation(make(a),e,f.fetcher)).status,200);assert.equal((await createDonation(make(b),e,f.fetcher)).status,409);assert.equal((await createDonation(make(a,false),e,f.fetcher)).status,409);assert.equal(db.claims.get(id),'A');
+ const anon=new RankedDB(),e2={...e,DONATION_DB:anon};assert.equal((await createDonation(make(null,false),e2,f.fetcher)).status,200);assert.equal((await createDonation(make(a,true),e2,f.fetcher)).status,409);assert.equal(anon.claims.size,0);
 });
 test('private donor ownership is atomic, opt-in, and retries cannot change account or remove consent',async()=>{
  const {hashSessionToken}=await import('../session-core.mjs');const a='a'.repeat(43),b='b'.repeat(43),ha=await hashSessionToken(a),hb=await hashSessionToken(b);
@@ -57,6 +58,7 @@ test('private donor ownership is atomic, opt-in, and retries cannot change accou
  const f=provider();assert.equal((await createDonation(make(null,true),e,f.fetcher)).status,401);assert.equal(db.rows.size,0);
  assert.equal((await createDonation(make(a,true),e,f.fetcher)).status,200);assert.equal(db.claims.get(id),'A');assert.equal((await createDonation(make(a,true),e,f.fetcher)).status,200);
  assert.equal((await createDonation(make(b,true),e,f.fetcher)).status,409);assert.equal((await createDonation(make(a,false),e,f.fetcher)).status,409);assert.equal(db.claims.get(id),'A');
+ const anon=new PrivateDB(),e2={...e,DONATION_DB:anon};assert.equal((await createDonation(make(null,false),e2,f.fetcher)).status,200);assert.equal((await createDonation(make(a,true),e2,f.fetcher)).status,409);assert.equal(anon.claims.size,0);
 });
 
 

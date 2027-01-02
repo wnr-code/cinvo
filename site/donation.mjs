@@ -41,6 +41,8 @@ export async function createDonation(request,env,fetcher=fetch){
   if(v.showRanking===true && v.linkDonor!==true){
    const existing=await env.DONATION_DB.prepare('SELECT account_key FROM cinvo_donation_rank_claims WHERE attempt_id=?').bind(v.attemptId).first();
    if(!existing){
+    // Existing anonymous attempts cannot be claimed after creation.
+    if(await env.DONATION_DB.prepare('SELECT * FROM donation_attempts WHERE attempt_id=?').bind(v.attemptId).first())return reply({error:'attempt_conflict'},409);
     // Creating the attempt and public consent must be atomic: otherwise a
     // failed insert can strand the attempt or allow a later ownership claim.
     const results=await env.DONATION_DB.batch([
@@ -54,6 +56,7 @@ export async function createDonation(request,env,fetcher=fetch){
    const claim=await env.DONATION_DB.prepare('SELECT account_key FROM cinvo_private_donor_claims WHERE attempt_id=?').bind(v.attemptId).first();
    if(claim && (v.linkDonor!==true || claim.account_key!==donorAccount?.accountKey))return reply({error:'attempt_conflict'},409);
    if(v.linkDonor===true && !claim){
+    if(await env.DONATION_DB.prepare('SELECT * FROM donation_attempts WHERE attempt_id=?').bind(v.attemptId).first())return reply({error:'attempt_conflict'},409);
     // A new attempt and its private ownership are created atomically. An existing
     // attempt can never be claimed later using only a known attempt identifier.
     const writes=[
