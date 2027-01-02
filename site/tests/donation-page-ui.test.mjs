@@ -10,7 +10,7 @@ async function page({signedIn=true,donorAvailable=false,initial=null,autoStatus=
  const ctx={Date:FakeDate,URLSearchParams,location:{search:''},document:doc,window:{confirm:()=>true},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},fetch:fetcher,crypto:{randomUUID:()=> '12345678-1234-4234-8234-123456789abc'},setTimeout:(fn,ms)=>{const id=++timerId;timers.set(id,{fn,ms});return id},clearTimeout:id=>timers.delete(id),console};vm.runInNewContext(script,ctx);await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));return {get,posts,storage,autoCalls,setStatus:value=>{autoStatus=value},advance:ms=>{now+=ms},runTimer:async()=>{const [id,timer]=timers.entries().next().value;timers.delete(id);await timer.fn();await new Promise(r=>setImmediate(r))}};
 }
 test('anonymous is default and public ranking requires explicit opt-in',async()=>{
- const p=await page();assert.equal(p.get('ranking-choice').hidden,false);assert.equal(p.get('ranking-opt-in').checked,false);assert.match(p.get('ranking-notice').textContent,/Nama <public>/);
+ const p=await page();assert.equal(p.get('ranking-choice').hidden,false);assert.equal(p.get('ranking-opt-in').checked,false);assert.match(p.get('ranking-notice').textContent,/Nama <public>/);assert.match(p.get('ranking-notice').textContent,/hanya masuk ranking jika waktu pembayarannya dapat dipastikan/);
  p.get('amount').value='15000';await p.get('create').listeners.click();assert.equal(p.posts.length,1);assert.equal('showRanking' in p.posts[0],false);
  assert.equal(p.get('ranking-opt-in').disabled,true);
 });

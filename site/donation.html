@@ -2314,7 +2314,7 @@ async function account(){
   donorBox.hidden=!donorAvailable && attempt?.linkDonor!==true;
   if(attempt)donorCheck.checked=attempt.linkDonor===true;
   if(rankingAvailable){
-   rankBox.hidden=false;rankNotice.textContent=tr('Nama publik: ','Public name: ')+j.displayName+tr('. Total donasi berhasil bulan ini akan terlihat oleh semua orang.','; successful donations this month will be visible to everyone.');
+   rankBox.hidden=false;rankNotice.textContent=tr('Nama publik: ','Public name: ')+j.displayName+tr('. Donasi terverifikasi hanya masuk ranking jika waktu pembayarannya dapat dipastikan. Donasi tanpa waktu pasti sementara tidak ditampilkan.','; verified donations appear in the ranking only when their payment time is confirmed. Donations without a confirmed time are not shown for now.');
   }else if(attempt?.showRanking===true){rankBox.hidden=false;rankNotice.textContent=tr('Masuk kembali dengan akun CINVO yang sama untuk melanjutkan donasi ini.','Sign in again with the same CINVO account to continue this donation.');}
   if(attempt)rankCheck.checked=attempt.showRanking===true;
   accountReady=true;sync();

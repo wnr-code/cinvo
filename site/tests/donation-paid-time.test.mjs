@@ -1,4 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {processDonationPaid} from '../donation.mjs';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {processDonationPaid,confirmedPaymentTimestamp} from '../donation.mjs';
 const id='12345678-1234-4234-8234-123456789abc',pid='pay_123456',oid='ord_123456';
 function fixture(claim=true){let batches=0,statements=[];const now=Date.now();const db={prepare(sql){let args=[];return{sql,bind(...v){args=v;return this},args(){return args},async first(){if(sql.startsWith('SELECT * FROM donation_attempts'))return {attempt_id:id,amount:15000,payment_id:pid,order_id:oid,created_at:now-20000};if(sql.startsWith('SELECT account_key FROM cinvo_donation_rank_claims'))return claim?{account_key:'a'}:null;throw Error(sql)}}},async batch(items){batches++;statements=items;return items.map(()=>({success:true,meta:{changes:1}}))}};return {env:{DONATION_DB:db,CINVO_DONOR_RANKING_SCHEMA:'true'},get batches(){return batches},get statements(){return statements},now}}
 function event(paidAt,source='provider_paid_at'){return {id:'cgs_test',event:'payment.paid',data:{external_reference:id,payment_id:pid,order_id:oid,amount:15000,currency:'IDR',status:'PAID',...(paidAt?{paid_at:paidAt,paid_at_source:source}:{})}}}
@@ -19,4 +19,9 @@ test('signed, delayed callback preserves Jakarta payment month and replay is ide
  assert.equal((await handlePaymentWebhook(request('sha256='+ '0'.repeat(64)),env,received)).status,401);assert.equal(seen.size,0);
  assert.equal((await handlePaymentWebhook(request(signature),env,received)).status,200);assert.equal((await handlePaymentWebhook(request(signature),env,received)).status,200);
  assert.equal(seen.size,1);assert.equal(verifiedTime,paid);assert.equal(monthWindow(verifiedTime).label,'2026-11');assert.equal(monthWindow(received).label,'2026-12');
+});
+
+test('invalid calendar dates and offsets cannot be normalized into a ranking month',()=>{
+ for(const value of ['2026-02-30T12:00:00Z','2025-02-29T12:00:00Z','2026-04-31T12:00:00Z','2026-01-01T24:00:00Z','2026-01-01T12:00:00+24:00','2026-01-01T12:00:00+07:60','2026-01-01T12:00:60Z','2026-01-01T12:00:00','not-a-date'])assert.equal(confirmedPaymentTimestamp(value),null,value);
+ assert.equal(confirmedPaymentTimestamp('2024-02-29T12:00:00+07:00'),Date.parse('2024-02-29T05:00:00Z'));
 });

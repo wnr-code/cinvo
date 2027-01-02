@@ -104,6 +104,19 @@ export async function donationStatus(request,env,fetcher=fetch){
   return reply({status:row.status==='PAID'?'PAID':body.status,amount:row.amount});
  }catch{return reply({error:'status_unavailable'},503)}
 }
+// Do not let Date.parse silently normalize impossible dates into another month.
+export function confirmedPaymentTimestamp(value){
+ if(typeof value!=='string')return null;
+ const m=/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/.exec(value);
+ if(!m)return null;
+ const [,ys,mos,ds,hs,mis,ss,zone]=m,year=Number(ys),month=Number(mos),day=Number(ds),hour=Number(hs),minute=Number(mis),second=Number(ss);
+ if(month<1||month>12||day<1||day>31||hour>23||minute>59||second>59)return null;
+ const date=new Date(0);date.setUTCFullYear(year,month-1,day);date.setUTCHours(0,0,0,0);
+ if(date.getUTCFullYear()!==year||date.getUTCMonth()!==month-1||date.getUTCDate()!==day)return null;
+ if(zone!=='Z'&&(Number(zone.slice(1,3))>23||Number(zone.slice(4,6))>59))return null;
+ const parsed=Date.parse(value);return Number.isFinite(parsed)?parsed:null;
+}
+
 export async function processDonationPaid(event,env){
  const data=event?.data;if(!env.DONATION_DB||!uuid.test(data?.external_reference||'')||!paymentId.test(data?.payment_id||'')||!orderId.test(data?.order_id||'')||!Number.isSafeInteger(data?.amount)||data.currency!=='IDR'||data.status!=='PAID')return false;
  try{
@@ -111,9 +124,9 @@ export async function processDonationPaid(event,env){
   if(!attempt||attempt.amount!==data.amount||(attempt.payment_id&&attempt.payment_id!==data.payment_id)||(attempt.order_id&&attempt.order_id!==data.order_id))return false;
   let paidAt=null;
   if(env.CINVO_DONOR_RANKING_SCHEMA==='true'){
-   if(data.paid_at_source==='provider_paid_at' && typeof data.paid_at==='string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(data.paid_at)){
-    const parsed=Date.parse(data.paid_at),now=Date.now();
-    if(Number.isFinite(parsed)&&parsed>=attempt.created_at-300000&&parsed<=now+60000)paidAt=parsed;
+   if(data.paid_at_source==='provider_paid_at'){
+    const parsed=confirmedPaymentTimestamp(data.paid_at),now=Date.now();
+    if(parsed!==null&&parsed>=attempt.created_at-300000&&parsed<=now+60000)paidAt=parsed;
    }
    // Missing authoritative time must not block payment settlement or keep
    // retrying the webhook. The rank claim remains unranked for review.
