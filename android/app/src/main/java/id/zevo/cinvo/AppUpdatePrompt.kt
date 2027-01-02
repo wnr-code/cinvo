@@ -165,6 +165,8 @@ import java.util.Locale
 /** Illustration only: Android and manufacturer screens can look different. */
 @Composable internal fun InstallPermissionGuide(indonesian:Boolean,canContinueToSettings:Boolean,onClose:()->Unit,onContinue:()->Unit) {
     fun t(id:String,en:String)=if(indonesian)id else en
+    var practice by remember { mutableStateOf(false) }
+    var practiceResult by remember { mutableStateOf<String?>(null) }
     Dialog(onDismissRequest=onClose) {
         Column(Modifier.fillMaxWidth().heightIn(max=650.dp).testTag("install-guide")
             .background(Brush.verticalGradient(listOf(Color(0xFF302047),Color(0xFF151020))),RoundedCornerShape(28.dp))
@@ -178,6 +180,16 @@ import java.util.Locale
                 Spacer(Modifier.height(6.dp))
                 Text(t("⚠  Peringatan pemasangan","⚠  Installation warning"),color=Color.White,fontWeight=FontWeight.Bold,fontSize=15.sp)
                 Text(t("Sebagian ponsel Xiaomi menampilkan peringatan dan mungkin meminta Anda menunggu.","Some Xiaomi phones show a warning and may ask you to wait."),color=Color(0xFFCABDDC),fontSize=12.sp)
+                if(!practice) TextButton(onClick={practice=true;practiceResult=null},modifier=Modifier.testTag("install-guide-practice")) { Text(t("Coba simulasi","Try simulation"),color=Color(0xFFFFBB88)) }
+                if(practice) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(t("SIMULASI: baca peringatan dan pilih sesuai keputusan Anda. Tombol ini tidak mengubah pengaturan ponsel.","SIMULATION: read the warning and choose for yourself. These buttons do not change device settings."),color=Color.White,fontSize=12.sp)
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick={practiceResult=t("Simulasi dibatalkan. Tidak ada izin yang diberikan.","Simulation cancelled. No permission was granted.")},modifier=Modifier.weight(1f).testTag("install-practice-cancel")){Text(t("Batal","Cancel"),color=Color(0xFFCABDDC))}
+                        TextButton(onClick={practiceResult=t("Simulasi selesai. Pada layar asli, lanjutkan hanya jika Anda percaya sumber dan memahami risikonya.","Simulation complete. On the real screen, continue only if you trust the source and understand the risks.")},modifier=Modifier.weight(1f).testTag("install-practice-continue")){Text(t("Lanjut","Continue"),color=Color(0xFFFFBB88))}
+                    }
+                    if(practiceResult!=null)Text(practiceResult!!,color=Color(0xFFCABDDC),fontSize=12.sp,modifier=Modifier.testTag("install-practice-result"))
+                }
             }
             Spacer(Modifier.height(14.dp))
             Text(t("1. Pastikan pembaruan dimulai dari CINVO dan Anda percaya sumbernya.","1. Make sure the update started in CINVO and you trust its source."),color=Color.White,fontSize=13.sp)

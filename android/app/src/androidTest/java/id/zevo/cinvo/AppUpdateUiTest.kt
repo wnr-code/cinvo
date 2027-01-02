@@ -47,6 +47,14 @@ class AppUpdateUiTest {
         compose.onNodeWithTag("install-guide-settings").performScrollTo().performClick()
         compose.runOnIdle { assertTrue(continued);assertFalse(closed) }
     }
+    @Test fun practiceDoesNotOpenSystemSettings() {
+        var continued=false
+        compose.setContent { InstallPermissionGuide(true,true,onClose={},onContinue={continued=true}) }
+        compose.onNodeWithTag("install-guide-practice").performScrollTo().performClick()
+        compose.onNodeWithTag("install-practice-continue").performScrollTo().performClick()
+        compose.onNodeWithTag("install-practice-result").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { assertFalse(continued) }
+    }
     @Test fun installGuideCanBeCancelled() {
         var continued=false;var closed=false
         compose.setContent { InstallPermissionGuide(true,true,onClose={closed=true},onContinue={continued=true}) }
