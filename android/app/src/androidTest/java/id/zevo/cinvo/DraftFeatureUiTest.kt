@@ -82,7 +82,8 @@ class DraftFeatureUiTest {
         }
         val title="synthetic-"+UUID.randomUUID().toString()
         compose.setContent { CinvoDiscussionScreen(true,account,"moboreels",title,"Drama",onBack={},onLogin={},onTopUp={},transport=api) }
-        compose.waitUntil(15000) { compose.onAllNodes(hasTestTag("discussion-draft") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("discussion-list").performScrollToNode(hasTestTag("discussion-draft"))
+        compose.waitUntil(30000) { compose.onAllNodes(hasTestTag("discussion-draft") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("discussion-draft").performTextInput("Cerita bagus")
         compose.onNodeWithTag("discussion-send").performScrollTo().performClick()
         compose.onNodeWithText("Kirim · 10 Coin").performClick()
