@@ -54,6 +54,38 @@ class DraftFeatureUiTest {
         compose.onNodeWithTag("discussion-send").assertDoesNotExist()
     }
 
+    @Test fun guestDoesNotStartSecureStorage() {
+        val calls=java.util.concurrent.atomic.AtomicInteger(0)
+        val outbox=object:CommentOutbox {
+            override fun load(provider:String,titleKey:String):PendingComment? {calls.incrementAndGet();return null}
+            override fun save(provider:String,titleKey:String,comment:PendingComment) {error("unexpected save")}
+            override fun remove(provider:String,titleKey:String,expected:PendingComment) {error("unexpected remove")}
+        }
+        val account=CinvoAccount(InstrumentationRegistry.getInstrumentation().targetContext,CinvoSessionState())
+        compose.setContent { CinvoDiscussionScreen(true,account,"moboreels","guest-test","Drama",onBack={},onLogin={},onTopUp={},outbox=outbox) }
+        compose.onNodeWithText("Masuk untuk melihat dan ikut berdiskusi.").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(0,calls.get()) }
+    }
+    @Test fun secureStorageFailureExplainsAndCanRetryWithoutCharging() {
+        val calls=java.util.concurrent.atomic.AtomicInteger(0)
+        val outbox=object:CommentOutbox {
+            override fun load(provider:String,titleKey:String):PendingComment? {if(calls.incrementAndGet()==1)error("synthetic failure");return null}
+            override fun save(provider:String,titleKey:String,comment:PendingComment) {error("unexpected save")}
+            override fun remove(provider:String,titleKey:String,expected:PendingComment) {error("unexpected remove")}
+        }
+        val api=object:DiscussionTransport {
+            override suspend fun comments(session:String,provider:String?,titleKey:String?)=JSONObject().put("comments",org.json.JSONArray())
+            override suspend fun wallet(session:String)=JSONObject().put("balance",20)
+            override suspend fun post(session:String,id:String,provider:String,titleKey:String,body:String):JSONObject = error("unexpected payment")
+        }
+        val account=CinvoAccount(InstrumentationRegistry.getInstrumentation().targetContext,CinvoSessionState().apply{token="a".repeat(43)})
+        compose.setContent { CinvoDiscussionScreen(true,account,"moboreels","retry-storage","Drama",onBack={},onLogin={},onTopUp={},transport=api,outbox=outbox) }
+        compose.waitUntil(15000) {compose.onAllNodes(hasTestTag("discussion-storage-error")).fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithTag("discussion-storage-retry").performScrollTo().performClick()
+        compose.waitUntil(15000) {compose.onAllNodes(hasTestTag("discussion-draft") and isEnabled()).fetchSemanticsNodes().isNotEmpty()}
+        compose.runOnIdle {assertEquals(2,calls.get())}
+    }
+
     @Test fun publicProfileShowsPrivacyNoticeAndDistinctBadges() {
         var chosen=""
         compose.setContent {

@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -44,11 +45,12 @@ private val discussionMuted=Color(0xFFB8AEC7)
     indonesian:Boolean,account:CinvoAccount,provider:String?,titleKey:String?,title:String?,
     onBack:()->Unit,onLogin:()->Unit,onTopUp:()->Unit,
     onOpenThread:(String,String)->Unit={_,_->},
-    transport:DiscussionTransport=LiveDiscussionTransport
+    transport:DiscussionTransport=LiveDiscussionTransport,
+    outbox:CommentOutbox?=null
 ) {
     fun text(id:String,en:String)=if(indonesian)id else en
     val scope=rememberCoroutineScope();val token=account.sessionToken
-    val context=LocalContext.current;val pendingStore=remember(context){PendingCommentStore(context)}
+    val context=LocalContext.current;val pendingStore=remember(context,outbox){outbox ?: PendingCommentStore(context)}
     var entries by remember(provider,titleKey){mutableStateOf<List<DiscussionEntry>>(emptyList())}
     var balance by remember(token){mutableStateOf<Int?>(null)}
     var loading by remember{mutableStateOf(false)};var error by remember{mutableStateOf<String?>(null)}
@@ -59,15 +61,25 @@ private val discussionMuted=Color(0xFFB8AEC7)
     var confirm by remember{mutableStateOf(false)}
     var storageReady by remember(provider,titleKey){mutableStateOf(false)}
     var storageError by remember(provider,titleKey){mutableStateOf<String?>(null)}
-    LaunchedEffect(provider,titleKey) {
-        storageReady=false;storageError=null
-        if(provider==null||titleKey==null){storageReady=true;return@LaunchedEffect}
+    var storageAttempt by remember(provider,titleKey){mutableIntStateOf(0)}
+    var storageWaiting by remember(provider,titleKey){mutableStateOf(false)}
+    LaunchedEffect(token,provider,titleKey,storageAttempt) {
+        storageReady=false;storageError=null;storageWaiting=false
+        // Guests cannot submit comments. Avoid starting Android Keystore while
+        // signed out: its I/O can outlive a cancelled screen and block later work.
+        if(token==null || provider==null || titleKey==null)return@LaunchedEffect
+        val slowNotice=launch {
+            delay(8000)
+            storageWaiting=true
+            storageError=text("Penyimpanan aman masih disiapkan. Tunggu sebentar atau kembali nanti; Coin belum dipotong.","Secure storage is still preparing. Please wait or return later; no Coins have been charged.")
+        }
         try {
             val saved=withContext(Dispatchers.IO){pendingStore.load(provider,titleKey)}
             if(saved!=null){pendingId=saved.id;pendingBody=saved.body;draft=saved.body}
             else {pendingId=null;pendingBody=null}
-            storageReady=true
-        }catch(c:CancellationException){throw c}catch(_:Exception){storageError=text("Penyimpanan aman tidak tersedia. Komentar belum dapat dikirim.","Secure storage is unavailable. Comments cannot be submitted.")}
+            storageReady=true;storageError=null;storageWaiting=false
+        }catch(c:CancellationException){throw c}catch(_:Exception){storageWaiting=false;storageError=text("Penyimpanan aman tidak tersedia. Komentar belum dapat dikirim.","Secure storage is unavailable. Comments cannot be submitted.")}
+        finally {slowNotice.cancel()}
     }
     fun explain(e:Exception):String = when((e as? CommunityApiException)?.status) {
         401 -> text("Sesi berakhir. Masuk kembali.","Session expired. Please sign in again.")
@@ -163,7 +175,13 @@ private val discussionMuted=Color(0xFFB8AEC7)
                 }
             }
             if(loading) item {LinearProgressIndicator(Modifier.fillMaxWidth())}
-            if(storageError!=null) item {Text(storageError!!,color=Color(0xFFFFB9BF),fontSize=12.sp,lineHeight=18.sp)}
+            if(token!=null && provider!=null && titleKey!=null && !storageReady && storageError==null) item {Text(text("Menyiapkan penyimpanan aman…","Preparing secure storage…"),color=discussionMuted,fontSize=12.sp,modifier=Modifier.testTag("discussion-storage-preparing"))}
+            if(storageError!=null) item {
+                Column(Modifier.fillMaxWidth().background(discussionPanel,RoundedCornerShape(16.dp)).padding(14.dp).testTag("discussion-storage-error")) {
+                    Text(storageError!!,color=Color(0xFFFFB9BF),fontSize=12.sp,lineHeight=18.sp)
+                    if(!storageWaiting) TextButton(onClick={storageAttempt++},modifier=Modifier.testTag("discussion-storage-retry")) {Text(text("Coba lagi","Retry"),color=Color(0xFFD5BAFF))}
+                }
+            }
             if(error!=null) item {Text(error!!,color=Color(0xFFFFB9BF),fontSize=12.sp,lineHeight=18.sp)}
             if(message!=null) item {Text(message!!,color=Color(0xFFB7EBD2),fontSize=12.sp)}
             if(token!=null&&!loading&&error==null&&entries.isEmpty()) item {Text(text("Belum ada komentar yang ditayangkan.","There are no published comments yet."),color=discussionMuted,fontSize=13.sp)}
