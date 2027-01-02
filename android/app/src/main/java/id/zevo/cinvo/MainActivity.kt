@@ -668,6 +668,12 @@ private data class DiscussionTarget(val provider:String,val key:String,val title
     var showProfile by remember { mutableStateOf(false) }
     var showProfileEditor by remember { mutableStateOf(false) }
     var showDonationRanking by remember { mutableStateOf(false) }
+    var showModeration by remember { mutableStateOf(false) }
+    var moderatorAllowed by remember(account.sessionToken) { mutableStateOf(false) }
+    LaunchedEffect(account.sessionToken) {
+        moderatorAllowed=false
+        account.sessionToken?.let { moderatorAllowed=LiveModerationTransport.isModerator(it) }
+    }
     var rankingDonationOpen by remember { mutableStateOf(false) }
     var showWallet by remember { mutableStateOf(false) }
     var discussionOpen by remember { mutableStateOf(false) }
@@ -757,6 +763,8 @@ private data class DiscussionTarget(val provider:String,val key:String,val title
         if(rankingDonationOpen) ProfileDonationDialog(language,account) { rankingDonationOpen=false }
         return
     }
+    BackHandler(enabled = showModeration) { showModeration=false }
+    if(showModeration) { CinvoModerationScreen(language==AppLanguage.ID,account.sessionToken,onBack={showModeration=false}); return }
     BackHandler(enabled = showProfileEditor) { showProfileEditor=false }
     if(showProfileEditor) { CinvoProfileRoute(language==AppLanguage.ID,account,onBack={showProfileEditor=false},onLogin={loginPrompt=true}); return }
     BackHandler(enabled = showArchive) { showArchive=false;showProfile=true }
@@ -764,7 +772,7 @@ private data class DiscussionTarget(val provider:String,val key:String,val title
     BackHandler(enabled = showWallet) { showWallet=false;showProfile=true }
     if(showWallet) { NavigationFrame(language,"profile",shortLoading,navHome,navExplore,navShort,navLibrary,navProfile) { CinvoWalletRoute(language==AppLanguage.ID,account,onBack={showWallet=false;showProfile=true},onLogin={loginPrompt=true}) }; return }
     BackHandler(enabled = showProfile) { showProfile=false;showHome=true }
-    if(showProfile) { NavigationFrame(language,"profile",shortLoading,navHome,navExplore,navShort,navLibrary,navProfile) { GuestProfile(language,account=account,onLogin={loginPrompt=true},onLogout={clearCinvoDonationCookie();accountScope.launch {account.signOut()}},onBack=navHome,onLibrary={tab -> libraryTab=tab;libraryReturnProfile=true;showProfile=false;showLibrary=true},onArchive={showProfile=false;showArchive=true},onWallet={showProfile=false;showWallet=true},onCommunity={discussionTarget=null;discussionFromCommunity=false;discussionOpen=true},onEditProfile={showProfileEditor=true},onRanking={showDonationRanking=true},onProvider={source -> openProvider(source)}) }; return }
+    if(showProfile) { NavigationFrame(language,"profile",shortLoading,navHome,navExplore,navShort,navLibrary,navProfile) { GuestProfile(language,account=account,onLogin={loginPrompt=true},onLogout={clearCinvoDonationCookie();accountScope.launch {account.signOut()}},onBack=navHome,onLibrary={tab -> libraryTab=tab;libraryReturnProfile=true;showProfile=false;showLibrary=true},onArchive={showProfile=false;showArchive=true},onWallet={showProfile=false;showWallet=true},onCommunity={discussionTarget=null;discussionFromCommunity=false;discussionOpen=true},onEditProfile={showProfileEditor=true},onRanking={showDonationRanking=true},moderatorAllowed=moderatorAllowed,onModeration={showModeration=true},onProvider={source -> openProvider(source)}) }; return }
     BackHandler(enabled = showLibrary) { showLibrary=false;if(libraryReturnProfile)showProfile=true else showHome=true }
     if(showLibrary) { NavigationFrame(language,"library",shortLoading,navHome,navExplore,navShort,navLibrary,navProfile) { LibraryScreen(language,initialTab=libraryTab,onBack={showLibrary=false;if(libraryReturnProfile)showProfile=true else showHome=true},onOpen={ openTitle(it) }) }; return }
     if(showHome) {
@@ -1144,7 +1152,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
     }
 }
 
-@Composable private fun GuestProfile(language:AppLanguage,account:CinvoAccount,onLogin:()->Unit,onLogout:()->Unit,onBack:()->Unit,onLibrary:(String)->Unit,onArchive:()->Unit,onWallet:()->Unit,onCommunity:()->Unit,onEditProfile:()->Unit,onRanking:()->Unit,onProvider:(String)->Unit) {
+@Composable private fun GuestProfile(language:AppLanguage,account:CinvoAccount,onLogin:()->Unit,onLogout:()->Unit,onBack:()->Unit,onLibrary:(String)->Unit,onArchive:()->Unit,onWallet:()->Unit,onCommunity:()->Unit,onEditProfile:()->Unit,onRanking:()->Unit,moderatorAllowed:Boolean,onModeration:()->Unit,onProvider:(String)->Unit) {
     val context=LocalContext.current
     var share by remember { mutableStateOf(GlobalTrending.enabled(context)) }
     var donationOpen by remember { mutableStateOf(false) }
@@ -1173,6 +1181,7 @@ private fun wetvChannelLabel(channel:String,language:AppLanguage):String = when(
             ProfileMenu(R.drawable.ic_cinvo_heart,tr(language,"Pustaka saya","My library"),tr(language,"Judul yang disimpan","Saved titles")) { onLibrary("saved") }
             ProfileMenu(R.drawable.ic_cinvo_history,tr(language,"Riwayat tontonan","Watch history"),tr(language,"Lanjutkan cerita Anda","Continue your stories")) { onLibrary("history") }
             ProfileMenu(R.drawable.ic_cinvo_archive,tr(language,"Arsip","Archive"),tr(language,"Platform yang diarsipkan","Archived platforms"),onArchive)
+            if(moderatorAllowed) ProfileMenu(R.drawable.ic_cinvo_shield,tr(language,"Moderasi","Moderation"),tr(language,"Periksa komentar dan foto","Review comments and photos"),onModeration)
             ProfileMenu(R.drawable.ic_cinvo_shield,tr(language,"Dompet Coin","Coin wallet"),tr(language,"Saldo dan riwayat transaksi","Balance and transaction history"),onWallet)
             if(DISCUSSION_UI_ENABLED) ProfileMenu(R.drawable.ic_cinvo_heart,tr(language,"Komunitas","Community"),tr(language,"Diskusi cerita CINVO","CINVO story discussions"),onCommunity)
             if(DONATION_RANKING_UI_ENABLED) ProfileMenu(R.drawable.ic_cinvo_heart,tr(language,"Ranking Donasi","Donation ranking"),tr(language,"Donasi publik bulan ini","Public donations this month"),onRanking)
