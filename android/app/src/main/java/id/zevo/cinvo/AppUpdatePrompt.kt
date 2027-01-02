@@ -46,19 +46,31 @@ import java.util.Locale
     var progress by remember { mutableStateOf(0f) }
     var error by remember { mutableStateOf("") }
     var job by remember { mutableStateOf<Job?>(null) }
-    val permission=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { }
     fun text(id:String,en:String)=if(indonesian)id else en
     fun dismiss() { job?.cancel();job=null;downloading=false;downloaded?.delete();downloaded=null;update=null;error="" }
+    fun openSystemInstaller(file:File) {
+        try {
+            val uri=FileProvider.getUriForFile(context,context.packageName+".updates",file)
+            context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            error=""
+        } catch (_:ActivityNotFoundException) { error=text("Penginstal Android tidak tersedia.","Android installer is unavailable.") }
+          catch (_:Exception) { error=text("Penginstal tidak dapat dibuka. Coba lagi.","Could not open the installer. Try again.") }
+    }
+    val permission=rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val file=downloaded
+        if(file!=null && file.isFile && (Build.VERSION.SDK_INT<26 || context.packageManager.canRequestPackageInstalls())) {
+            openSystemInstaller(file)
+        } else {
+            error=text("Izin belum diberikan. Berikan izin jika Anda percaya sumbernya, lalu ketuk Instal pembaruan.","Permission was not granted. Allow it only if you trust the source, then tap Install update.")
+        }
+    }
     fun install(file:File) {
         try {
             if(Build.VERSION.SDK_INT>=26 && !context.packageManager.canRequestPackageInstalls()) {
-                error=text("Izinkan CINVO menginstal aplikasi di pengaturan, lalu kembali dan ketuk Instal lagi.","Allow CINVO to install apps in settings, then return and tap Install again.")
+                error=text("Android akan meminta izin memasang APK. Setelah diizinkan, penginstal akan terbuka.","Android will ask for permission to install APKs. Once allowed, the installer will open.")
                 permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:${context.packageName}")))
-            } else {
-                val uri=FileProvider.getUriForFile(context,context.packageName+".updates",file)
-                context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
-            }
-        } catch (_:ActivityNotFoundException) { error=text("Penginstal Android tidak tersedia.","Android installer is unavailable.") }
+            } else openSystemInstaller(file)
+        } catch (_:ActivityNotFoundException) { error=text("Pengaturan instalasi Android tidak tersedia.","Android installation settings are unavailable.") }
           catch (_:Exception) { error=text("Penginstal tidak dapat dibuka. Coba lagi.","Could not open the installer. Try again.") }
     }
     var checking by remember { mutableStateOf(true) }
@@ -115,8 +127,20 @@ import java.util.Locale
             Spacer(Modifier.height(14.dp))
             Text(if(info.required) text("Perbarui CINVO untuk melanjutkan.","Update CINVO to continue.") else text("Siap menikmati pengalaman terbaru?","Ready for the latest experience?"),color=Color(0xFFDDD3EA),fontSize=14.sp,textAlign=TextAlign.Center)
             Spacer(Modifier.height(8.dp))
-            Text(text("Android akan meminta persetujuan sebelum memasang.","Android will ask for approval before installing."),color=Color(0xFFAFA1BF),fontSize=12.sp,textAlign=TextAlign.Center)
-            if(downloading) { Spacer(Modifier.height(16.dp)); LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth(),color=Color(0xFFFFA66D),trackColor=Color(0xFF4A3A5B)); Spacer(Modifier.height(5.dp)); Text("${(progress*100).toInt()}%",color=Color.White) }
+            Text(text("Android akan meminta persetujuan pemasangan. Setelah selesai, ketuk Buka jika aplikasi belum terbuka.","Android will ask for installation approval. When finished, tap Open if the app has not reopened."),color=Color(0xFFAFA1BF),fontSize=12.sp,textAlign=TextAlign.Center)
+            if(downloading) {
+                Spacer(Modifier.height(16.dp))
+                Column(Modifier.fillMaxWidth().background(Color(0xFF241A34),RoundedCornerShape(18.dp)).padding(16.dp).testTag("app-update-progress")) {
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                        Text(text("Menyiapkan pembaruan","Preparing update"),color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=14.sp)
+                        Text("${(progress.coerceIn(0f,1f)*100).toInt()}%",color=Color(0xFFFFBB88),fontWeight=FontWeight.Bold,fontSize=16.sp)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    LinearProgressIndicator(progress={progress.coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth().height(8.dp),color=Color(0xFFFFA66D),trackColor=Color(0xFF4A3A5B))
+                    Spacer(Modifier.height(8.dp))
+                    Text(text("Mengunduh dan memeriksa keamanan APK…","Downloading and verifying the APK…"),color=Color(0xFFCABDDC),fontSize=12.sp)
+                }
+            }
             if(error.isNotEmpty()) { Spacer(Modifier.height(12.dp));Text(error,color=Color(0xFFFFB4AB),fontSize=13.sp,textAlign=TextAlign.Center) }
             Spacer(Modifier.height(20.dp))
             Button(onClick=onConfirm,enabled=!downloading,modifier=Modifier.fillMaxWidth().height(52.dp).testTag("app-update-confirm"),shape=RoundedCornerShape(16.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFFFA66D),contentColor=Color(0xFF241324))) {

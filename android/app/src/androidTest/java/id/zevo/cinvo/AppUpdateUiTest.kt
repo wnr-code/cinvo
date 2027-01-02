@@ -33,6 +33,8 @@ class AppUpdateUiTest {
     }
     @Test fun downloadProgressAndErrorRemainVisible() {
         compose.setContent { AppUpdateDialog(info.copy(required=true),true,true,.5f,"Koneksi gagal",false,onDismiss={},onConfirm={}) }
+        compose.onNodeWithTag("app-update-progress").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Menyiapkan pembaruan").assertIsDisplayed()
         compose.onNodeWithText("50%").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Koneksi gagal").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("app-update-confirm").performScrollTo().assertIsNotEnabled()
