@@ -7,3 +7,11 @@ test('update metadata validates content and constructs a fixed same-origin path'
 test('downloads only a valid, versioned, channel-scoped object',async()=>{const env={CINVO_APK_BUCKET:bucket()};let r=await worker.fetch(new Request(root+'/4/apk'),env,{});assert.equal(r.status,200);assert.equal(await r.text(),'apk');r=await worker.fetch(new Request(root+'/4/apk',{method:'HEAD'}),env,{});assert.equal(r.headers.get('content-length'),'3');r=await worker.fetch(new Request(root+'/6/apk'),env,{});assert.equal(r.status,404);r=await worker.fetch(new Request(root,{method:'POST'}),env,{});assert.equal(r.status,405)});
 
 test('GitHub signing cohort is separate from the previously published stable cohort',async()=>{const seen=[];const env={CINVO_APK_BUCKET:{get:async key=>{seen.push(key);return {size:100,text:async()=>JSON.stringify(manifest)}}}};const r=await worker.fetch(new Request('https://cinvo.example/api/v1/updates/android/stable-github/arm64-v8a'),env,{});const data=await r.json();assert.equal(data.available,true);assert.equal(data.downloadPath,'/api/v1/updates/android/stable-github/arm64-v8a/4/apk');assert.deepEqual(seen,['updates/stable-github/arm64-v8a/latest.json']);});
+
+test('required update is opt-in, and only literal true enables it',async()=>{
+ for(const [value,expected] of [[undefined,false],[false,false],[true,true],['true',false]]) {
+  const data={...manifest};if(value!==undefined)data.required=value;
+  const r=await worker.fetch(new Request(root),{CINVO_APK_BUCKET:bucket(data)},{});
+  assert.equal((await r.json()).required,expected);
+ }
+});

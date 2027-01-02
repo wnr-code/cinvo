@@ -14,7 +14,7 @@ import java.net.URL
 import java.security.MessageDigest
 import kotlin.coroutines.coroutineContext
 
-internal data class AvailableUpdate(val versionCode:Long,val versionName:String,val size:Long,val sha256:String,val notes:String,val path:String)
+internal data class AvailableUpdate(val versionCode:Long,val versionName:String,val size:Long,val sha256:String,val notes:String,val path:String,val required:Boolean = false)
 
 /** ARM64 sideload updates only. Metadata and downloads stay on CINVO's HTTPS origin. */
 internal object AppUpdate {
@@ -35,7 +35,7 @@ internal object AppUpdate {
             val notes=o.getString("notes")
             val path=o.getString("downloadPath")
             if(code<=currentVersion || code>2_100_000_000L || !name.matches(Regex("^[0-9]{1,4}(?:\\.[0-9]{1,4}){1,3}(?:[-+][A-Za-z0-9.-]{1,20})?$")) || size !in 1..maxApk || !hash.matches(Regex("[a-f0-9]{64}")) || notes.length>500 || notes.any { it.code<32 && it !in "\n\r\t" } || path!="$expectedRoot/$code/apk")return null
-            AvailableUpdate(code,name,size,hash,notes,path)
+            AvailableUpdate(code,name,size,hash,notes,path,o.optBoolean("required",false))
         } catch (_:Exception) { null }
     }
     private fun connection(path:String)= (URL(origin+path).openConnection() as HttpURLConnection).apply {

@@ -19,7 +19,7 @@ export async function appUpdate(request,env,channel,version) {
   const obj=await env.CINVO_APK_BUCKET.get(`updates/${channel}/arm64-v8a/latest.json`);
   if(!obj || obj.size>4096)return unavailable();
   const v=JSON.parse(await obj.text());if(!validVersion(v))return unavailable();
-  const data={available:true,versionCode:v.versionCode,versionName:v.versionName,sha256:v.sha256,size:v.size,notes:v.notes,downloadPath:`/api/v1/updates/android/${channel}/arm64-v8a/${v.versionCode}/apk`};
+  const data={available:true,versionCode:v.versionCode,versionName:v.versionName,sha256:v.sha256,size:v.size,notes:v.notes,required:v.required===true,downloadPath:`/api/v1/updates/android/${channel}/arm64-v8a/${v.versionCode}/apk`};
   if(request.method==='HEAD')return new Response(null,{headers:{...headers,'Content-Type':'application/json; charset=utf-8'}});
   return Response.json(data,{headers});
  }catch{return unavailable()}

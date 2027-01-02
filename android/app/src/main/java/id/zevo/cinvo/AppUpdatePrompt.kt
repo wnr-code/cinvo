@@ -7,33 +7,37 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.Locale
 
-/** User-visible prompt; installation is always handed to the Android system installer. */
+/** The APK is verified in-app; installation always requires Android's system installer. */
 @Composable internal fun AppUpdatePrompt(indonesian:Boolean) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
@@ -53,31 +57,38 @@ import java.io.File
                 permission.launch(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:${context.packageName}")))
             } else {
                 val uri=FileProvider.getUriForFile(context,context.packageName+".updates",file)
-                val intent=Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                context.startActivity(intent)
+                context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
             }
         } catch (_:ActivityNotFoundException) { error=text("Penginstal Android tidak tersedia.","Android installer is unavailable.") }
           catch (_:Exception) { error=text("Penginstal tidak dapat dibuka. Coba lagi.","Could not open the installer. Try again.") }
     }
-    LaunchedEffect(Unit) {
-        delay(4000)
-        update=AppUpdate.check()
-    }
+    LaunchedEffect(Unit) { delay(4000); update=AppUpdate.check() }
     val info=update ?: return
-    AlertDialog(
-        modifier=Modifier.testTag("app-update-dialog"),
-        onDismissRequest={ if(!downloading)dismiss() },
-        title={Text(text("Pembaruan CINVO tersedia","CINVO update available"))},
-        text={Column {
-            Text(text("Versi ","Version ")+info.versionName+" · "+String.format(java.util.Locale.ROOT,"%.1f MiB",info.size/1048576.0))
-            if(info.notes.isNotBlank()) {Spacer(Modifier.height(8.dp));Text(info.notes)}
+    val motion=rememberInfiniteTransition(label="updateGlow")
+    val pulse by motion.animateFloat(initialValue=.94f,targetValue=1.06f,animationSpec=infiniteRepeatable(tween(1700,easing=FastOutSlowInEasing),RepeatMode.Reverse),label="updatePulse")
+    Dialog(onDismissRequest={ if(!info.required && !downloading)dismiss() },properties=DialogProperties(dismissOnBackPress=!info.required && !downloading,dismissOnClickOutside=!info.required && !downloading)) {
+        Column(Modifier.fillMaxWidth().heightIn(max=600.dp).testTag("app-update-dialog")
+            .border(1.dp,Color(0xFF51406E),RoundedCornerShape(28.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFF2E204A),Color(0xFF151020),Color(0xFF100D1B))),RoundedCornerShape(28.dp))
+            .verticalScroll(rememberScrollState()).padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+            Box(Modifier.size(76.dp).scale(pulse).background(Brush.linearGradient(listOf(Color(0xFFFFA55E),Color(0xFFB65BFC))),RoundedCornerShape(24.dp)),contentAlignment=Alignment.Center) {
+                Text("✦",fontSize=42.sp,color=Color.White,modifier=Modifier.testTag("app-update-animation"))
+            }
+            Spacer(Modifier.height(18.dp))
+            Text(if(info.required) text("PEMBARUAN DIPERLUKAN","UPDATE REQUIRED") else text("VERSI BARU","NEW VERSION"),color=Color(0xFFFFBB88),fontSize=11.sp,fontWeight=FontWeight.Bold,letterSpacing=1.5.sp)
             Spacer(Modifier.height(8.dp))
-            Text(text("Unduh di CINVO. Android akan meminta persetujuan sebelum memasang pembaruan.","Download in CINVO. Android will ask for your approval before installing."))
-            if(downloading) { Spacer(Modifier.height(12.dp));LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth());Text("${(progress*100).toInt()}%") }
-            if(error.isNotEmpty()) {Spacer(Modifier.height(8.dp));Text(error)}
-        }},
-        confirmButton={
-            if(!downloading) TextButton(onClick={
+            Text(text("CINVO makin seru!","CINVO just got better!"),color=Color.White,fontSize=24.sp,fontWeight=FontWeight.Bold,textAlign=TextAlign.Center)
+            Spacer(Modifier.height(8.dp))
+            Text(text("Versi ","Version ")+info.versionName+"  •  "+String.format(Locale.ROOT,"%.1f MiB",info.size/1048576.0),color=Color(0xFFCABDDC),fontSize=13.sp)
+            if(info.notes.isNotBlank()) { Spacer(Modifier.height(16.dp)); Text(info.notes,color=Color(0xFFEEE6F7),fontSize=14.sp,textAlign=TextAlign.Center) }
+            Spacer(Modifier.height(14.dp))
+            Text(if(info.required) text("Perbarui CINVO untuk melanjutkan.","Update CINVO to continue.") else text("Siap menikmati pengalaman terbaru?","Ready for the latest experience?"),color=Color(0xFFDDD3EA),fontSize=14.sp,textAlign=TextAlign.Center)
+            Spacer(Modifier.height(8.dp))
+            Text(text("Android akan meminta persetujuan sebelum memasang.","Android will ask for approval before installing."),color=Color(0xFFAFA1BF),fontSize=12.sp,textAlign=TextAlign.Center)
+            if(downloading) { Spacer(Modifier.height(16.dp)); LinearProgressIndicator(progress={progress},modifier=Modifier.fillMaxWidth(),color=Color(0xFFFFA66D),trackColor=Color(0xFF4A3A5B)); Spacer(Modifier.height(5.dp)); Text("${(progress*100).toInt()}%",color=Color.White) }
+            if(error.isNotEmpty()) { Spacer(Modifier.height(12.dp));Text(error,color=Color(0xFFFFB4AB),fontSize=13.sp,textAlign=TextAlign.Center) }
+            Spacer(Modifier.height(20.dp))
+            Button(onClick={
                 val file=downloaded
                 if(file!=null && file.isFile) install(file) else {
                     error="";progress=0f;downloading=true
@@ -86,11 +97,13 @@ import java.io.File
                             val saved=AppUpdate.download(context,info) { current,total -> scope.launch { progress=(current.toFloat()/total.toFloat()).coerceIn(0f,1f) } }
                             downloaded=saved;downloading=false;install(saved)
                         } catch(cancelled:CancellationException) { throw cancelled }
-                          catch (_:Exception) { downloading=false;error=text("Unduhan atau verifikasi gagal. Pastikan koneksi dan tanda tangan APK sesuai, lalu coba lagi.","Download or verification failed. Check your connection and APK signing, then retry.") }
+                          catch (_:Exception) { downloading=false;error=text("Unduhan atau verifikasi gagal. Periksa koneksi dan coba lagi.","Download or verification failed. Check your connection and retry.") }
                     }
                 }
-            },modifier=Modifier.testTag("app-update-confirm")) { Text(if(downloaded!=null) text("Instal","Install") else text("Perbarui","Update")) }
-        },
-        dismissButton={TextButton(onClick={dismiss()}) { Text(if(downloading)text("Batalkan unduhan","Cancel download") else text("Nanti","Later")) }}
-    )
+            },enabled=!downloading,modifier=Modifier.fillMaxWidth().height(52.dp).testTag("app-update-confirm"),shape=RoundedCornerShape(16.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFFFA66D),contentColor=Color(0xFF241324))) {
+                Text(if(downloaded!=null) text("Instal pembaruan","Install update") else if(downloading) text("Mengunduh…","Downloading…") else text("Perbarui sekarang","Update now"),fontWeight=FontWeight.Bold)
+            }
+            if(!info.required) TextButton(onClick={dismiss()},modifier=Modifier.testTag("app-update-later")) { Text(if(downloading)text("Batalkan unduhan","Cancel download") else text("Nanti","Later"),color=Color(0xFFCABDDC)) }
+        }
+    }
 }
