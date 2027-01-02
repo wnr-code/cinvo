@@ -12,7 +12,7 @@ class CinvoModerationUiTest {
   var calls=0;var decision:Boolean?=null
   val api=object:ModerationTransport {
    override suspend fun isModerator(token:String)=true
-   override suspend fun pending(token:String,avatar:Boolean)=if(avatar) emptyList() else listOf(ModerationItem("12345678-1234-4234-8234-123456789abc","Nadia","Komentar uji","moboreels · cerita",false))
+   override suspend fun pending(token:String,avatar:Boolean,published:Boolean)=if(avatar) emptyList() else listOf(ModerationItem("12345678-1234-4234-8234-123456789abc","Nadia","Komentar uji","moboreels · cerita",false))
    override suspend fun preview(token:String,id:String):Bitmap?=null
    override suspend fun decide(token:String,item:ModerationItem,approve:Boolean){calls++;decision=approve}
   }

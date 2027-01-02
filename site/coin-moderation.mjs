@@ -19,7 +19,10 @@ export async function coinModeration(req,env){
  try{
   const db=env.CINVO_RATINGS_DB;
   if(req.method==='GET'){
-   const result=await db.prepare("SELECT c.comment_key,c.provider,c.title_key,c.body,c.status,c.created_at,a.display_name FROM cinvo_comments c JOIN cinvo_accounts a ON a.account_key=c.account_key WHERE c.status='pending' ORDER BY c.created_at,c.comment_key LIMIT 50").all();
+   const status=new URL(req.url).searchParams.get('status')||'pending';
+   if(!['pending','visible'].includes(status))return reply({error:'invalid_request'},400);
+   const order=status==='visible'?'DESC':'ASC';
+   const result=await db.prepare(`SELECT c.comment_key,c.provider,c.title_key,c.body,c.status,c.created_at,a.display_name FROM cinvo_comments c JOIN cinvo_accounts a ON a.account_key=c.account_key WHERE c.status=? ORDER BY c.created_at ${order},c.comment_key ${order} LIMIT 50`).bind(status).all();
    return reply({comments:(result.results||[]).map(c=>({id:c.comment_key,provider:c.provider,titleKey:c.title_key,body:c.body,status:c.status,createdAt:c.created_at,displayName:c.display_name}))});
   }
   if(!/^application\/json(?:\s*;|$)/i.test(req.headers.get('content-type')||''))return reply({error:'invalid_request'},400);
